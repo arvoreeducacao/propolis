@@ -1,0 +1,75 @@
+import { getBoardOrThrow } from '../domain/boards.js'
+import { getPerson } from '../domain/people.js'
+import type { Activity, Request, RequestEvent, RequestEventName } from '../domain/types.js'
+
+const EVENT_LABELS: Record<RequestEventName, string> = {
+  'request.created': 'a new request was created',
+  'request.assigned': 'the owner changed',
+  'request.commented': 'a new message was posted',
+  'request.status_changed': 'the stage changed',
+  'request.handed_off': 'the request was handed off',
+  'request.closed': 'the request was closed',
+}
+
+const MAX_TEXT = 4000
+
+function clip(text: string): string {
+  return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}...` : text
+}
+
+function personName(id: string | undefined): string {
+  if (!id) return 'nobody'
+  return getPerson(id)?.name ?? id
+}
+
+function activityLines(event: RequestEvent): string[] {
+  const activity: Activity | undefined = event.activity
+  if (!activity) return []
+  const data = activity.data
+  if (event.name === 'request.commented') {
+    return [`New message from the ${activity.voice ?? 'unknown'} side:`, clip(String(data.text ?? ''))]
+  }
+  if (event.name === 'request.status_changed' || event.name === 'request.closed') {
+    const resolution = data.resolution ? ` (resolution: ${String(data.resolution)})` : ''
+    return [`Stage change: ${String(data.from)} -> ${String(data.to)}${resolution}`]
+  }
+  if (event.name === 'request.assigned') {
+    return [
+      `Owner change: ${personName(data.from as string | undefined)} -> ${personName(data.to as string | undefined)}`,
+    ]
+  }
+  if (event.name === 'request.handed_off') {
+    return [`Handoff title: ${String(data.title ?? '')}`, `Diagnosis: ${clip(String(data.diagnosis ?? ''))}`]
+  }
+  return []
+}
+
+function fieldLines(request: Request): string[] {
+  const board = getBoardOrThrow(request.boardId)
+  const labels = new Map(board.settings.fields.map((field) => [field.key, field.label]))
+  return Object.entries(request.fields)
+    .filter(([, value]) => value !== '')
+    .map(([key, value]) => `- ${labels.get(key) ?? key}: ${value}`)
+}
+
+export function buildBriefing(event: RequestEvent): string {
+  const { request } = event
+  const board = getBoardOrThrow(request.boardId)
+  const lines = [
+    `Event: ${event.name} (${EVENT_LABELS[event.name]})`,
+    `Request: ${request.id}`,
+    `Board: ${board.name}`,
+    `Title: ${request.title}`,
+    `Stage: ${request.stage}${request.resolution ? ` (${request.resolution})` : ''}`,
+    `Owner: ${personName(request.ownerId)}`,
+    `Requester: ${personName(request.requesterId)}`,
+  ]
+  if (request.type) lines.push(`Type: ${request.type}`)
+  lines.push(`Priority: ${request.priority}`)
+  const fields = fieldLines(request)
+  if (fields.length > 0) lines.push('Fields:', ...fields)
+  if (request.description) lines.push('Description:', clip(request.description))
+  const extra = activityLines(event)
+  if (extra.length > 0) lines.push('', ...extra)
+  return lines.join('\n')
+}
