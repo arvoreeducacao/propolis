@@ -14,6 +14,7 @@ const answerSchema = z.object({
   event: z.enum(['answer.done', 'answer.failed']),
   messageId: z.string().optional(),
   text: z.string().optional(),
+  answer: z.string().nullish(),
   metadata: z.object({ requestId: z.string().nullish() }).passthrough().nullish(),
 })
 
@@ -33,7 +34,7 @@ export function verifyAgentSignature(input: {
   const age = input.nowSeconds - sent
   if (age > MAX_AGE_SECONDS || age < -MAX_FUTURE_SECONDS) return 'stale'
   const expected = Buffer.from(signAgentPayload(input.secret, input.timestamp, input.rawBody), 'hex')
-  const received = Buffer.from(input.signature, 'hex')
+  const received = Buffer.from(input.signature.replace(/^sha256=/, ''), 'hex')
   if (received.length !== expected.length) return 'bad_signature'
   return timingSafeEqual(received, expected) ? 'ok' : 'bad_signature'
 }
@@ -92,7 +93,7 @@ export function agentWebhookRoutes(_config: Config): Hono {
     if (!requestId) return c.json({ status: 'ignored' }, 202)
     const request = getRequest(requestId)
     if (!request || request.boardId !== board.id) return c.json({ status: 'ignored' }, 202)
-    const text = payload.text?.trim()
+    const text = (payload.answer ?? payload.text)?.trim()
     if (payload.event === 'answer.done' && !text) return c.json({ error: 'empty_answer' }, 400)
     if (payload.messageId && !markFirstSeen(request.id, `answer:${payload.event}:${payload.messageId}`)) {
       return c.json({ status: 'duplicate' }, 202)

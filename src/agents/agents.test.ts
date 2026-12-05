@@ -180,11 +180,11 @@ describe('agent webhook', () => {
 
   async function post(
     body: unknown,
-    options: { secret?: string; ageSeconds?: number; prefix?: string } = {},
+    options: { secret?: string; ageSeconds?: number; prefix?: string; signaturePrefix?: string } = {},
   ) {
     const raw = JSON.stringify(body)
     const timestamp = String(Math.floor(Date.now() / 1000) - (options.ageSeconds ?? 0))
-    const signature = signAgentPayload(options.secret ?? 'secret-1', timestamp, raw)
+    const signature = `${options.signaturePrefix ?? ''}${signAgentPayload(options.secret ?? 'secret-1', timestamp, raw)}`
     const prefix = options.prefix ?? 'x-agent'
     const app = agentWebhookRoutes({} as never)
     return app.request('/tech', {
@@ -207,6 +207,16 @@ describe('agent webhook', () => {
     expect(messages[0]?.voice).toBe('agent')
     expect(messages[0]?.origin).toBe('agent')
     expect(messages[0]?.data.text).toBe('Fixed it')
+  })
+
+  it('accepts a sha256= signature and the answer field', async () => {
+    const response = await post(
+      { event: 'answer.done', messageId: 'a7', answer: 'Done from answer', metadata: { requestId } },
+      { signaturePrefix: 'sha256=' },
+    )
+    expect(response.status).toBe(202)
+    const messages = listActivities(requestId).filter((activity) => activity.kind === 'message')
+    expect(messages[0]?.data.text).toBe('Done from answer')
   })
 
   it('is idempotent on the message id', async () => {
