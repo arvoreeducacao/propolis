@@ -54,7 +54,13 @@ export function upsertSlackPerson(input: {
       .prepare(
         'UPDATE people SET name = ?, email = COALESCE(?, email), avatar_url = COALESCE(?, avatar_url), slack_user_token = COALESCE(?, slack_user_token) WHERE id = ?',
       )
-      .run(input.name, input.email ?? null, input.avatarUrl ?? null, input.slackUserToken ?? null, existing.id)
+      .run(
+        input.name,
+        input.email ?? null,
+        input.avatarUrl ?? null,
+        input.slackUserToken ?? null,
+        existing.id,
+      )
     return getPerson(existing.id) as Person
   }
   const id = `slack:${input.slackUserId}`
@@ -71,6 +77,24 @@ export function upsertSlackPerson(input: {
       input.slackUserToken ?? null,
       new Date().toISOString(),
     )
+  return getPerson(id) as Person
+}
+
+export function upsertEmailPerson(input: { email: string; name: string; avatarUrl?: string }): Person {
+  const email = input.email.toLowerCase()
+  const id = `email:${email}`
+  const existing = getPerson(id)
+  if (existing) {
+    database()
+      .prepare('UPDATE people SET name = ?, avatar_url = COALESCE(?, avatar_url) WHERE id = ?')
+      .run(input.name, input.avatarUrl ?? null, id)
+    return getPerson(id) as Person
+  }
+  database()
+    .prepare(
+      'INSERT INTO people (id, slack_user_id, name, email, avatar_url, slack_user_token, created_at) VALUES (?, NULL, ?, ?, ?, NULL, ?)',
+    )
+    .run(id, input.name, email, input.avatarUrl ?? null, new Date().toISOString())
   return getPerson(id) as Person
 }
 
