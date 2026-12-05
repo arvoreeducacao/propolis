@@ -1,17 +1,19 @@
 import { Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { Config } from '../config.js'
-import { createSession, deleteSession, upsertSlackPerson } from '../domain/people.js'
+import { deleteSession, upsertSlackPerson } from '../domain/people.js'
 import { SESSION_COOKIE, currentPerson } from './session.js'
+import { type GoogleConfig, googleEnabled, loadGoogleConfig } from './google.js'
+import { startSession } from './sign-in.js'
 import { newNonce, sameNonce, signState, verifyState } from './state.js'
 
 const STATE_COOKIE = 'propolis_oauth_state'
-const SESSION_DAYS = 30
 const USER_SCOPES = 'chat:write,users:read,users:read.email,users.profile:read'
 
 export interface AuthDeps {
   fetch?: typeof fetch
   now?: () => number
+  google?: GoogleConfig
 }
 
 interface SlackProfile {
@@ -108,9 +110,12 @@ export function authRoutes(config: Config, deps: AuthDeps = {}): Hono {
       if (!access.ok || !userId || !userToken) return c.redirect(fail('oauth_failed'))
       if (teamId && access.team?.id !== teamId) return c.redirect(fail('wrong_team'))
 
-      const infoResponse = await request(`https://slack.com/api/users.info?user=${encodeURIComponent(userId)}`, {
-        headers: { authorization: `Bearer ${userToken}` },
-      })
+      const infoResponse = await request(
+        `https://slack.com/api/users.info?user=${encodeURIComponent(userId)}`,
+        {
+          headers: { authorization: `Bearer ${userToken}` },
+        },
+      )
       const info = (await infoResponse.json()) as Record<string, unknown>
       if (!info.ok) return c.redirect(fail('profile_failed'))
       const profile = parseProfile(info)
@@ -123,20 +128,20 @@ export function authRoutes(config: Config, deps: AuthDeps = {}): Hono {
         avatarUrl: profile.avatarUrl,
         slackUserToken: userToken,
       })
-      const sessionId = createSession(person.id, SESSION_DAYS)
-      setCookie(c, SESSION_COOKIE, sessionId, {
-        httpOnly: true,
-        secure,
-        sameSite: 'Lax',
-        path: '/',
-        maxAge: SESSION_DAYS * 86_400,
-      })
+      startSession(c, person.id, secure)
       return c.redirect('/')
     } catch (error) {
       console.error('slack sign-in failed', error instanceof Error ? error.message : 'unknown error')
       return c.redirect(fail('oauth_failed'))
     }
   })
+
+  app.get('/providers', (c) =>
+    c.json({
+      slack: Boolean(config.slack.clientId && config.slack.clientSecret),
+      google: googleEnabled(deps.google ?? loadGoogleConfig()),
+    }),
+  )
 
   app.get('/me', (c) => {
     const person = currentPerson(c)
