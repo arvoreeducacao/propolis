@@ -439,3 +439,14 @@ export function moveToBoard(input: { requestId: string; boardId: string; actorId
   emit('request.created', moved, undefined, input.actorId)
   return moved
 }
+
+export function setActivitySlackTs(activityId: number, slackTs: string): boolean {
+  try {
+    const result = database()
+      .prepare('UPDATE activities SET slack_ts = ? WHERE id = ? AND slack_ts IS NULL')
+      .run(slackTs, activityId)
+    return Number(result.changes) > 0
+  } catch {
+    return false
+  }
+}
