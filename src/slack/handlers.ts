@@ -119,11 +119,7 @@ export function createHandlers(deps: HandlerDeps) {
     })
   }
 
-  async function intake(
-    event: SlackMessageEvent,
-    boardId: string,
-    source: 'channel' | 'dm',
-  ): Promise<void> {
+  async function intake(event: SlackMessageEvent, boardId: string, source: 'channel' | 'dm'): Promise<void> {
     const requesterId = await ensurePerson(event.user as string)
     const text = await plainText(event.text ?? '')
     const files = attachmentsOf(event)

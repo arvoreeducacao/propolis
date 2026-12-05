@@ -56,7 +56,9 @@ describe('slack sign-in', () => {
     expect(location.searchParams.get('client_id')).toBe('client-id')
     expect(location.searchParams.get('team')).toBe('T0000000001')
     expect(location.searchParams.get('redirect_uri')).toBe('https://propolis.example.com/auth/slack/callback')
-    expect(location.searchParams.get('user_scope')).toBe('chat:write,users:read,users:read.email,users.profile:read')
+    expect(location.searchParams.get('user_scope')).toBe(
+      'chat:write,users:read,users:read.email,users.profile:read',
+    )
     expect(location.searchParams.get('state')).toBeTruthy()
   })
 
@@ -83,7 +85,10 @@ describe('slack sign-in', () => {
     expect(body.slackUserToken).toBeUndefined()
     expect(JSON.stringify(body)).not.toContain('xoxp')
 
-    const logout = await app.request('/logout', { method: 'POST', headers: { cookie: `propolis_session=${session}` } })
+    const logout = await app.request('/logout', {
+      method: 'POST',
+      headers: { cookie: `propolis_session=${session}` },
+    })
     expect(logout.status).toBe(200)
     const after = await app.request('/me', { headers: { cookie: `propolis_session=${session}` } })
     expect(after.status).toBe(401)

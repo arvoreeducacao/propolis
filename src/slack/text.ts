@@ -97,7 +97,10 @@ export function voiceFor(authorId: string, request: Pick<Request, 'requesterId'>
 
 export type IgnoreReason = 'bot' | 'self' | 'no_user' | 'subtype' | 'empty'
 
-export function ignoreReason(event: SlackMessageEvent, botUserId: string | undefined): IgnoreReason | undefined {
+export function ignoreReason(
+  event: SlackMessageEvent,
+  botUserId: string | undefined,
+): IgnoreReason | undefined {
   if (event.bot_id) return 'bot'
   if (!event.user) return 'no_user'
   if (botUserId && event.user === botUserId) return 'self'

@@ -114,7 +114,13 @@ describe('slack handlers', () => {
 
   it('creates a request from a direct message and replies in that thread', async () => {
     const { handlers, posts } = setup()
-    await handlers.onMessage({ ts: '200.1', channel: 'D0000000001', channel_type: 'im', user: 'U0000000001', text: 'Need help' })
+    await handlers.onMessage({
+      ts: '200.1',
+      channel: 'D0000000001',
+      channel_type: 'im',
+      user: 'U0000000001',
+      text: 'Need help',
+    })
     const request = findRequestBySlackThread('D0000000001', '200.1')
     expect(request?.slack?.source).toBe('dm')
     await handlers.onMessage({
@@ -148,13 +154,25 @@ describe('slack handlers', () => {
     expect(posts[0]?.text).toBe('Checking, cc <@U0000000003> &amp; team')
     expect(listActivities('REQ-1').find((activity) => activity.id === withToken?.id)?.slackTs).toBe('9000.2')
 
-    addMessage({ requestId: 'REQ-1', text: 'No token here', voice: 'team', actorId: 'slack:U0000000003', origin: 'board' })
+    addMessage({
+      requestId: 'REQ-1',
+      text: 'No token here',
+      voice: 'team',
+      actorId: 'slack:U0000000003',
+      origin: 'board',
+    })
     await flush()
     expect(posts[1]?.token).toBeUndefined()
     expect(posts[1]?.username).toBe('Carla')
     expect(posts[1]?.iconUrl).toBe('https://example.com/c.png')
 
-    addMessage({ requestId: 'REQ-1', text: 'From the agent', voice: 'agent', actorId: 'slack:U0000000002', origin: 'agent' })
+    addMessage({
+      requestId: 'REQ-1',
+      text: 'From the agent',
+      voice: 'agent',
+      actorId: 'slack:U0000000002',
+      origin: 'agent',
+    })
     await flush()
     expect(posts[2]?.token).toBeUndefined()
     expect(posts[2]?.username).toBeUndefined()
@@ -171,7 +189,13 @@ describe('slack handlers', () => {
     expect(posts).toHaveLength(0)
 
     upsertSlackPerson({ slackUserId: 'U0000000002', name: 'Bruno', slackUserToken: 'xoxp-fake' })
-    addMessage({ requestId: 'REQ-1', text: 'Reply', voice: 'team', actorId: 'slack:U0000000002', origin: 'board' })
+    addMessage({
+      requestId: 'REQ-1',
+      text: 'Reply',
+      voice: 'team',
+      actorId: 'slack:U0000000002',
+      origin: 'board',
+    })
     await handlers.onMessage({
       ts: '9000.2',
       thread_ts: '100.1',
