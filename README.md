@@ -24,6 +24,14 @@ BOOTSTRAP_FILE=examples/boards.json pnpm start
 
 Configuration lives in environment variables. See `docs/configuration.md`.
 
+## Import
+
+Import a JSON export (schemaVersion 1) into an existing board. The command is idempotent and prints counts it verifies against the file:
+
+```bash
+pnpm run import -- --file export.json --board tech --prefix REQ-
+```
+
 ## License
 
 MIT
