@@ -34,6 +34,7 @@ export interface BoardAgent {
   name: string
   endpoint: string
   tokenEnv?: string
+  secretEnv?: string
 }
 
 export interface BoardRules {
