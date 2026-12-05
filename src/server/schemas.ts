@@ -80,7 +80,7 @@ export const boardSettingsSchema = z
     }
     if (settings.defaultGroupBy) {
       const target = settings.fields.find((field) => field.key === settings.defaultGroupBy)
-      if (!target || target.kind !== 'select') {
+      if (target?.kind !== 'select') {
         ctx.addIssue({ code: 'custom', path: ['defaultGroupBy'], message: 'must be a select field' })
       }
     }
