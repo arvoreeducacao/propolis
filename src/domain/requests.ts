@@ -153,7 +153,10 @@ export function createRequest(input: CreateRequestInput): Request {
   return request
 }
 
-export function saveImportedRequest(request: Request, activities: Omit<Activity, 'id' | 'requestId'>[]): void {
+export function saveImportedRequest(
+  request: Request,
+  activities: Omit<Activity, 'id' | 'requestId'>[],
+): void {
   transaction(database(), () => {
     save(request)
     for (const activity of activities) insertActivity({ ...activity, requestId: request.id })
@@ -161,7 +164,9 @@ export function saveImportedRequest(request: Request, activities: Omit<Activity,
 }
 
 export function getRequest(id: string): Request | undefined {
-  const row = database().prepare('SELECT id, data FROM requests WHERE id = ?').get(id) as RequestRow | undefined
+  const row = database().prepare('SELECT id, data FROM requests WHERE id = ?').get(id) as
+    | RequestRow
+    | undefined
   return row ? (JSON.parse(row.data) as Request) : undefined
 }
 
@@ -304,7 +309,12 @@ export function changeStage(input: {
     origin: input.origin ?? 'board',
     data: { from: before.stage, to: request.stage, resolution: request.resolution, reason: input.reason },
   })
-  emit(request.stage === 'done' ? 'request.closed' : 'request.status_changed', request, activity, input.actorId)
+  emit(
+    request.stage === 'done' ? 'request.closed' : 'request.status_changed',
+    request,
+    activity,
+    input.actorId,
+  )
   return request
 }
 
@@ -317,7 +327,11 @@ export function assignOwner(input: {
   const at = nowIso()
   const before = getRequestOrThrow(input.requestId)
   if (before.ownerId === input.ownerId) return before
-  const request = update(input.requestId, (current) => ({ ...current, ownerId: input.ownerId, updatedAt: at }))
+  const request = update(input.requestId, (current) => ({
+    ...current,
+    ownerId: input.ownerId,
+    updatedAt: at,
+  }))
   const activity = insertActivity({
     requestId: request.id,
     kind: 'owner_changed',
@@ -389,7 +403,12 @@ export function recordHandoff(input: {
   return activity
 }
 
-export function moveToBoard(input: { requestId: string; boardId: string; actorId?: string; reason?: string }): Request {
+export function moveToBoard(input: {
+  requestId: string
+  boardId: string
+  actorId?: string
+  reason?: string
+}): Request {
   const original = getRequestOrThrow(input.requestId)
   const target = getBoardOrThrow(input.boardId)
   const at = nowIso()

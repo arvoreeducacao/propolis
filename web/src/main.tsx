@@ -1,8 +1,6 @@
 import { createRoot } from 'react-dom/client'
-
-function App() {
-  return <main>Propolis</main>
-}
+import { App } from './app.js'
+import './styles.css'
 
 const root = document.getElementById('root')
 if (root) createRoot(root).render(<App />)
