@@ -1,0 +1,260 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { loadConfig } from '../config.js'
+import { openDatabase, setDatabase } from '../db/database.js'
+import { createBoard, defaultSettings } from '../domain/boards.js'
+import { clearRequestEventListeners } from '../domain/events.js'
+import { createSession, upsertSlackPerson } from '../domain/people.js'
+import { createRequest, getRequest, listActivities } from '../domain/requests.js'
+import type { BoardSettings } from '../domain/types.js'
+import { apiRoutes } from './api.js'
+
+const settings: BoardSettings = {
+  ...defaultSettings(),
+  fields: [
+    {
+      key: 'product',
+      label: 'Product',
+      kind: 'select',
+      required: true,
+      groupable: true,
+      options: [
+        { value: 'web', label: 'Web' },
+        { value: 'mobile', label: 'Mobile' },
+      ],
+    },
+    { key: 'customer', label: 'Customer', kind: 'text' },
+  ],
+  defaultGroupBy: 'product',
+}
+
+let cookie: string
+let otherCookie: string
+let me: { id: string }
+let other: { id: string }
+const api = () => apiRoutes(loadConfig())
+
+function call(path: string, init: { method?: string; body?: unknown; as?: string } = {}) {
+  const headers: Record<string, string> = {}
+  const session = init.as ?? cookie
+  if (session) headers.cookie = `propolis_session=${session}`
+  if (init.body !== undefined) headers['content-type'] = 'application/json'
+  return api().request(path, {
+    method: init.method ?? 'GET',
+    headers,
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  })
+}
+
+describe('api', () => {
+  beforeEach(() => {
+    setDatabase(openDatabase(':memory:'))
+    clearRequestEventListeners()
+    me = upsertSlackPerson({ slackUserId: 'U1', name: 'Ana Silva', slackUserToken: 'xoxp-secret' })
+    other = upsertSlackPerson({ slackUserId: 'U2', name: 'Bruno Costa' })
+    cookie = createSession(me.id)
+    otherCookie = createSession(other.id)
+    createBoard({ id: 'tech', name: 'Tech', prefix: 'REQ-', settings })
+    createBoard({ id: 'it', name: 'IT', prefix: 'IT-' })
+  })
+
+  it('rejects anonymous calls but exposes the config', async () => {
+    expect((await call('/boards', { as: '' })).status).toBe(401)
+    const config = await call('/config', { as: '' })
+    expect(config.status).toBe(200)
+    expect(await config.json()).toMatchObject({ locale: 'en' })
+  })
+
+  it('lists boards with counts and hides slack tokens', async () => {
+    createRequest({ boardId: 'tech', title: 'A', requesterId: me.id, fields: { product: 'web' } })
+    const boards = (await (await call('/boards')).json()) as {
+      boards: { id: string; openCount: number }[]
+      mine: number
+    }
+    expect(boards.boards.find((board) => board.id === 'tech')?.openCount).toBe(1)
+    expect(boards.mine).toBe(1)
+    const people = JSON.stringify(await (await call('/people')).json())
+    expect(people).toContain('Ana Silva')
+    expect(people).not.toContain('xoxp-secret')
+    const profile = (await (await call('/me')).json()) as { slackConnected: boolean }
+    expect(profile.slackConnected).toBe(true)
+  })
+
+  it('returns 404 for unknown boards and requests', async () => {
+    expect((await call('/boards/nope')).status).toBe(404)
+    expect((await call('/requests/NOPE-1')).status).toBe(404)
+    expect((await call('/nothing')).status).toBe(404)
+    expect((await call('/requests/NOPE-1/stage', { method: 'POST', body: { stage: 'doing' } })).status).toBe(
+      404,
+    )
+  })
+
+  it('validates and saves board settings', async () => {
+    const bad = await call('/boards/tech/settings', {
+      method: 'PUT',
+      body: { ...settings, defaultGroupBy: 'customer' },
+    })
+    expect(bad.status).toBe(400)
+    const badAgent = await call('/boards/tech/settings', {
+      method: 'PUT',
+      body: { ...settings, agent: { enabled: true, name: 'Bot', endpoint: 'not a url' } },
+    })
+    expect(badAgent.status).toBe(400)
+    const good = await call('/boards/tech/settings', {
+      method: 'PUT',
+      body: {
+        ...settings,
+        agent: {
+          enabled: true,
+          name: 'Bot',
+          endpoint: 'https://agents.example.com/messages',
+          tokenEnv: 'AGENT_TOKEN',
+        },
+        rotation: [{ personId: me.id }],
+      },
+    })
+    expect(good.status).toBe(200)
+    const board = (await (await call('/boards/tech')).json()) as { settings: BoardSettings }
+    expect(board.settings.agent?.name).toBe('Bot')
+    expect(board.settings.rotation).toHaveLength(1)
+    const unknownPerson = await call('/boards/tech/settings', {
+      method: 'PUT',
+      body: { ...settings, rotation: [{ personId: 'ghost' }] },
+    })
+    expect(unknownPerson.status).toBe(400)
+    expect((await call('/boards/nope/settings', { method: 'PUT', body: settings })).status).toBe(404)
+  })
+
+  it('creates requests from the form with the current person as requester', async () => {
+    const missing = await call('/requests', { method: 'POST', body: { boardId: 'tech', title: 'Broken' } })
+    expect(missing.status).toBe(400)
+    const created = await call('/requests', {
+      method: 'POST',
+      body: { boardId: 'tech', title: 'Broken', type: 'bug', fields: { product: 'web' } },
+    })
+    expect(created.status).toBe(201)
+    const request = (await created.json()) as { id: string; requesterId: string }
+    expect(request.id).toBe('REQ-1')
+    expect(request.requesterId).toBe(me.id)
+    expect(listActivities('REQ-1')[0]?.origin).toBe('board')
+    const unknownBoard = await call('/requests', { method: 'POST', body: { boardId: 'x', title: 'a' } })
+    expect(unknownBoard.status).toBe(404)
+    const badOption = await call('/requests', {
+      method: 'POST',
+      body: { boardId: 'tech', title: 'a', fields: { product: 'desktop' } },
+    })
+    expect(badOption.status).toBe(400)
+  })
+
+  it('filters requests', async () => {
+    createRequest({ boardId: 'tech', title: 'Login fails', requesterId: me.id, fields: { product: 'web' } })
+    createRequest({ boardId: 'tech', title: 'Report empty', requesterId: other.id, ownerId: me.id })
+    createRequest({ boardId: 'it', title: 'Laptop', requesterId: other.id })
+    const ids = async (query: string) =>
+      ((await (await call(`/requests${query}`)).json()) as { id: string }[])
+        .map((request) => request.id)
+        .sort()
+    expect(await ids('?board=tech')).toEqual(['REQ-1', 'REQ-2'])
+    expect(await ids('?owner=me')).toEqual(['REQ-2'])
+    expect(await ids('?requester=me')).toEqual(['REQ-1'])
+    expect(await ids('?q=login')).toEqual(['REQ-1'])
+    expect(await ids('?q=it-1')).toEqual(['IT-1'])
+    expect(await ids('?stage=new&open=true')).toHaveLength(3)
+    expect((await call('/requests?stage=bogus')).status).toBe(400)
+  })
+
+  it('returns a request with activities and board', async () => {
+    createRequest({ boardId: 'tech', title: 'Login fails', requesterId: me.id })
+    const body = (await (await call('/requests/REQ-1')).json()) as {
+      request: { id: string }
+      activities: { kind: string }[]
+      board: { id: string }
+    }
+    expect(body.request.id).toBe('REQ-1')
+    expect(body.board.id).toBe('tech')
+    expect(body.activities[0]?.kind).toBe('created')
+  })
+
+  it('writes messages and internal notes with the right voice', async () => {
+    createRequest({ boardId: 'tech', title: 'Login fails', requesterId: me.id })
+    await call('/requests/REQ-1/messages', { method: 'POST', body: { text: 'Still happens' } })
+    expect(getRequest('REQ-1')?.lastVoice).toBe('requester')
+    await call('/requests/REQ-1/messages', { method: 'POST', body: { text: 'Looking' }, as: otherCookie })
+    expect(getRequest('REQ-1')?.lastVoice).toBe('team')
+    await call('/requests/REQ-1/messages', {
+      method: 'POST',
+      body: { text: 'Secret', internal: true },
+      as: otherCookie,
+    })
+    const kinds = listActivities('REQ-1').map((activity) => activity.kind)
+    expect(kinds).toEqual(['created', 'message', 'message', 'internal_note'])
+    expect(getRequest('REQ-1')?.lastVoice).toBe('team')
+    expect((await call('/requests/REQ-1/messages', { method: 'POST', body: { text: '  ' } })).status).toBe(
+      400,
+    )
+  })
+
+  it('changes stage, owner and details', async () => {
+    createRequest({ boardId: 'tech', title: 'Login fails', requesterId: me.id })
+    const stage = await call('/requests/REQ-1/stage', {
+      method: 'POST',
+      body: { stage: 'done', resolution: 'duplicate' },
+    })
+    expect(((await stage.json()) as { resolution: string }).resolution).toBe('duplicate')
+    expect((await call('/requests/REQ-1/stage', { method: 'POST', body: { stage: 'later' } })).status).toBe(
+      400,
+    )
+    await call('/requests/REQ-1/owner', { method: 'POST', body: { ownerId: other.id } })
+    expect(getRequest('REQ-1')?.ownerId).toBe(other.id)
+    expect((await call('/requests/REQ-1/owner', { method: 'POST', body: { ownerId: 'ghost' } })).status).toBe(
+      400,
+    )
+    await call('/requests/REQ-1/owner', { method: 'POST', body: { ownerId: null } })
+    expect(getRequest('REQ-1')?.ownerId).toBeUndefined()
+    const patched = await call('/requests/REQ-1', {
+      method: 'PATCH',
+      body: { title: 'Login broken', priority: 'high', type: 'bug', fields: { product: 'mobile' } },
+    })
+    expect(patched.status).toBe(200)
+    expect(getRequest('REQ-1')).toMatchObject({
+      title: 'Login broken',
+      priority: 'high',
+      fields: { product: 'mobile' },
+    })
+    expect((await call('/requests/REQ-1', { method: 'PATCH', body: { type: 'nope' } })).status).toBe(400)
+  })
+
+  it('moves a request to another board', async () => {
+    createRequest({ boardId: 'tech', title: 'Laptop', requesterId: me.id })
+    expect((await call('/requests/REQ-1/move', { method: 'POST', body: { boardId: 'tech' } })).status).toBe(
+      400,
+    )
+    expect((await call('/requests/REQ-1/move', { method: 'POST', body: { boardId: 'nope' } })).status).toBe(
+      404,
+    )
+    const moved = await call('/requests/REQ-1/move', {
+      method: 'POST',
+      body: { boardId: 'it', reason: 'hardware' },
+    })
+    expect((await moved.json()) as { id: string; movedFrom: string }).toMatchObject({
+      id: 'IT-1',
+      movedFrom: 'REQ-1',
+    })
+    const detail = (await (await call('/requests/IT-1')).json()) as { movedFrom?: { id: string } }
+    expect(detail.movedFrom?.id).toBe('REQ-1')
+  })
+
+  it('issues, lists and revokes tokens', async () => {
+    const created = await call('/tokens', {
+      method: 'POST',
+      body: { name: 'Support agent', boardId: 'tech' },
+    })
+    expect(created.status).toBe(201)
+    const { token, record } = (await created.json()) as { token: string; record: { id: string } }
+    expect(token.startsWith('ppt_')).toBe(true)
+    const listed = JSON.stringify(await (await call('/tokens')).json())
+    expect(listed).not.toContain(token)
+    expect((await call('/tokens', { method: 'POST', body: { name: '' } })).status).toBe(400)
+    expect((await call(`/tokens/${record.id}`, { method: 'DELETE' })).status).toBe(204)
+    expect((await call(`/tokens/${record.id}`, { method: 'DELETE' })).status).toBe(404)
+  })
+})

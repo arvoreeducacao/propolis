@@ -1,0 +1,145 @@
+import { z } from 'zod'
+import { STAGES } from '../domain/types.js'
+
+const envName = z.string().regex(/^[A-Z][A-Z0-9_]*$/)
+const slug = z.string().regex(/^[a-z][a-z0-9_]*$/)
+
+const fieldDefinition = z.object({
+  key: slug,
+  label: z.string().min(1).max(80),
+  kind: z.enum(['select', 'text', 'file', 'person']),
+  options: z
+    .array(z.object({ value: z.string().min(1).max(80), label: z.string().min(1).max(80) }))
+    .max(100)
+    .optional(),
+  required: z.boolean().optional(),
+  groupable: z.boolean().optional(),
+})
+
+const requestType = z.object({
+  key: slug,
+  label: z.string().min(1).max(60),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+})
+
+const agent = z.object({
+  enabled: z.boolean(),
+  name: z.string().max(80),
+  endpoint: z.string().max(500),
+  tokenEnv: envName.optional(),
+  secretEnv: envName.optional(),
+})
+
+const rules = z.object({
+  nudgeAtHour: z.number().int().min(0).max(23).optional(),
+  nudgeAfterDays: z.number().int().min(0).max(365).optional(),
+  notifyOwnerOnReply: z.boolean().optional(),
+  autoCloseAfterBusinessDays: z.number().int().min(0).max(365).optional(),
+  stillNeededAfterDays: z.number().int().min(0).max(365).optional(),
+  timeZone: z.string().max(64).optional(),
+})
+
+export const boardSettingsSchema = z
+  .object({
+    inputs: z.object({
+      slackChannelId: z.string().max(40).optional(),
+      slackDirectMessages: z.boolean().optional(),
+      form: z.boolean().optional(),
+    }),
+    types: z.array(requestType).max(30),
+    fields: z.array(fieldDefinition).max(30),
+    defaultGroupBy: z.string().optional(),
+    agent: agent.optional(),
+    rotation: z.array(z.object({ personId: z.string().min(1), awayUntil: z.string().optional() })).max(50),
+    rules,
+  })
+  .superRefine((settings, ctx) => {
+    const fieldKeys = new Set<string>()
+    for (const [index, field] of settings.fields.entries()) {
+      if (fieldKeys.has(field.key)) {
+        ctx.addIssue({ code: 'custom', path: ['fields', index, 'key'], message: 'duplicate field key' })
+      }
+      fieldKeys.add(field.key)
+      if (field.kind === 'select' && !field.options?.length) {
+        ctx.addIssue({ code: 'custom', path: ['fields', index, 'options'], message: 'select needs options' })
+      }
+      if (field.groupable && field.kind !== 'select') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['fields', index, 'groupable'],
+          message: 'only select fields group',
+        })
+      }
+    }
+    const typeKeys = new Set<string>()
+    for (const [index, type] of settings.types.entries()) {
+      if (typeKeys.has(type.key)) {
+        ctx.addIssue({ code: 'custom', path: ['types', index, 'key'], message: 'duplicate type key' })
+      }
+      typeKeys.add(type.key)
+    }
+    if (settings.defaultGroupBy) {
+      const target = settings.fields.find((field) => field.key === settings.defaultGroupBy)
+      if (!target || target.kind !== 'select') {
+        ctx.addIssue({ code: 'custom', path: ['defaultGroupBy'], message: 'must be a select field' })
+      }
+    }
+    if (settings.agent?.enabled) {
+      let valid = false
+      try {
+        const url = new URL(settings.agent.endpoint)
+        valid = url.protocol === 'https:' || url.protocol === 'http:'
+      } catch {
+        valid = false
+      }
+      if (!valid)
+        ctx.addIssue({ code: 'custom', path: ['agent', 'endpoint'], message: 'must be an http(s) URL' })
+    }
+  })
+
+export const boardPatchSchema = z.object({
+  name: z.string().min(1).max(80).optional(),
+  description: z.string().max(500).optional(),
+})
+
+const priority = z.enum(['high', 'medium', 'low'])
+const fieldValues = z.record(z.string(), z.string().max(2000))
+
+export const createRequestSchema = z.object({
+  boardId: z.string().min(1),
+  title: z.string().trim().min(1).max(200),
+  summary: z.string().max(500).optional(),
+  description: z.string().max(10000).optional(),
+  type: z.string().optional(),
+  priority: priority.optional(),
+  fields: fieldValues.optional(),
+})
+
+export const messageSchema = z.object({
+  text: z.string().trim().min(1).max(10000),
+  internal: z.boolean().optional(),
+})
+
+export const stageSchema = z.object({
+  stage: z.enum(STAGES),
+  resolution: z.enum(['resolved', 'canceled', 'duplicate', 'unanswered']).optional(),
+})
+
+export const ownerSchema = z.object({ ownerId: z.string().min(1).nullable() })
+
+export const patchRequestSchema = z.object({
+  title: z.string().trim().min(1).max(200).optional(),
+  type: z.string().optional(),
+  priority: priority.optional(),
+  fields: fieldValues.optional(),
+})
+
+export const moveSchema = z.object({
+  boardId: z.string().min(1),
+  reason: z.string().max(500).optional(),
+})
+
+export const tokenSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  boardId: z.string().min(1).optional(),
+})
