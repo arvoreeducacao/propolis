@@ -1,0 +1,46 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api } from './api.js'
+
+export interface ApiState<T> {
+  data: T | undefined
+  error: Error | undefined
+  loading: boolean
+  reload: () => Promise<void>
+}
+
+export function useApi<T>(path: string | null, intervalMs = 0): ApiState<T> {
+  const [data, setData] = useState<T | undefined>(undefined)
+  const [error, setError] = useState<Error | undefined>(undefined)
+  const [loading, setLoading] = useState(path !== null)
+  const active = useRef(path)
+  active.current = path
+
+  const load = useCallback(async () => {
+    if (path === null) return
+    try {
+      const result = await api<T>(path)
+      if (active.current === path) {
+        setData(result)
+        setError(undefined)
+      }
+    } catch (caught) {
+      if (active.current === path) setError(caught as Error)
+    } finally {
+      if (active.current === path) setLoading(false)
+    }
+  }, [path])
+
+  useEffect(() => {
+    setData(undefined)
+    setError(undefined)
+    setLoading(path !== null)
+    void load()
+    if (!intervalMs || path === null) return
+    const timer = setInterval(() => {
+      if (!document.hidden) void load()
+    }, intervalMs)
+    return () => clearInterval(timer)
+  }, [load, intervalMs, path])
+
+  return { data, error, loading, reload: load }
+}

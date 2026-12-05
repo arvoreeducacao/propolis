@@ -13,7 +13,10 @@ function hash(token: string): string {
   return createHash('sha256').update(token).digest('hex')
 }
 
-export function issueApiToken(input: { name: string; boardId?: string }): { token: string; record: ApiToken } {
+export function issueApiToken(input: { name: string; boardId?: string }): {
+  token: string
+  record: ApiToken
+} {
   const token = `ppt_${randomBytes(24).toString('base64url')}`
   const record: ApiToken = {
     id: randomUUID(),
@@ -30,9 +33,7 @@ export function issueApiToken(input: { name: string; boardId?: string }): { toke
 export function verifyApiToken(token: string): ApiToken | undefined {
   const row = database()
     .prepare('SELECT * FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL')
-    .get(hash(token)) as
-    | { id: string; name: string; board_id: string | null; created_at: string }
-    | undefined
+    .get(hash(token)) as { id: string; name: string; board_id: string | null; created_at: string } | undefined
   if (!row) return undefined
   return { id: row.id, name: row.name, boardId: row.board_id ?? undefined, createdAt: row.created_at }
 }

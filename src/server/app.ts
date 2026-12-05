@@ -21,7 +21,17 @@ export function createApp(config: Config): Hono {
   if (existsSync(webRoot)) {
     app.use('/assets/*', serveStatic({ root: 'dist/web' }))
     const index = readFileSync(join(webRoot, 'index.html'), 'utf8')
-    app.get('*', (c) => c.html(index))
+    app.get('*', (c) => {
+      const path = c.req.path
+      if (
+        ['/api', '/auth', '/mcp', '/webhooks'].some(
+          (prefix) => path === prefix || path.startsWith(`${prefix}/`),
+        )
+      ) {
+        return c.json({ error: 'not_found' }, 404)
+      }
+      return c.html(index)
+    })
   }
   return app
 }
