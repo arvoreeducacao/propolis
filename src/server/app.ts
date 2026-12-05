@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 import { agentWebhookRoutes } from '../agents/webhook.js'
+import { googleRoutes } from '../auth/google-routes.js'
 import { authRoutes } from '../auth/routes.js'
 import type { Config } from '../config.js'
 import { mcpRoutes } from '../mcp/routes.js'
@@ -11,6 +12,7 @@ import { apiRoutes } from './api.js'
 export function createApp(config: Config): Hono {
   const app = new Hono()
   app.get('/healthz', (c) => c.text('ok'))
+  app.route('/', googleRoutes(config))
   app.route('/auth', authRoutes(config))
   app.route('/api', apiRoutes(config))
   app.route('/mcp', mcpRoutes(config))

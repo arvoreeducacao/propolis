@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest'
+import {
+  convertMentions,
+  escapeSlackText,
+  extractMentionIds,
+  ignoreReason,
+  isThreadReply,
+  slackToPlain,
+  titleFromText,
+  voiceFor,
+} from './text.js'
+
+describe('titleFromText', () => {
+  it('uses the first non-empty line', () => {
+    expect(titleFromText('\n  Login fails  \nmore details', 'Untitled')).toBe('Login fails')
+  })
+
+  it('falls back when the text is empty', () => {
+    expect(titleFromText('   \n ', 'Untitled')).toBe('Untitled')
+  })
+
+  it('cuts long lines at a word boundary with an ellipsis', () => {
+    const title = titleFromText(`${'word '.repeat(40)}end`, 'Untitled')
+    expect(Array.from(title).length).toBeLessThanOrEqual(80)
+    expect(title.endsWith('…')).toBe(true)
+    expect(title).not.toContain('wor…')
+  })
+})
+
+describe('mentions', () => {
+  const people = [
+    { name: 'Ana Souza', slackUserId: 'U0000000001' },
+    { name: 'Ana Souza Lima', slackUserId: 'U0000000002' },
+    { name: 'Bruno', slackUserId: 'U0000000003' },
+    { name: 'No Slack' },
+  ]
+
+  it('converts full names, preferring the longest match', () => {
+    expect(convertMentions('ping @Ana Souza Lima and @Ana Souza', people)).toBe(
+      'ping <@U0000000002> and <@U0000000001>',
+    )
+  })
+
+  it('converts a unique first name and ignores partial words', () => {
+    expect(convertMentions('@Bruno please, @Brunoo no', people)).toBe('<@U0000000003> please, @Brunoo no')
+  })
+
+  it('does not convert an ambiguous first name or people without a Slack id', () => {
+    expect(convertMentions('@Ana and @No Slack', people)).toBe('@Ana and @No Slack')
+  })
+
+  it('ignores mentions glued to other text such as emails', () => {
+    expect(convertMentions('mail me at x@Bruno.com', people)).toBe('mail me at x@Bruno.com')
+  })
+
+  it('extracts mention ids', () => {
+    expect(extractMentionIds('hi <@U0000000001> and <@U0000000002|ana> <@U0000000001>')).toEqual([
+      'U0000000001',
+      'U0000000002',
+    ])
+  })
+
+  it('escapes Slack control characters', () => {
+    expect(escapeSlackText('a < b & c > d')).toBe('a &lt; b &amp; c &gt; d')
+  })
+})
+
+describe('slackToPlain', () => {
+  it('turns Slack markup into readable text', () => {
+    const names = new Map([['U0000000001', 'Ana']])
+    expect(
+      slackToPlain(
+        '<@U0000000001> see <https://example.slack.com/x|the doc> and <https://example.com> in <#C0000000001|general> &amp; <!here>',
+        names,
+      ),
+    ).toBe('@Ana see the doc (https://example.slack.com/x) and https://example.com in #general & @here')
+  })
+})
+
+describe('voiceFor', () => {
+  it('marks the requester and everyone else as team', () => {
+    expect(voiceFor('slack:U1', { requesterId: 'slack:U1' })).toBe('requester')
+    expect(voiceFor('slack:U2', { requesterId: 'slack:U1' })).toBe('team')
+  })
+})
+
+describe('ignore rules', () => {
+  const base = { ts: '1.1', channel: 'C0000000001', user: 'U0000000001', text: 'hello' }
+
+  it('accepts plain messages and file shares', () => {
+    expect(ignoreReason(base, 'U0000000009')).toBeUndefined()
+    expect(ignoreReason({ ...base, subtype: 'file_share' }, 'U0000000009')).toBeUndefined()
+    expect(ignoreReason({ ...base, text: '', files: [{ name: 'a.png' }] }, undefined)).toBeUndefined()
+  })
+
+  it('ignores bots, our own user, other subtypes and empty messages', () => {
+    expect(ignoreReason({ ...base, bot_id: 'B1' }, undefined)).toBe('bot')
+    expect(ignoreReason({ ...base, user: 'U0000000009' }, 'U0000000009')).toBe('self')
+    expect(ignoreReason({ ...base, subtype: 'message_changed' }, undefined)).toBe('subtype')
+    expect(ignoreReason({ ...base, user: undefined }, undefined)).toBe('no_user')
+    expect(ignoreReason({ ...base, text: '  ' }, undefined)).toBe('empty')
+  })
+
+  it('detects thread replies', () => {
+    expect(isThreadReply({ ts: '2.2', thread_ts: '1.1' })).toBe(true)
+    expect(isThreadReply({ ts: '1.1', thread_ts: '1.1' })).toBe(false)
+    expect(isThreadReply({ ts: '1.1' })).toBe(false)
+  })
+})
