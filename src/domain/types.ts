@@ -1,0 +1,151 @@
+export const STAGES = ['new', 'investigating', 'doing', 'waiting_requester', 'done'] as const
+
+export type Stage = (typeof STAGES)[number]
+
+export type Resolution = 'resolved' | 'canceled' | 'duplicate' | 'unanswered'
+
+export type Priority = 'high' | 'medium' | 'low'
+
+export type FieldKind = 'select' | 'text' | 'file' | 'person'
+
+export interface FieldDefinition {
+  key: string
+  label: string
+  kind: FieldKind
+  options?: { value: string; label: string }[]
+  required?: boolean
+  groupable?: boolean
+}
+
+export interface RequestType {
+  key: string
+  label: string
+  color: string
+}
+
+export interface BoardInputs {
+  slackChannelId?: string
+  slackDirectMessages?: boolean
+  form?: boolean
+}
+
+export interface BoardAgent {
+  enabled: boolean
+  name: string
+  endpoint: string
+  tokenEnv?: string
+}
+
+export interface BoardRules {
+  nudgeAtHour?: number
+  nudgeAfterDays?: number
+  notifyOwnerOnReply?: boolean
+  autoCloseAfterBusinessDays?: number
+  stillNeededAfterDays?: number
+  timeZone?: string
+}
+
+export interface RotationMember {
+  personId: string
+  awayUntil?: string
+}
+
+export interface BoardSettings {
+  inputs: BoardInputs
+  types: RequestType[]
+  fields: FieldDefinition[]
+  defaultGroupBy?: string
+  agent?: BoardAgent
+  rotation: RotationMember[]
+  rules: BoardRules
+}
+
+export interface Board {
+  id: string
+  name: string
+  prefix: string
+  description: string
+  settings: BoardSettings
+  createdAt: string
+}
+
+export interface SlackThread {
+  channel: string
+  threadTs: string
+  source: 'channel' | 'dm' | 'board'
+}
+
+export interface Request {
+  id: string
+  boardId: string
+  number: number
+  title: string
+  summary: string
+  description: string
+  stage: Stage
+  resolution?: Resolution
+  type?: string
+  priority: Priority
+  fields: Record<string, string>
+  requesterId: string
+  ownerId?: string
+  slack?: SlackThread
+  stageSince: string
+  lastVoice?: Voice
+  lastVoiceAt?: string
+  createdAt: string
+  updatedAt: string
+  closedAt?: string
+  movedFrom?: string
+}
+
+export type Voice = 'requester' | 'team' | 'agent'
+
+export type ActivityKind =
+  | 'message'
+  | 'internal_note'
+  | 'stage_changed'
+  | 'owner_changed'
+  | 'fields_changed'
+  | 'moved'
+  | 'handoff'
+  | 'pull_request'
+  | 'agent_work'
+  | 'created'
+
+export interface Activity {
+  id: number
+  requestId: string
+  kind: ActivityKind
+  at: string
+  actorId?: string
+  voice?: Voice
+  origin?: 'slack' | 'board' | 'agent' | 'api' | 'import' | 'system'
+  slackTs?: string
+  data: Record<string, unknown>
+}
+
+export interface Person {
+  id: string
+  slackUserId?: string
+  name: string
+  email?: string
+  avatarUrl?: string
+  slackUserToken?: string
+  createdAt: string
+}
+
+export type RequestEventName =
+  | 'request.created'
+  | 'request.assigned'
+  | 'request.commented'
+  | 'request.status_changed'
+  | 'request.handed_off'
+  | 'request.closed'
+
+export interface RequestEvent {
+  name: RequestEventName
+  request: Request
+  activity?: Activity
+  actorId?: string
+}

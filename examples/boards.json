@@ -1,0 +1,49 @@
+{
+  "boards": [
+    {
+      "id": "tech",
+      "name": "Tech",
+      "prefix": "REQ-",
+      "description": "Bugs, questions and technical requests from any team.",
+      "settings": {
+        "inputs": { "slackChannelId": "C0000000000", "slackDirectMessages": true, "form": true },
+        "types": [
+          { "key": "bug", "label": "Bug", "color": "#D65A44" },
+          { "key": "question", "label": "Question", "color": "#5B7FD6" },
+          { "key": "feedback", "label": "Feedback", "color": "#8172D8" },
+          { "key": "request", "label": "Request", "color": "#9A9AA3" }
+        ],
+        "fields": [
+          {
+            "key": "product",
+            "label": "Product",
+            "kind": "select",
+            "required": true,
+            "groupable": true,
+            "options": [
+              { "value": "web", "label": "Web app" },
+              { "value": "mobile", "label": "Mobile app" }
+            ]
+          },
+          { "key": "customer", "label": "Customer", "kind": "text" }
+        ],
+        "defaultGroupBy": "product",
+        "agent": {
+          "enabled": false,
+          "name": "Support agent",
+          "endpoint": "https://agents.example.com/agents/support/messages",
+          "tokenEnv": "AGENT_TECH_TOKEN"
+        },
+        "rotation": [{ "personId": "slack:U0000000001" }, { "personId": "slack:U0000000002" }],
+        "rules": {
+          "nudgeAtHour": 9,
+          "nudgeAfterDays": 2,
+          "notifyOwnerOnReply": true,
+          "autoCloseAfterBusinessDays": 3,
+          "stillNeededAfterDays": 14,
+          "timeZone": "America/New_York"
+        }
+      }
+    }
+  ]
+}

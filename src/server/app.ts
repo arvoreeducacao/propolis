@@ -1,0 +1,25 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { serveStatic } from '@hono/node-server/serve-static'
+import { Hono } from 'hono'
+import { agentWebhookRoutes } from '../agents/webhook.js'
+import { authRoutes } from '../auth/routes.js'
+import type { Config } from '../config.js'
+import { mcpRoutes } from '../mcp/routes.js'
+import { apiRoutes } from './api.js'
+
+export function createApp(config: Config): Hono {
+  const app = new Hono()
+  app.get('/healthz', (c) => c.text('ok'))
+  app.route('/auth', authRoutes(config))
+  app.route('/api', apiRoutes(config))
+  app.route('/mcp', mcpRoutes(config))
+  app.route('/webhooks/agents', agentWebhookRoutes(config))
+  const webRoot = join(process.cwd(), 'dist/web')
+  if (existsSync(webRoot)) {
+    app.use('/assets/*', serveStatic({ root: 'dist/web' }))
+    const index = readFileSync(join(webRoot, 'index.html'), 'utf8')
+    app.get('*', (c) => c.html(index))
+  }
+  return app
+}

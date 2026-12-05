@@ -1,0 +1,29 @@
+# Propolis
+
+An open request board for teams and AI agents. Every request enters in one place, moves between team boards and gets closed. Slack works in both directions: a message in a channel or a direct message becomes a request, and what people write on the board goes back to the Slack thread under their own name.
+
+Propolis does not run agents. Any agent can join a board through two standard pieces:
+
+- **Webhooks out:** Propolis posts each request event to the agent's endpoint.
+- **MCP in:** the agent reads and changes requests through the Propolis MCP server, with its own token.
+
+## Concepts
+
+- **Board:** one per team, with its own prefix (`REQ-12`), request types, custom fields, rotation and rules.
+- **Stages:** every board has the same five stages: new, investigating, doing, waiting for the requester, done.
+- **Fields:** each board defines its own fields. A select field can group the board into swimlanes.
+- **Rules:** a morning nudge for stalled requests, a notice to the owner when the requester replies, auto-close when the requester goes quiet, and a "still needed?" question for old requests without an owner.
+
+## Run
+
+```bash
+pnpm install
+pnpm build
+BOOTSTRAP_FILE=examples/boards.json pnpm start
+```
+
+Configuration lives in environment variables. See `docs/configuration.md`.
+
+## License
+
+MIT

@@ -1,0 +1,36 @@
+export interface Config {
+  port: number
+  dataDir: string
+  baseUrl: string
+  sessionSecret: string
+  slack: {
+    botToken?: string
+    appToken?: string
+    clientId?: string
+    clientSecret?: string
+    teamId?: string
+  }
+  bootstrapFile?: string
+}
+
+function optional(name: string): string | undefined {
+  const value = process.env[name]
+  return value && value.length > 0 ? value : undefined
+}
+
+export function loadConfig(): Config {
+  return {
+    port: Number(process.env.PORT ?? 3000),
+    dataDir: process.env.DATA_DIR ?? 'data',
+    baseUrl: process.env.BASE_URL ?? 'http://localhost:3000',
+    sessionSecret: process.env.SESSION_SECRET ?? 'development-only-secret',
+    slack: {
+      botToken: optional('SLACK_BOT_TOKEN'),
+      appToken: optional('SLACK_APP_TOKEN'),
+      clientId: optional('SLACK_CLIENT_ID'),
+      clientSecret: optional('SLACK_CLIENT_SECRET'),
+      teamId: optional('SLACK_TEAM_ID'),
+    },
+    bootstrapFile: optional('BOOTSTRAP_FILE'),
+  }
+}
