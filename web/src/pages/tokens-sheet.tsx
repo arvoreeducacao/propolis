@@ -97,7 +97,7 @@ export function TokensSheet({
       <div className="list">
         {active.length === 0 ? <p className="muted pad">{t('tokens.none')}</p> : null}
         {active.map((token) => (
-          <div className="row" key={token.id}>
+          <div className="row plain" key={token.id}>
             <div>
               <div className="row-title">{token.name}</div>
               <div className="row-sub">

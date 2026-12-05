@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode, useEffect, useState } from 'react'
 import { type Activity, api, type Board, type PublicPerson, type RequestDetail } from '../api.js'
 import { Icon } from '../components/icons.js'
-import { AgentAvatar, Avatar, Empty, PageState, StageGlyph, TypeTag } from '../components/ui.js'
+import { AgentAvatar, Avatar, Empty, PageState, StageGlyph } from '../components/ui.js'
 import { useAppData } from '../data.js'
 import { ago, clock, dateTime, STAGES, type StageName, slackLink } from '../format.js'
 import { useApi } from '../hooks.js'
@@ -93,7 +93,6 @@ export function RequestPage({ requestId }: { requestId: string }) {
   const pullRequest = [...activities]
     .reverse()
     .find((activity) => activity.kind === 'pull_request' && text(activity, 'url'))
-  const type = board?.settings.types.find((candidate) => candidate.key === request.type)
 
   const send = async () => {
     const value = draft.trim()
@@ -586,7 +585,6 @@ export function RequestPage({ requestId }: { requestId: string }) {
                 </select>
               </label>
             ) : null}
-            {type ? <TypeTag color={type.color} label={type.label} /> : null}
             {board?.settings.fields.map((field) => (
               <FieldEditor
                 key={field.key}

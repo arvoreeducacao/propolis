@@ -162,6 +162,7 @@ export function SettingsPage({ boardId }: { boardId: string }) {
         <div className="hero">
           <input
             className="title-input"
+            style={{ width: `${Math.max(draft.name.length, 4) + 1}ch` }}
             aria-label={t('settings.name')}
             value={draft.name}
             onChange={(event) => patchDraft({ name: event.target.value })}
