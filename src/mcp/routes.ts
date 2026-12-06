@@ -9,6 +9,7 @@ import { findPersonByEmail, upsertEmailPerson } from '../domain/people.js'
 import {
   type Actor,
   assignRequestTool,
+  classifyRequestTool,
   closeRequestTool,
   commentRequestTool,
   createRequestTool,
@@ -128,6 +129,20 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
       },
     },
     (input) => run(() => assignRequestTool(token, input)),
+  )
+  server.registerTool(
+    'classify_request',
+    {
+      description:
+        'Set the type, priority or custom fields of a request. Values must match what the board defines; fields not sent keep their value.',
+      inputSchema: {
+        id: z.string().describe('Request id'),
+        type: z.string().optional().describe('Request type key defined by the board'),
+        priority: z.enum(['high', 'medium', 'low']).optional().describe('Priority'),
+        fields: z.record(z.string(), z.string()).optional().describe('Custom field values by field key'),
+      },
+    },
+    (input) => run(() => classifyRequestTool(token, input, actor)),
   )
   server.registerTool(
     'start_work',

@@ -34,4 +34,4 @@ Idempotency-Key: {request id}:{event}:{activity id}
 
 Inbound, the agent posts its answer to `POST /webhooks/agents/{boardId}` with `x-agent-signature` (HMAC-SHA256 of `{timestamp}.{body}` with the board secret) and `x-agent-timestamp` in seconds. Answers older than five minutes are rejected. Body: `{ "event": "answer.done" | "answer.failed", "messageId", "text", "metadata": { "requestId" } }`.
 
-MCP tools: `create_request`, `get_request`, `comment_request`, `update_request_status`, `list_requests`.
+MCP tools: `create_request`, `get_request`, `comment_request`, `classify_request`, `update_request_status`, `list_requests`, `handoff_request`, `assign_request`, `start_work`, `link_pull_request`, `send_for_validation`, `close_request`, `mark_duplicate`.
