@@ -101,8 +101,7 @@ describe('slack shortcuts', () => {
       api: fake.api,
       baseUrl: 'https://propolis.example.com/',
       messages: messagesFor('en'),
-      ensurePerson: async (slackUserId) =>
-        upsertSlackPerson({ slackUserId, name: `User ${slackUserId}` }).id,
+      ensurePerson: async (slackUserId) => upsertSlackPerson({ slackUserId, name: `User ${slackUserId}` }).id,
       plainText: async (text) => text.replace(/<@([A-Z0-9]+)>/g, '@$1'),
     })
     return { shortcuts, ...fake }
@@ -142,6 +141,26 @@ describe('slack shortcuts', () => {
     expect(board?.block_id).toBe('board')
     expect(board?.element?.action_id).toBe(BOARD_ACTION)
     expect(board?.element?.options?.map((item) => item.value)).toEqual(['tech', 'it'])
+  })
+
+  it('opens the form of the board of the channel where the command was typed, with the text as title', async () => {
+    createBoard({
+      id: 'it',
+      name: 'IT',
+      prefix: 'IT-',
+      settings: { ...settings, inputs: { slackChannelId: 'C0000000002', form: true }, fields: [] } as never,
+    })
+    const { shortcuts, opened } = setup()
+    await shortcuts.openGlobal({ triggerId: 'trigger-1', channel: 'C0000000002', text: '  VPN is down  ' })
+    await shortcuts.openGlobal({ triggerId: 'trigger-2', channel: 'C0000000999', text: '' })
+    expect(JSON.parse(opened[0]?.private_metadata as string)).toEqual({ boardId: 'it' })
+    expect(blocksOf(opened[0]).find((block) => block.block_id === 'title')?.element?.initial_value).toBe(
+      'VPN is down',
+    )
+    expect(JSON.parse(opened[1]?.private_metadata as string)).toEqual({ boardId: 'tech' })
+    expect(
+      blocksOf(opened[1]).find((block) => block.block_id === 'title')?.element?.initial_value,
+    ).toBeUndefined()
   })
 
   it('prefills the modal from a message with its text and link, and keeps the author as requester', async () => {
@@ -226,7 +245,10 @@ describe('slack shortcuts', () => {
     const { shortcuts, opened } = setup()
     await shortcuts.openGlobal({ triggerId: 'trigger-1' })
     const board = getBoard('tech')
-    if (board) updateBoard('tech', { settings: { ...board.settings, inputs: { ...board.settings.inputs, form: false } } })
+    if (board)
+      updateBoard('tech', {
+        settings: { ...board.settings, inputs: { ...board.settings.inputs, form: false } },
+      })
     const result = await shortcuts.submit({
       userId: 'U0000000001',
       view: submitted(opened[0] as SlackView, {

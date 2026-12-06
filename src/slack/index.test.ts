@@ -8,7 +8,7 @@ import { setSlackDirectory } from './directory.js'
 import { PASS_ACTION, RESOLVE_ACTION } from './handlers.js'
 import { type SlackApp, startSlack } from './index.js'
 import { setRelayedMessageHandler } from './relay.js'
-import { GLOBAL_SHORTCUT, MESSAGE_SHORTCUT } from './shortcuts.js'
+import { GLOBAL_SHORTCUT, MESSAGE_SHORTCUT, SLASH_COMMAND } from './shortcuts.js'
 
 const TECH_CHANNEL = 'C0TECH0001'
 const PRODUCT_CHANNEL = 'C0PROD0001'
@@ -22,6 +22,8 @@ interface FakeApp {
   events: Map<string, Handler>
   actions: Map<string, Handler>
   shortcuts: Map<string, Handler>
+  commands: Map<string, Handler>
+  views: unknown[]
   posts: Record<string, unknown>[]
 }
 
@@ -33,6 +35,8 @@ function fakeFactory(apps: FakeApp[], failingTokens: string[] = []) {
       events: new Map(),
       actions: new Map(),
       shortcuts: new Map(),
+      commands: new Map(),
+      views: [],
       posts: [],
     }
     apps.push(fake)
@@ -51,6 +55,12 @@ function fakeFactory(apps: FakeApp[], failingTokens: string[] = []) {
         },
         async getPermalink() {
           return { permalink: 'https://slack.example.com/archives/p1' }
+        },
+      },
+      views: {
+        async open(args: { view: unknown }) {
+          fake.views.push(args.view)
+          return { ok: true }
         },
       },
       conversations: {
@@ -72,6 +82,7 @@ function fakeFactory(apps: FakeApp[], failingTokens: string[] = []) {
       event: (name: string, handler: Handler) => fake.events.set(name, handler),
       action: (id: string, handler: Handler) => fake.actions.set(id, handler),
       shortcut: (id: string, handler: Handler) => fake.shortcuts.set(id, handler),
+      command: (name: string, handler: Handler) => fake.commands.set(name, handler),
       view: () => undefined,
       start: async () => {
         fake.started = true
@@ -152,6 +163,24 @@ describe('startSlack', () => {
     expect(findRequestBySlackThread(PRODUCT_CHANNEL, '100.3')).toBeUndefined()
     expect(findRequestBySlackThread(PRODUCT_CHANNEL, '100.4')?.boardId).toBe('produto')
     expect(main?.posts.at(-1)).toMatchObject({ channel: PRODUCT_CHANNEL, thread_ts: '100.4' })
+  })
+
+  it('answers the slash command on the main app only, with the form of the channel board', async () => {
+    const apps: FakeApp[] = []
+    await startSlack(config, fakeFactory(apps))
+    const [main, tech] = apps
+    expect([...(main?.commands.keys() ?? [])]).toEqual([SLASH_COMMAND])
+    expect(tech?.commands.size).toBe(0)
+    let acked = false
+    await main?.commands.get(SLASH_COMMAND)?.({
+      ack: async () => {
+        acked = true
+      },
+      command: { trigger_id: 'trigger-1', channel_id: PRODUCT_CHANNEL, text: 'Export is slow' },
+    })
+    expect(acked).toBe(true)
+    const view = main?.views[0] as { private_metadata?: string } | undefined
+    expect(JSON.parse(view?.private_metadata ?? '{}')).toEqual({ boardId: 'produto' })
   })
 
   it('keeps the board on the main connection when its own app cannot connect', async () => {
