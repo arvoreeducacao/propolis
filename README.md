@@ -12,6 +12,7 @@ Propolis does not run agents. Any agent can join a board through two standard pi
 - **Board:** one per team, with its own prefix (`REQ-12`), request types, custom fields, rotation and rules.
 - **Stages:** every board has the same five stages: new, investigating, doing, waiting for the requester, done.
 - **Fields:** each board defines its own fields. A select field can group the board into swimlanes.
+- **Initiatives:** a period of planned work, split into weeks. Each initiative has streams, tasks with an owner and a week, milestones, and links from tasks to requests on any board. See `docs/initiatives.md`.
 - **Rules:** a morning nudge for stalled requests, a notice to the owner when the requester replies, auto-close when the requester goes quiet (as resolved when the fix was sent for validation, as unanswered otherwise), and a "still needed?" question for old requests without an owner.
 
 ## Run
@@ -30,6 +31,12 @@ Import a JSON export (schemaVersion 1) into an existing board. The command is id
 
 ```bash
 pnpm run import -- --file export.json --board tech --prefix REQ-
+```
+
+Initiatives come from another JSON file (schemaVersion 1, described in `docs/initiatives.md`). The command skips initiatives that already exist and verifies the counts:
+
+```bash
+pnpm run import:initiatives -- --file initiatives.json
 ```
 
 ## License

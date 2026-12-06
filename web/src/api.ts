@@ -1,6 +1,54 @@
+import type {
+  Initiative,
+  InitiativeTask,
+  Milestone,
+  Stream,
+  TaskEvent,
+} from '../../src/domain/initiatives.js'
 import type { Activity, Board, Person, Request } from '../../src/domain/types.js'
 
 export type { Activity, Board, Request }
+export type {
+  ChecklistItem,
+  Initiative,
+  InitiativeLink,
+  InitiativeStatus,
+  InitiativeTask,
+  Milestone,
+  MilestoneStatus,
+  Stream,
+  TaskEvent,
+  TaskStatus,
+} from '../../src/domain/initiatives.js'
+
+export interface InitiativeWithCounts extends Initiative {
+  openCount: number
+  taskCount: number
+}
+
+export interface InitiativeDetail {
+  initiative: InitiativeWithCounts
+  streams: Stream[]
+  tasks: InitiativeTask[]
+  milestones: Milestone[]
+}
+
+export interface LinkedRequest {
+  id: string
+  boardId?: string
+  title?: string
+  stage?: Request['stage']
+  ownerId?: string
+  missing?: true
+}
+
+export interface TaskDetail {
+  task: InitiativeTask
+  initiative: Initiative
+  streams: Stream[]
+  events: TaskEvent[]
+  requests: LinkedRequest[]
+}
 
 export interface PublicPerson {
   id: string
