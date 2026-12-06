@@ -1963,6 +1963,51 @@ kbd {
   max-width: 640px;
 }
 
+.form-page.new-request {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+  gap: 40px;
+  max-width: 1120px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.new-request-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.new-request-main .textarea {
+  min-height: 240px;
+}
+
+.new-request-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sheet);
+  position: sticky;
+  top: 16px;
+}
+
+@media (max-width: 960px) {
+  .form-page.new-request {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .new-request-side {
+    position: static;
+    order: -1;
+  }
+}
+
 .two-cols {
   display: grid;
   grid-template-columns: 1fr 1fr;
