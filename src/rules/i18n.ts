@@ -17,6 +17,8 @@ interface Messages {
   stillNeeded(): string
   nudgeLine(requestId: string, title: string, stage: string, idleDays: number): string
   noticeRecord(text: string): string
+  intakeOpened(name: string): string
+  requestCreated(id: string, url: string): string
 }
 
 const en: Messages = {
@@ -43,6 +45,8 @@ const en: Messages = {
   autoCloseReason: (days) => `No reply from the requester in ${days} business days`,
   stillNeeded: () => 'Is this request still needed? Reply here to keep it open.',
   noticeRecord: (text) => `Automatic message sent to the thread: ${text}`,
+  intakeOpened: (name) => `:memo: Request opened by *${name}*`,
+  requestCreated: (id, url) => `Request ${id} created. Follow it here: <${url}|${id}>`,
 }
 
 const ptBR: Messages = {
@@ -69,6 +73,8 @@ const ptBR: Messages = {
   autoCloseReason: (days) => `Sem resposta de quem pediu em ${days} dias úteis`,
   stillNeeded: () => 'Este pedido ainda é necessário? Responda aqui para mantê-lo aberto.',
   noticeRecord: (text) => `Mensagem automática enviada na conversa: ${text}`,
+  intakeOpened: (name) => `:memo: Pedido aberto por *${name}*`,
+  requestCreated: (id, url) => `Pedido ${id} criado. Acompanhe aqui: <${url}|${id}>`,
 }
 
 export function currentLocale(): Locale {

@@ -166,6 +166,9 @@ describe('scheduler', () => {
     async postToRequestThread(requestId, text) {
       posts.push({ requestId, text })
     },
+    async postToChannel() {
+      return undefined
+    },
   }
 
   beforeEach(() => {

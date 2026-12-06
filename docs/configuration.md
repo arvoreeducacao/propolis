@@ -62,6 +62,7 @@ To turn them on, open the Slack app settings, enable Interactivity (Socket Mode 
 ## Form link of a board
 
 `<BASE_URL>/b/<board>/new` opens the web form with that board chosen. The board settings show it next to Form, with a copy button. Someone who is signed out goes back to the same link after signing in.
+
 ## A board with its own Slack app
 
 A board can answer through a second Slack app, so people keep writing to the bot they already know. Set `inputs.slackApp` with the names of two environment variables: `botTokenEnv` (that app's bot token, used for every post in the board's threads) and `relaySecretEnv` (a shared secret). The service that holds that app's Socket Mode connection forwards each direct message to `POST /slack/relay/<board id>`, signed with `x-relay-timestamp` and `x-relay-signature: v1=<hex HMAC-SHA256 of "v1:<timestamp>:<body>">`. The body is the Slack event envelope. Requests older than five minutes are refused. Direct messages to the main app never land on a board with its own app.
@@ -71,3 +72,51 @@ A board can answer through a second Slack app, so people keep writing to the bot
 - `rules.workHours` (`{ "start": 8, "end": 19 }`) is when the board writes to people: nudges, auto-close notices and "still needed?". Without it the window is four hours from `nudgeAtHour`.
 - The morning nudge lists each stalled request with a **Resolve** button and, when the rotation has more than one person, a **Pass** button that hands the request to the next person in the rotation. Only the owner or an operator can use them. The Slack app needs interactivity on.
 - `rules.operators` (person ids) and `rules.escalateAfterDays`: requests stalled that long also go to the operators in their morning nudge.
+
+## Intake from other systems
+
+A board can take requests from another system, such as a help desk or a CRM, without that system learning the Própolis API. Each entry in `settings.intakes` is one caller:
+
+```json
+{
+  "key": "support",
+  "name": "Support desk",
+  "tokenEnv": "INTAKE_SUPPORT_TOKEN",
+  "path": "/legacy/requests",
+  "reference": "ticket",
+  "title": "problem",
+  "note": "Opened by the support desk from a customer ticket. It follows this thread and passes the answer to the customer.",
+  "required": ["product"],
+  "fields": { "product": "product", "customer": "customer" },
+  "labels": { "problem": "Problem", "product": "Product", "customer": "Customer", "ticket": "Ticket" }
+}
+```
+
+| Key         | What it does                                                                                                                                                                               |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `key`       | Address segment: the caller posts to `POST /api/intake/{boardId}/{key}`.                                                                                                                   |
+| `name`      | The requester shown on the board and in Slack.                                                                                                                                             |
+| `tokenEnv`  | Environment variable with the caller's bearer token. A token issued for the board (or for every board) in the board settings also works.                                                   |
+| `path`      | Optional extra address that takes the same posts, so a caller that already posts somewhere keeps its address. Paths under `/api`, `/auth`, `/mcp`, `/webhooks`, `/slack` and `/assets` are reserved. |
+| `reference` | Body key with the caller's own id. Posting the same id again returns the request already open instead of a new one.                                                                        |
+| `title`     | Body key whose first line becomes the request title.                                                                                                                                       |
+| `note`      | Text that opens the description, for the people and agents who read the request.                                                                                                           |
+| `type`      | Optional request type for every request from this caller.                                                                                                                                  |
+| `required`  | Body keys that must have a value. `title` and `reference` are always required.                                                                                                             |
+| `fields`    | Board field key to body key. A select field takes the option value or label, ignoring case and accents.                                                                                    |
+| `labels`    | Body key to the label used in the description and in Slack. Keys without a label show as they are.                                                                                         |
+
+The body is a flat JSON object. Values are text, numbers or lists of text (at most 20 items, 4000 characters each, 40 keys, 64 KB). Every key goes to the description, in the order sent.
+
+When the board has a Slack channel, the request opens there as a new thread, and the response says where:
+
+```
+POST /api/intake/tech/support
+Authorization: Bearer <token>
+{ "problem": "Export does nothing", "product": "web", "customer": "Example School", "ticket": "48213" }
+-> 201 { "created": true, "id": "REQ-12", "url": "https://board.example.com/r/REQ-12", "channel": "C0123456789", "ts": "1700000000.000100" }
+```
+
+- `200` with `created: false`: the reference was already open; the body is the existing request.
+- `400 { "error": "invalid_body", "fields": [{ "field": "product", "error": "must be one of: web, mobile" }] }`: nothing was created.
+- `401`: missing or wrong token. `404`: unknown board, intake or path. `502`: the Slack channel did not take the post, and nothing was created, so the caller can retry.

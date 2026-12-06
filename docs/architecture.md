@@ -11,6 +11,7 @@ One Node process with a SQLite file. Modules talk through the domain layer and t
 | Slack | `src/slack` | Socket Mode app: channel and DM intake, thread sync both ways, direct-message notices |
 | Agents | `src/agents` | Outbound webhooks to board agents and inbound answers |
 | MCP | `src/mcp` | Streamable HTTP MCP server for agents |
+| Intake | `src/intake` | Requests posted by other systems, mapped to board fields |
 | Rules | `src/rules` | Scheduled rules per board |
 | Import | `src/import` | One-off import from a JSON export |
 

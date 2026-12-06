@@ -32,6 +32,26 @@ const agent = z.object({
   slackIconUrl: z.string().url().max(500).optional(),
 })
 
+const bodyKey = z.string().regex(/^[A-Za-z0-9_.-]{1,60}$/)
+
+const intake = z.object({
+  key: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/),
+  name: z.string().min(1).max(80),
+  tokenEnv: envName.optional(),
+  path: z
+    .string()
+    .regex(/^\/[A-Za-z0-9/_-]{1,120}$/)
+    .refine((value) => !/^\/(api|auth|mcp|webhooks|slack|assets)(\/|$)/.test(value), 'path is reserved')
+    .optional(),
+  reference: bodyKey.optional(),
+  title: bodyKey,
+  note: z.string().max(2000).optional(),
+  type: slug.optional(),
+  required: z.array(bodyKey).max(30).optional(),
+  fields: z.record(slug, bodyKey).optional(),
+  labels: z.record(bodyKey, z.string().min(1).max(80)).optional(),
+})
+
 const rules = z.object({
   nudgeAtHour: z.number().int().min(0).max(23).optional(),
   nudgeAfterDays: z.number().int().min(0).max(365).optional(),
@@ -65,6 +85,7 @@ export const boardSettingsSchema = z
     fields: z.array(fieldDefinition).max(30),
     defaultGroupBy: z.string().optional(),
     agent: agent.optional(),
+    intakes: z.array(intake).max(20).optional(),
     rotation: z.array(z.object({ personId: z.string().min(1), awayUntil: z.string().optional() })).max(50),
     rules,
   })
@@ -97,6 +118,25 @@ export const boardSettingsSchema = z
       const target = settings.fields.find((field) => field.key === settings.defaultGroupBy)
       if (target?.kind !== 'select') {
         ctx.addIssue({ code: 'custom', path: ['defaultGroupBy'], message: 'must be a select field' })
+      }
+    }
+    const intakeKeys = new Set<string>()
+    for (const [index, entry] of (settings.intakes ?? []).entries()) {
+      if (intakeKeys.has(entry.key)) {
+        ctx.addIssue({ code: 'custom', path: ['intakes', index, 'key'], message: 'duplicate intake key' })
+      }
+      intakeKeys.add(entry.key)
+      for (const fieldKey of Object.keys(entry.fields ?? {})) {
+        if (!fieldKeys.has(fieldKey)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['intakes', index, 'fields', fieldKey],
+            message: 'unknown field',
+          })
+        }
+      }
+      if (entry.type && !typeKeys.has(entry.type)) {
+        ctx.addIssue({ code: 'custom', path: ['intakes', index, 'type'], message: 'unknown type' })
       }
     }
     if (settings.agent?.enabled) {
