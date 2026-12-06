@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, setDatabase } from '../db/database.js'
+import { openTestDatabase } from '../db/test-database.js'
 import { createBoard } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
 import { findRequestBySlackThread, listActivities } from '../domain/requests.js'
@@ -50,7 +50,7 @@ describe('slack relay', () => {
   }
 
   beforeEach(() => {
-    setDatabase(openDatabase(':memory:'))
+    openTestDatabase()
     clearRequestEventListeners()
     posts.length = 0
     process.env.TEST_IT_BOT_TOKEN = 'xoxb-it-board'

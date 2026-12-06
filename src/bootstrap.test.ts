@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { bootstrapBoards } from './bootstrap.js'
-import { openDatabase, setDatabase } from './db/database.js'
+import { openTestDatabase } from './db/test-database.js'
 import { getBoard, updateBoard } from './domain/boards.js'
 
 const settings = {
@@ -22,7 +22,7 @@ function file(boards: unknown[]): string {
 
 describe('bootstrapBoards', () => {
   beforeEach(() => {
-    setDatabase(openDatabase(':memory:'))
+    openTestDatabase()
   })
 
   it('creates the boards that do not exist yet', () => {

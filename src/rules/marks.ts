@@ -1,14 +1,16 @@
 import { database } from '../db/database.js'
 
 export function addMark(requestId: string, rule: string, at: Date): void {
+  const stamp = at.toISOString()
   database()
-    .prepare('INSERT OR REPLACE INTO rule_marks (request_id, rule, at) VALUES (?, ?, ?)')
-    .run(requestId, rule, at.toISOString())
+    .prepare('DELETE FROM rule_marks WHERE request_id = ? AND rule = ? AND at = ?')
+    .run(requestId, rule, stamp)
+  database().prepare('INSERT INTO rule_marks (request_id, rule, at) VALUES (?, ?, ?)').run(requestId, rule, stamp)
 }
 
 export function latestMark(requestId: string, rule: string): string | undefined {
   const row = database()
-    .prepare('SELECT at FROM rule_marks WHERE request_id = ? AND rule = ? ORDER BY rowid DESC LIMIT 1')
+    .prepare('SELECT at FROM rule_marks WHERE request_id = ? AND rule = ? ORDER BY id DESC LIMIT 1')
     .get(requestId, rule) as { at: string } | undefined
   return row?.at
 }
@@ -16,7 +18,7 @@ export function latestMark(requestId: string, rule: string): string | undefined 
 export function latestMarkRule(requestId: string, rulePrefix: string): string | undefined {
   const row = database()
     .prepare(
-      'SELECT rule FROM rule_marks WHERE request_id = ? AND substr(rule, 1, ?) = ? ORDER BY rowid DESC LIMIT 1',
+      'SELECT rule FROM rule_marks WHERE request_id = ? AND substr(rule, 1, ?) = ? ORDER BY id DESC LIMIT 1',
     )
     .get(requestId, rulePrefix.length, rulePrefix) as { rule: string } | undefined
   return row?.rule

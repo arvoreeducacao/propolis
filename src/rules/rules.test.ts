@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { openDatabase, setDatabase } from '../db/database.js'
+import { openTestDatabase } from '../db/test-database.js'
 import { createBoard, defaultSettings } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
 import {
@@ -178,7 +178,7 @@ describe('scheduler', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(at('2026-03-02T14:00:00Z'))
-    setDatabase(openDatabase(':memory:'))
+    openTestDatabase()
     clearRequestEventListeners()
     resetReplyDebounce()
     dms.length = 0

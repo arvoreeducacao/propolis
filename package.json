@@ -17,20 +17,25 @@
     "build": "vite build",
     "import": "tsx src/import/cli.ts",
     "import:initiatives": "tsx src/import/initiatives-cli.ts",
+    "db:copy-to-postgres": "tsx src/db/copy-cli.ts",
     "lint": "biome lint src web",
     "test": "vitest run"
   },
   "dependencies": {
+    "@aws-sdk/rds-signer": "^3.1185.0",
     "@hono/node-server": "^2.1.11",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@slack/bolt": "^5.2.0",
+    "aws-ssl-profiles": "^1.1.2",
     "hono": "^4.13.23",
+    "pg": "^8.23.1",
     "tsx": "^4.23.15",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
     "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",

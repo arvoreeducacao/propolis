@@ -1,15 +1,16 @@
-import { join } from 'node:path'
 import { serve } from '@hono/node-server'
 import { startAgentDispatcher } from './agents/dispatcher.js'
 import { bootstrapBoards } from './bootstrap.js'
 import { loadConfig } from './config.js'
-import { openDatabase, setDatabase } from './db/database.js'
+import { databaseLocation, openDatabase, postgresOptions, setDatabase } from './db/database.js'
 import { startRules } from './rules/scheduler.js'
 import { createApp } from './server/app.js'
 import { startSlack } from './slack/index.js'
 
 const config = loadConfig()
-setDatabase(openDatabase(join(config.dataDir, 'propolis.sqlite')))
+const db = openDatabase(databaseLocation(config), postgresOptions(config))
+setDatabase(db)
+console.log(`propolis storage: ${db.dialect}`)
 if (config.bootstrapFile) bootstrapBoards(config.bootstrapFile)
 
 const app = createApp(config)

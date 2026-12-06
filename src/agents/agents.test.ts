@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { openDatabase, setDatabase } from '../db/database.js'
+import { openTestDatabase } from '../db/test-database.js'
 import { createBoard, defaultSettings, getBoard, updateBoard } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
 import { addInternalNote, addMessage, createRequest, listActivities } from '../domain/requests.js'
@@ -10,7 +10,7 @@ import { agentWebhookRoutes, signAgentPayload, signStandardPayload } from './web
 const ENDPOINT = 'https://agent.example.com/messages'
 
 function setup(): { requestId: string } {
-  setDatabase(openDatabase(':memory:'))
+  openTestDatabase()
   clearRequestEventListeners()
   process.env.TEST_AGENT_TOKEN = 'token-1'
   process.env.TEST_AGENT_SECRET = 'secret-1'

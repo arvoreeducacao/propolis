@@ -25,6 +25,17 @@ BOOTSTRAP_FILE=examples/boards.json pnpm start
 
 Configuration lives in environment variables. See `docs/configuration.md`.
 
+Data lives in a SQLite file by default. Set `DATABASE_URL` to a `postgres://` address to use PostgreSQL instead; `pnpm run db:copy-to-postgres` moves an existing SQLite file into it.
+
+## Test
+
+```bash
+pnpm test
+TEST_DATABASE_URL=postgres://user:password@localhost:5432/propolis_test pnpm test
+```
+
+The second run uses PostgreSQL: each test file gets its own schema in that database and drops it at the end.
+
 ## Import
 
 Import a JSON export (schemaVersion 1) into an existing board. The command is idempotent and prints counts it verifies against the file:

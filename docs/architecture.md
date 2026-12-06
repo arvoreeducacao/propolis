@@ -1,6 +1,6 @@
 # Architecture
 
-One Node process with a SQLite file. Modules talk through the domain layer and the in-process event bus.
+One Node process with a SQLite file, or a PostgreSQL database when `DATABASE_URL` is set (see `docs/configuration.md`). Modules talk through the domain layer and the in-process event bus.
 
 | Module | Path | Role |
 |---|---|---|
@@ -14,6 +14,7 @@ One Node process with a SQLite file. Modules talk through the domain layer and t
 | Intake | `src/intake` | Requests posted by other systems, mapped to board fields |
 | Rules | `src/rules` | Scheduled rules per board |
 | Import | `src/import` | One-off import from a JSON export |
+| Storage | `src/db` | SQLite and PostgreSQL behind one synchronous interface, the schema of both, and the copy from SQLite to PostgreSQL |
 
 ## Events
 

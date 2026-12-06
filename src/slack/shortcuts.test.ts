@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, setDatabase } from '../db/database.js'
+import { openTestDatabase } from '../db/test-database.js'
 import { createBoard, getBoard, updateBoard } from '../domain/boards.js'
 import { getPerson, upsertSlackPerson } from '../domain/people.js'
 import { getRequest, listRequests } from '../domain/requests.js'
@@ -91,7 +91,7 @@ const settings = {
 
 describe('slack shortcuts', () => {
   beforeEach(() => {
-    setDatabase(openDatabase(':memory:'))
+    openTestDatabase()
     createBoard({ id: 'tech', name: 'Tech', prefix: 'REQ-', settings: settings as never })
   })
 

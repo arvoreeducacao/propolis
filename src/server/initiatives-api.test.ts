@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { loadConfig } from '../config.js'
-import { openDatabase, setDatabase } from '../db/database.js'
+import { openTestDatabase } from '../db/test-database.js'
 import { createBoard } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
 import { createSession, upsertSlackPerson } from '../domain/people.js'
@@ -27,7 +27,7 @@ async function json<T>(response: Response): Promise<T> {
 
 describe('initiatives api', () => {
   beforeEach(() => {
-    setDatabase(openDatabase(':memory:'))
+    openTestDatabase()
     clearRequestEventListeners()
     me = upsertSlackPerson({ slackUserId: 'U1', name: 'Ana Silva' })
     cookie = createSession(me.id)

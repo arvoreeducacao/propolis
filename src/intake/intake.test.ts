@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { loadConfig } from '../config.js'
-import { openDatabase, setDatabase } from '../db/database.js'
+import { openTestDatabase } from '../db/test-database.js'
 import { issueApiToken } from '../domain/api-tokens.js'
 import { createBoard, defaultSettings } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
@@ -95,7 +95,7 @@ describe('intake', () => {
   let posts: Post[]
 
   beforeEach(() => {
-    setDatabase(openDatabase(':memory:'))
+    openTestDatabase()
     clearRequestEventListeners()
     process.env[TOKEN_ENV] = SECRET
     createBoard({ id: 'tech', name: 'Tech', prefix: 'REQ-', settings })

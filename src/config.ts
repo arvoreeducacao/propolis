@@ -3,6 +3,9 @@ import { type AuthProvider, parseAuthProviders } from './auth/providers.js'
 export interface Config {
   port: number
   dataDir: string
+  databaseUrl?: string
+  databaseIamAuth?: boolean
+  databaseIamRegion?: string
   baseUrl: string
   sessionSecret: string
   slack: {
@@ -25,6 +28,10 @@ export function loadConfig(): Config {
   return {
     port: Number(process.env.PORT ?? 3000),
     dataDir: process.env.DATA_DIR ?? 'data',
+    databaseUrl: optional('DATABASE_URL'),
+    databaseIamAuth: optional('DATABASE_IAM_AUTH') === 'true',
+    databaseIamRegion:
+      optional('DATABASE_IAM_REGION') ?? optional('AWS_REGION') ?? optional('AWS_DEFAULT_REGION'),
     baseUrl: process.env.BASE_URL ?? 'http://localhost:3000',
     sessionSecret: process.env.SESSION_SECRET ?? 'development-only-secret',
     slack: {

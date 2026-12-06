@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, setDatabase } from '../db/database.js'
+import { openTestDatabase } from '../db/test-database.js'
 import { getTask, listMilestones, listStreams, listTaskEvents } from '../domain/initiatives.js'
 import { findPersonByEmail, upsertSlackPerson } from '../domain/people.js'
 import { importInitiatives, parseInitiativesFile } from './initiatives.js'
@@ -50,7 +50,7 @@ const file = {
 
 describe('initiatives import', () => {
   beforeEach(() => {
-    setDatabase(openDatabase(':memory:'))
+    openTestDatabase()
   })
 
   it('imports initiatives, keeps task numbers and history, and verifies the counts', () => {
