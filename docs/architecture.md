@@ -21,7 +21,7 @@ The domain emits `request.created`, `request.assigned`, `request.commented`, `re
 
 ## Agent protocol
 
-Outbound, for every event on a board with an agent. With `agent.model` set, Propolis speaks the OpenAI Responses API, so any agent that does works:
+Outbound, for every event on a board with an agent. With `agent.model` set, Propolis speaks [Open Responses](https://www.openresponses.org/specification), the open standard built from the OpenAI Responses API, so any agent that does works. `background`, `conversation` and `Idempotency-Key` are OpenAI extensions outside the specification; an agent without them still answers, but only through the webhook:
 
 ```
 POST {agent.endpoint}/responses

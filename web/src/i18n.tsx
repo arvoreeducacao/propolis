@@ -255,7 +255,7 @@ const en = {
   'settings.agent.endpoint': 'Agent address',
   'settings.agent.model': 'Model',
   'settings.agent.modelHint':
-    'Fill it when the agent speaks the OpenAI Responses API: the address is then its base URL. Empty keeps the plain message format.',
+    'Fill it when the agent speaks Open Responses, the standard of the OpenAI Responses API: the address is then its base URL. Empty keeps the plain message format.',
   'settings.agent.test': 'Test',
   'settings.agent.saveFirst': 'Save the board before testing',
   'settings.agent.ok': 'Answered with status {status}',
@@ -620,7 +620,7 @@ const pt: Record<MessageKey, string> = {
   'settings.agent.endpoint': 'Endereço do agente',
   'settings.agent.model': 'Modelo',
   'settings.agent.modelHint':
-    'Preencha quando o agente fala a Responses API da OpenAI: aí o endereço é a base URL dele. Vazio mantém o formato simples de mensagem.',
+    'Preencha quando o agente fala Open Responses, o padrão da Responses API da OpenAI: aí o endereço é a base URL dele. Vazio mantém o formato simples de mensagem.',
   'settings.agent.test': 'Testar',
   'settings.agent.saveFirst': 'Salve o quadro antes de testar',
   'settings.agent.ok': 'Respondeu com status {status}',
