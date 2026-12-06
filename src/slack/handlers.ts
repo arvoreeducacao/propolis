@@ -616,6 +616,18 @@ export function createHandlers(deps: HandlerDeps) {
       if (!request?.slack) return undefined
       return api.permalink(request.slack.channel, request.slack.threadTs).catch(() => undefined)
     },
+    async uploadToRequestThread(requestId, files) {
+      const request = getRequest(requestId)
+      if (!request?.slack || files.length === 0) return []
+      await pending.wait(requestId)
+      const token = senderFor(request.boardId).token
+      return api.uploadFiles({
+        channel: request.slack.channel,
+        threadTs: request.slack.threadTs,
+        files,
+        ...(token ? { token } : {}),
+      })
+    },
   }
 
   return { onMessage, onRelayedMessage, onRequestEvent, notifier, ensurePerson, plainText }

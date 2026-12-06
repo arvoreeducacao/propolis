@@ -5,9 +5,10 @@ import type { Config } from '../config.js'
 import { database } from '../db/database.js'
 import { getBoard } from '../domain/boards.js'
 import { addInternalNote, addMessage, getRequest } from '../domain/requests.js'
-import { reportAgentFailure } from '../rules/notices.js'
 import type { Board, BoardAgent } from '../domain/types.js'
+import { reportAgentFailure } from '../rules/notices.js'
 import { responsesUrl } from './dispatcher.js'
+import { fileCitations, publishAgentFiles } from './output-files.js'
 
 const MAX_AGE_SECONDS = 300
 const MAX_FUTURE_SECONDS = 60
@@ -51,6 +52,7 @@ type AgentResponse = z.infer<typeof responseSchema>
 
 export interface AgentWebhookOptions {
   fetchImpl?: typeof fetch
+  onFilesPublished?: (work: Promise<number>) => void
 }
 
 type Verdict = 'ok' | 'bad_signature' | 'stale'
@@ -177,8 +179,9 @@ async function standardAnswer(
   board: Board,
   agent: BoardAgent,
   rawBody: string,
-  fetchImpl: typeof fetch,
+  options: { fetchImpl: typeof fetch; onFilesPublished?: (work: Promise<number>) => void },
 ): Promise<Response> {
+  const { fetchImpl } = options
   let event: z.infer<typeof standardEventSchema>
   try {
     event = standardEventSchema.parse(JSON.parse(rawBody))
@@ -204,7 +207,22 @@ async function standardAnswer(
     return c.json({ status: 'duplicate' }, 202)
   }
   if (completed) {
-    addMessage({ requestId: request.id, text, voice: 'agent', origin: 'agent' })
+    const activity = addMessage({ requestId: request.id, text, voice: 'agent', origin: 'agent' })
+    const citations = fileCitations(response.output)
+    if (activity && citations.length > 0) {
+      const work = publishAgentFiles({
+        agent,
+        responseId,
+        requestId: request.id,
+        activityId: activity.id,
+        citations,
+        fetchImpl,
+      }).catch((error) => {
+        console.error('could not publish the agent files', error instanceof Error ? error.message : error)
+        return 0
+      })
+      options.onFilesPublished?.(work)
+    }
   } else {
     const reason = response.error?.message
     addInternalNote(request.id, `The agent failed to answer${reason ? `: ${reason}` : '.'}`)
@@ -239,7 +257,10 @@ export function agentWebhookRoutes(config: Config, options: AgentWebhookOptions 
         nowSeconds: Date.now() / 1000,
       })
       if (verdict !== 'ok') return c.json({ error: verdict }, 401)
-      return standardAnswer(c, config, board, agent, rawBody, fetchImpl)
+      return standardAnswer(c, config, board, agent, rawBody, {
+        fetchImpl,
+        onFilesPublished: options.onFilesPublished,
+      })
     }
     const timestamp = readHeader(headers, 'timestamp')
     const signature = readHeader(headers, 'signature')

@@ -11,12 +11,25 @@ export interface ChannelPost {
   boardId?: string
 }
 
+export interface ThreadFile {
+  name: string
+  data: Uint8Array
+}
+
+export interface ThreadUpload {
+  name: string
+  url: string
+  mimetype?: string
+  size?: number
+}
+
 export interface Notifier {
   sendDirectMessage(personId: string, text: string): Promise<void>
   postToRequestThread(requestId: string, text: string): Promise<void>
   sendNudge?(personId: string, text: string, items: NudgeItem[]): Promise<void>
   postToChannel(post: ChannelPost): Promise<string | undefined>
   threadLink(requestId: string): Promise<string | undefined>
+  uploadToRequestThread?(requestId: string, files: ThreadFile[]): Promise<ThreadUpload[]>
 }
 
 const silent: Notifier = {
