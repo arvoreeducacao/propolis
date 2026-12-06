@@ -5,7 +5,7 @@ import { createBoard } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
 import { findRequestBySlackThread } from '../domain/requests.js'
 import { setSlackDirectory } from './directory.js'
-import { PASS_ACTION, RESOLVE_ACTION } from './handlers.js'
+import { OPEN_REQUEST_ACTION, PASS_ACTION, RESOLVE_ACTION } from './handlers.js'
 import { type SlackApp, startSlack } from './index.js'
 import { setRelayedMessageHandler } from './relay.js'
 import { GLOBAL_SHORTCUT, MESSAGE_SHORTCUT, SLASH_COMMAND } from './shortcuts.js'
@@ -149,7 +149,7 @@ describe('startSlack', () => {
     expect(tech).toMatchObject({ token: 'xoxb-tech', appToken: 'xapp-tech', started: true })
     expect([...(main?.shortcuts.keys() ?? [])]).toEqual([GLOBAL_SHORTCUT, MESSAGE_SHORTCUT])
     expect(tech?.shortcuts.size).toBe(0)
-    expect([...(tech?.actions.keys() ?? [])]).toEqual([RESOLVE_ACTION, PASS_ACTION])
+    expect([...(tech?.actions.keys() ?? [])]).toEqual([OPEN_REQUEST_ACTION, RESOLVE_ACTION, PASS_ACTION])
 
     await deliver(main, { ts: '100.1', channel: TECH_CHANNEL, user: 'U0PERSON1', text: 'Main app' })
     expect(findRequestBySlackThread(TECH_CHANNEL, '100.1')).toBeUndefined()

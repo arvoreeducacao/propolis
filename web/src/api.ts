@@ -81,6 +81,7 @@ export interface RequestDetail {
 export interface AppConfig {
   locale: 'en' | 'pt-BR'
   mcpUrl: string
+  imageUploads?: boolean
 }
 
 export interface ApiToken {
@@ -105,10 +106,11 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const form = init.body instanceof FormData ? init.body : undefined
   const response = await fetch(`/api${path}`, {
     method: init.method ?? 'GET',
-    headers: init.body === undefined ? undefined : { 'content-type': 'application/json' },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    headers: init.body === undefined || form ? undefined : { 'content-type': 'application/json' },
+    body: form ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
     credentials: 'same-origin',
   })
   if (response.status === 204) return undefined as T

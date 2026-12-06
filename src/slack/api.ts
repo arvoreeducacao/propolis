@@ -31,9 +31,10 @@ export interface SlackMember extends SlackProfile {
 }
 
 export interface UploadInput {
-  channel: string
-  threadTs: string
+  channel?: string
+  threadTs?: string
   comment?: string
+  token?: string
   files: { name: string; data: Uint8Array }[]
 }
 
@@ -53,7 +54,7 @@ export interface SlackApi {
   listChannels?(): Promise<SlackChannel[]>
   listMembers?(): Promise<SlackMember[]>
   permalink(channel: string, ts: string): Promise<string | undefined>
-  downloadFile(url: string, maxBytes: number): Promise<Uint8Array | undefined>
+  downloadFile(url: string, maxBytes: number, token?: string): Promise<Uint8Array | undefined>
   uploadFiles(input: UploadInput): Promise<UploadedFile[]>
   openView?(triggerId: string, view: SlackView): Promise<void>
   updateView?(viewId: string, view: SlackView, hash?: string): Promise<void>
@@ -100,9 +101,11 @@ export function createBoltApi(client: App['client']): SlackApi {
       const response = await client.chat.getPermalink({ channel, message_ts: ts })
       return response.permalink
     },
-    async downloadFile(url, maxBytes) {
+    async downloadFile(url, maxBytes, token) {
       if (!isSlackFileUrl(url)) return undefined
-      const response = await fetch(url, { headers: { Authorization: `Bearer ${client.token ?? ''}` } })
+      const response = await fetch(url, {
+        headers: { Authorization: `Bearer ${token ?? client.token ?? ''}` },
+      })
       if (!response.ok) return undefined
       const length = Number(response.headers.get('content-length') ?? 0)
       if (length > maxBytes) return undefined
@@ -111,17 +114,19 @@ export function createBoltApi(client: App['client']): SlackApi {
     },
     async uploadFiles(input) {
       if (input.files.length === 0) return []
+      const auth = input.token ? { token: input.token } : {}
       const response = await client.filesUploadV2({
-        channel_id: input.channel,
-        thread_ts: input.threadTs,
-        ...(input.comment ? { initial_comment: input.comment } : {}),
+        ...auth,
+        ...(input.channel ? { channel_id: input.channel } : {}),
+        ...(input.channel && input.threadTs ? { thread_ts: input.threadTs } : {}),
+        ...(input.channel && input.comment ? { initial_comment: input.comment } : {}),
         file_uploads: input.files.map((file) => ({ file: Buffer.from(file.data), filename: file.name })),
-      })
+      } as never)
       const ids = response.files.flatMap((group) => (group.files ?? []).map((file) => file.id))
       const uploaded: UploadedFile[] = []
       for (const id of ids) {
         if (!id) continue
-        const info = await client.files.info({ file: id }).catch(() => undefined)
+        const info = await client.files.info({ ...auth, file: id }).catch(() => undefined)
         const file = info?.file
         if (!file?.url_private) continue
         uploaded.push({

@@ -456,8 +456,9 @@ describe('slack handlers', () => {
     await handlers.onMessage({ ts: '100.1', channel: 'C0000000001', user: 'U0000000001', text: 'Help' })
     posts.length = 0
     addMessage({ requestId: 'REQ-1', text: 'From slack', voice: 'team', origin: 'slack', slackTs: '100.5' })
-    createRequest({ boardId: 'tech', title: 'Board only', requesterId: 'slack:U1' })
-    addMessage({ requestId: 'REQ-2', text: 'No thread', voice: 'team', origin: 'board' })
+    createBoard({ id: 'ops', name: 'Ops', prefix: 'OPS-', settings: { inputs: {} } as never })
+    createRequest({ boardId: 'ops', title: 'Board only', requesterId: 'slack:U1' })
+    addMessage({ requestId: 'OPS-1', text: 'No thread', voice: 'team', origin: 'board' })
     await flush()
     expect(posts).toHaveLength(0)
 
@@ -512,6 +513,169 @@ describe('slack handlers', () => {
     await handlers.notifier.postToRequestThread('REQ-1', 'Nudge')
     expect(posts.at(-1)).toMatchObject({ channel: 'C0000000001', threadTs: '100.1', text: 'Nudge' })
     expect(getPerson('slack:U0000000004')?.name).toBe('Dora')
+  })
+
+  it('posts a card in the board channel for a request born on the board and binds it as the thread', async () => {
+    updateBoard('tech', {
+      settings: {
+        inputs: { slackChannelId: 'C0000000001' },
+        types: [{ key: 'bug', label: 'Bug', color: '#f00' }],
+        fields: [
+          {
+            key: 'severity',
+            label: 'Severity',
+            kind: 'select',
+            options: [{ value: 'high', label: 'High impact' }],
+          },
+          { key: 'area', label: 'Area', kind: 'text' },
+          { key: 'owner', label: 'Point person', kind: 'person' },
+        ],
+      } as never,
+    })
+    upsertSlackPerson({ slackUserId: 'U0000000007', name: 'Gina' })
+    upsertSlackPerson({ slackUserId: 'U0000000008', name: 'Hugo' })
+    const { handlers, posts } = setup()
+    createRequest({
+      boardId: 'tech',
+      title: 'Export <button> fails',
+      description: 'Clicking export shows a blank page',
+      type: 'bug',
+      fields: { severity: 'high', area: 'Reports & exports', owner: 'slack:U0000000008' },
+      requesterId: 'slack:U0000000007',
+      origin: 'board',
+    })
+    await flush()
+    expect(posts).toHaveLength(1)
+    const card = posts[0]
+    expect(card?.channel).toBe('C0000000001')
+    expect(card?.threadTs).toBeUndefined()
+    expect(card?.text).toBe('REQ-1 · Export &lt;button&gt; fails')
+    const blocks = JSON.stringify(card?.blocks)
+    expect(blocks).toContain('"type":"header"')
+    expect(blocks).toContain('REQ-1 · Export <button> fails')
+    expect(blocks).toContain('*Requested by*\\n<@U0000000007>')
+    expect(blocks).toContain('*Type*\\nBug')
+    expect(blocks).toContain('*Severity*\\nHigh impact')
+    expect(blocks).toContain('*Area*\\nReports &amp; exports')
+    expect(blocks).toContain('*Point person*\\n<@U0000000008>')
+    expect(blocks).toContain('Clicking export shows a blank page')
+    expect(blocks).toContain('"url":"https://propolis.example.com/r/REQ-1"')
+    expect(blocks).toContain('Open in Propolis')
+    expect(blocks).toContain('Reply in this thread to comment on the request.')
+    expect(getRequest('REQ-1')?.slack).toEqual({
+      channel: 'C0000000001',
+      threadTs: '9000.1',
+      source: 'board',
+    })
+
+    addMessage({ requestId: 'REQ-1', text: 'Looking now', voice: 'team', origin: 'board' })
+    await flush()
+    expect(posts[1]).toMatchObject({ channel: 'C0000000001', threadTs: '9000.1', text: 'Looking now' })
+
+    await handlers.onMessage({
+      ts: '9000.5',
+      thread_ts: '9000.1',
+      channel: 'C0000000001',
+      user: 'U0000000007',
+      text: 'Thanks!',
+    })
+    const texts = listActivities('REQ-1')
+      .filter((activity) => activity.kind === 'message')
+      .map((activity) => activity.data.text)
+    expect(texts).toEqual(['Looking now', 'Thanks!'])
+  })
+
+  it('mirrors an answer written before the card lands into the new thread', async () => {
+    const { posts } = setup()
+    const request = createRequest({ boardId: 'tech', title: 'Fast answer', requesterId: 'slack:U1' })
+    addMessage({ requestId: request.id, text: 'Already on it', voice: 'agent', origin: 'agent' })
+    await flush()
+    expect(posts.map((post) => post.threadTs)).toEqual([undefined, '9000.1'])
+    expect(posts[1]?.text).toBe('Already on it')
+  })
+
+  it('does not post a second card for channel-born or DM-born requests', async () => {
+    const { handlers, posts } = setup()
+    await handlers.onMessage({ ts: '100.1', channel: 'C0000000001', user: 'U0000000001', text: 'Help' })
+    await handlers.onMessage({
+      ts: '200.1',
+      channel: 'D0000000001',
+      channel_type: 'im',
+      user: 'U0000000001',
+      text: 'Help by DM',
+    })
+    await flush()
+    expect(posts.some((post) => post.blocks)).toBe(false)
+  })
+
+  it('uses the board agent identity for the card', async () => {
+    updateBoard('tech', {
+      settings: {
+        inputs: { slackChannelId: 'C0000000001' },
+        agent: {
+          enabled: true,
+          name: 'Product agent',
+          endpoint: 'https://agent.example.com',
+          slackUsername: 'Product agent',
+          slackIconUrl: 'https://example.com/agent.png',
+        },
+      } as never,
+    })
+    const { posts } = setup()
+    createRequest({ boardId: 'tech', title: 'Card identity', requesterId: 'slack:U1' })
+    await flush()
+    expect(posts[0]).toMatchObject({ username: 'Product agent', iconUrl: 'https://example.com/agent.png' })
+  })
+
+  it('shows Slack images in the card and copies them to the thread when Slack refuses the image blocks', async () => {
+    const images = [
+      {
+        name: 'screen.png',
+        url: 'https://files.slack.com/files-pri/T1-F1/screen.png',
+        mimetype: 'image/png',
+      },
+      {
+        name: 'notes.pdf',
+        url: 'https://files.slack.com/files-pri/T1-F2/notes.pdf',
+        mimetype: 'application/pdf',
+      },
+    ]
+    const shown = setup()
+    createRequest({ boardId: 'tech', title: 'With image', requesterId: 'slack:U1', attachments: images })
+    await flush()
+    const blocks = (shown.posts[0]?.blocks ?? []) as { type: string; slack_file?: { url: string } }[]
+    expect(blocks.filter((block) => block.type === 'image')).toEqual([
+      expect.objectContaining({ slack_file: { url: images[0]?.url } }),
+    ])
+    expect(shown.uploads).toHaveLength(0)
+
+    clearRequestEventListeners()
+    const api = fakeApi()
+    const failing = createHandlers({
+      api: {
+        ...api.api,
+        async postMessage(input) {
+          if (input.blocks?.some((block) => block.type === 'image')) throw new Error('invalid_blocks')
+          return api.api.postMessage(input)
+        },
+      },
+      baseUrl: 'https://propolis.example.com',
+      messages: messagesFor('en'),
+    })
+    onRequestEvent(failing.onRequestEvent)
+    createBoard({
+      id: 'ops',
+      name: 'Ops',
+      prefix: 'OPS-',
+      settings: { inputs: { slackChannelId: 'C0000000002' } } as never,
+    })
+    createRequest({ boardId: 'ops', title: 'Refused image', requesterId: 'slack:U1', attachments: images })
+    await flush()
+    expect(api.posts).toHaveLength(1)
+    expect(JSON.stringify(api.posts[0]?.blocks)).not.toContain('"type":"image"')
+    expect(api.uploads[0]).toMatchObject({ channel: 'C0000000002', threadTs: '9000.1' })
+    expect(getRequest('OPS-1')?.slack?.threadTs).toBe('9000.1')
+    expect(api.uploads[0]?.files.map((file) => file.name)).toEqual(['screen.png'])
   })
 
   it('uses Portuguese strings for LOCALE=pt-BR', () => {
