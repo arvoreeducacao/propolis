@@ -8,6 +8,9 @@ Própolis reads its configuration from environment variables.
 | `SESSION_SECRET`                                          | yes                | Signs session and sign-in state cookies.                                                         |
 | `PORT`                                                    | no                 | HTTP port, default `3000`.                                                                       |
 | `DATA_DIR`                                                | no                 | Folder of the SQLite database.                                                                   |
+| `DATABASE_URL`                                            | no                 | `postgres://` address. When set, Própolis stores everything in PostgreSQL instead of the SQLite file. See [Storage](#storage). |
+| `DATABASE_IAM_AUTH`                                       | no                 | `true` to sign in to Amazon RDS with an IAM token instead of a password. See [Storage](#storage). |
+| `DATABASE_IAM_REGION`                                     | with IAM           | Region that signs the token. Falls back to `AWS_REGION`, then `AWS_DEFAULT_REGION`.              |
 | `LOCALE`                                                  | no                 | `en` or `pt-BR` for messages sent to Slack.                                                      |
 | `BOOTSTRAP_FILE`                                          | no                 | JSON file with the boards to create at start. A board that already exists is left as it is. See `examples/boards.json`. |
 | `AUTH_PROVIDERS`                                          | no                 | Comma list of sign-in providers to offer: `slack`, `google`. Default: every configured provider. |
@@ -17,6 +20,28 @@ Própolis reads its configuration from environment variables.
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_TEAM_ID` | for Slack sign-in  | OAuth app for signing in with Slack.                                                             |
 | `MCP_SERVICE_TOKENS` | no | Comma list of shared tokens for `/mcp`. With one, the header `X-Propolis-Actor-Email` says which person acts. |
 | `AGENT_SIGNATURE_HEADER_PREFIX`                           | no                 | Header prefix of the first webhook format, default `x-agent`. Standard Webhooks need no setting. |
+
+## Storage
+
+Without `DATABASE_URL`, Própolis keeps its data in `propolis.sqlite` inside `DATA_DIR`, so a local run needs no database server. With `DATABASE_URL`, it uses PostgreSQL (the tests run on version 17) and creates its tables at start. TLS options go in the address, for example `?sslmode=verify-full&sslrootcert=/path/to/ca.pem`.
+
+With `DATABASE_IAM_AUTH=true`, Própolis signs in to Amazon RDS with an IAM token. `DATABASE_URL` then names the host, port, database and user, with no password (`postgres://propolis_app@db.example.com:5432/propolis`). Each new connection gets a fresh token from the AWS credentials of the process (for example the role of the Kubernetes service account), always over TLS that verifies the server against the Amazon RDS certificates. Without the variable, `DATABASE_URL` works as a plain PostgreSQL address, password included.
+
+Both databases hold the same tables. Every query runs on one connection and waits for its answer, the same way the SQLite file works, so the domain code stays synchronous. A dropped connection is opened again on the next query.
+
+### Moving from SQLite to PostgreSQL
+
+`pnpm run db:copy-to-postgres` copies a SQLite file into an empty PostgreSQL database: same tables, same ids, id counters moved past the copied rows, and a row count per table at the end. It reads a snapshot of the file and never changes it. It refuses a database that already has rows, and writes nothing if any row fails.
+
+1. Stop writes to the board, or accept that what changes after the snapshot stays behind.
+2. Copy, before Própolis ever starts on the new database (at start it would create the bootstrap boards, and the copy refuses a database with rows):
+
+   ```bash
+   DATABASE_URL=postgres://user:password@host:5432/propolis pnpm run db:copy-to-postgres -- --from data/propolis.sqlite
+   ```
+
+   Without `--from`, it reads `propolis.sqlite` in `DATA_DIR`. It exits with code 1 when a count differs.
+3. Start Própolis with the same `DATABASE_URL`.
 
 ## Boards from the bootstrap file
 

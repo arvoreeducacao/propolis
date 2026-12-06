@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, setDatabase } from '../db/database.js'
+import { openTestDatabase } from '../db/test-database.js'
 import { createBoard, defaultSettings, updateBoard } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
 import { upsertSlackPerson } from '../domain/people.js'
@@ -45,7 +45,7 @@ describe('team notices', () => {
   }
 
   beforeEach(() => {
-    setDatabase(openDatabase(':memory:'))
+    openTestDatabase()
     clearRequestEventListeners()
     dms.length = 0
     channelPosts.length = 0

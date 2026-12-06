@@ -586,11 +586,11 @@ interface EventRow {
 }
 
 export function insertTaskEvent(input: Omit<TaskEvent, 'id'>): TaskEvent {
-  const result = database()
+  const row = database()
     .prepare(
-      'INSERT INTO initiative_task_events (task_id, kind, at, actor_id, origin, data) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO initiative_task_events (task_id, kind, at, actor_id, origin, data) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
     )
-    .run(
+    .get(
       input.taskId,
       input.kind,
       input.at,
@@ -598,7 +598,7 @@ export function insertTaskEvent(input: Omit<TaskEvent, 'id'>): TaskEvent {
       input.origin ?? null,
       JSON.stringify(input.data),
     )
-  return { ...input, id: Number(result.lastInsertRowid) }
+  return { ...input, id: Number(row?.id) }
 }
 
 export function listTaskEvents(taskId: string): TaskEvent[] {
@@ -678,8 +678,8 @@ export function createTask(input: CreateTaskInput, actor: Actor = {}): Initiativ
     if (getTask(input.initiativeId, number))
       throw new InitiativeError('task_exists', `T-${number} already exists in ${input.initiativeId}`)
     database()
-      .prepare('UPDATE initiatives SET next_number = MAX(next_number, ?) WHERE id = ?')
-      .run(number + 1, input.initiativeId)
+      .prepare('UPDATE initiatives SET next_number = ? WHERE id = ? AND next_number < ?')
+      .run(number + 1, input.initiativeId, number + 1)
     const createdAt = input.createdAt ?? nowIso()
     const week = input.week ? weekOf(input.week) : undefined
     const position =

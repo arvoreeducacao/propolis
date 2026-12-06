@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, setDatabase } from '../db/database.js'
+import { openTestDatabase } from '../db/test-database.js'
 import { createBoard, updateBoard } from '../domain/boards.js'
 import { clearRequestEventListeners, onRequestEvent } from '../domain/events.js'
 import { getPerson, upsertSlackPerson } from '../domain/people.js'
@@ -52,7 +52,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 5))
 
 describe('slack handlers', () => {
   beforeEach(() => {
-    setDatabase(openDatabase(':memory:'))
+    openTestDatabase()
     clearRequestEventListeners()
     createBoard({
       id: 'tech',

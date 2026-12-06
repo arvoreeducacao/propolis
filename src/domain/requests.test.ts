@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, setDatabase } from '../db/database.js'
+import { openTestDatabase } from '../db/test-database.js'
 import { createBoard } from './boards.js'
 import { clearRequestEventListeners, onRequestEvent } from './events.js'
 import {
@@ -16,7 +16,7 @@ import type { RequestEventName } from './types.js'
 
 describe('requests', () => {
   beforeEach(() => {
-    setDatabase(openDatabase(':memory:'))
+    openTestDatabase()
     clearRequestEventListeners()
     createBoard({ id: 'tech', name: 'Tech', prefix: 'REQ-' })
     createBoard({ id: 'it', name: 'IT', prefix: 'IT-' })

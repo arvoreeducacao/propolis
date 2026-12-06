@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, setDatabase } from '../db/database.js'
+import { openTestDatabase } from '../db/test-database.js'
 import { createBoard } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
 import { createRequest, getRequestOrThrow, listActivities, listRequests } from '../domain/requests.js'
@@ -154,7 +154,7 @@ const fixture = {
 
 describe('legacy export import', () => {
   beforeEach(() => {
-    setDatabase(openDatabase(':memory:'))
+    openTestDatabase()
     clearRequestEventListeners()
     createBoard({ id: 'tech', name: 'Tech', prefix: 'REQ-' })
   })

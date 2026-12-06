@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Config } from '../config.js'
-import { openDatabase, setDatabase } from '../db/database.js'
+import { openTestDatabase } from '../db/test-database.js'
 import { findPersonBySlackId, getPerson, upsertSlackPerson } from '../domain/people.js'
 import type { IdTokenClaims } from './google.js'
 import { jwkOf, pair, signToken, validClaims } from './google-fixtures.js'
@@ -65,7 +65,7 @@ async function signIn(app: ReturnType<typeof googleRoutes>) {
 
 describe('google sign-in', () => {
   beforeEach(() => {
-    setDatabase(openDatabase(':memory:'))
+    openTestDatabase()
   })
 
   it('redirects to Google with the configured callback, nonce and hosted domain hint', async () => {

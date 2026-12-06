@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { loadConfig } from '../config.js'
-import { openDatabase, setDatabase } from '../db/database.js'
+import { databaseLocation, openDatabase, postgresOptions, setDatabase } from '../db/database.js'
 import { getBoard } from '../domain/boards.js'
 import { importLegacyExport, parseLegacyExport } from './legacy-export.js'
 
@@ -23,7 +22,7 @@ const { values } = parseArgs({
 if (!values.file || !values.board) usage()
 
 const config = loadConfig()
-setDatabase(openDatabase(join(config.dataDir, 'propolis.sqlite')))
+setDatabase(openDatabase(databaseLocation(config), postgresOptions(config)))
 const board = getBoard(values.board)
 if (!board) {
   console.error(`board not found: ${values.board}. Create it first, for example with BOOTSTRAP_FILE.`)

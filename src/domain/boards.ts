@@ -126,6 +126,6 @@ export function takeNextNumber(boardId: string): number {
 
 export function ensureNextNumberAbove(boardId: string, number: number): void {
   database()
-    .prepare('UPDATE boards SET next_number = MAX(next_number, ?) WHERE id = ?')
-    .run(number + 1, boardId)
+    .prepare('UPDATE boards SET next_number = ? WHERE id = ? AND next_number < ?')
+    .run(number + 1, boardId, number + 1)
 }

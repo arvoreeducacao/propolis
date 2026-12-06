@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { loadConfig } from '../config.js'
-import { openDatabase, setDatabase } from '../db/database.js'
+import { databaseLocation, openDatabase, postgresOptions, setDatabase } from '../db/database.js'
 import { importInitiatives, parseInitiativesFile } from './initiatives.js'
 
 const argv = process.argv.slice(2).filter((argument, index) => !(index === 0 && argument === '--'))
@@ -13,7 +12,7 @@ if (!values.file) {
 }
 
 const config = loadConfig()
-setDatabase(openDatabase(join(config.dataDir, 'propolis.sqlite')))
+setDatabase(openDatabase(databaseLocation(config), postgresOptions(config)))
 const report = importInitiatives(parseInitiativesFile(JSON.parse(readFileSync(values.file, 'utf8'))))
 
 console.log(

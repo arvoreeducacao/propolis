@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, setDatabase } from '../db/database.js'
+import { openTestDatabase } from '../db/test-database.js'
 import {
   addChecklistItem,
   addStream,
@@ -26,7 +26,7 @@ import {
 
 describe('initiatives', () => {
   beforeEach(() => {
-    setDatabase(openDatabase(':memory:'))
+    openTestDatabase()
   })
 
   it('creates an initiative with a slug from its name and finds it by name', () => {

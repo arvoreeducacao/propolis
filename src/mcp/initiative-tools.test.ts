@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, setDatabase } from '../db/database.js'
+import { openTestDatabase } from '../db/test-database.js'
 import { issueApiToken } from '../domain/api-tokens.js'
 import { createBoard } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
@@ -37,7 +37,7 @@ async function tool(name: string, args: Record<string, unknown>, extra: Record<s
 
 describe('initiative tools', () => {
   beforeEach(() => {
-    setDatabase(openDatabase(':memory:'))
+    openTestDatabase()
     clearRequestEventListeners()
     process.env.MCP_SERVICE_TOKENS = service
     createBoard({ id: 'tech', name: 'Tech', prefix: 'REQ-' })

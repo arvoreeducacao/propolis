@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, setDatabase } from '../db/database.js'
+import { openTestDatabase } from '../db/test-database.js'
 import { createBoard } from '../domain/boards.js'
 import { getPerson, needsProfile, upsertSlackPerson } from '../domain/people.js'
 import type { SlackApi } from './api.js'
@@ -36,7 +36,7 @@ function fakeApi(overrides: Partial<SlackApi> = {}) {
 
 describe('slack directory', () => {
   beforeEach(() => {
-    setDatabase(openDatabase(':memory:'))
+    openTestDatabase()
   })
 
   it('stores name and photo for an unknown Slack person and for one named after the id', async () => {

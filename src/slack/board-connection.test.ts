@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, setDatabase } from '../db/database.js'
+import { openTestDatabase } from '../db/test-database.js'
 import { createBoard } from '../domain/boards.js'
 import { clearRequestEventListeners, onRequestEvent } from '../domain/events.js'
 import { upsertSlackPerson } from '../domain/people.js'
@@ -72,7 +72,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 5))
 
 describe('a board served by its own Slack app connection', () => {
   beforeEach(() => {
-    setDatabase(openDatabase(':memory:'))
+    openTestDatabase()
     clearRequestEventListeners()
     process.env.TEST_TECH_BOT_TOKEN = 'xoxb-tech'
     process.env.TEST_TECH_APP_TOKEN = 'xapp-tech'

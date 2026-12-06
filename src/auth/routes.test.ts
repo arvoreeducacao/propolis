@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Config } from '../config.js'
-import { openDatabase, setDatabase } from '../db/database.js'
+import { openTestDatabase } from '../db/test-database.js'
 import { findPersonBySlackId } from '../domain/people.js'
 import { authRoutes } from './routes.js'
 
@@ -45,7 +45,7 @@ async function startFlow(app: ReturnType<typeof authRoutes>) {
 
 describe('slack sign-in', () => {
   beforeEach(() => {
-    setDatabase(openDatabase(':memory:'))
+    openTestDatabase()
   })
 
   it('redirects to Slack with a signed state, scopes and team', async () => {
