@@ -11,12 +11,13 @@ import {
   getRequest,
   listActivities,
 } from '../domain/requests.js'
-import type { PostInput, SlackApi } from './api.js'
+import type { PostInput, SlackApi, UploadInput } from './api.js'
 import { createHandlers } from './handlers.js'
 import { messagesFor } from './messages.js'
 
 function fakeApi() {
   const posts: PostInput[] = []
+  const uploads: UploadInput[] = []
   let counter = 0
   const api: SlackApi = {
     async postMessage(input) {
@@ -30,8 +31,21 @@ function fakeApi() {
     async fetchProfile(userId) {
       return { name: `User ${userId}` }
     },
+    async permalink(channel, ts) {
+      return `https://slack.example.com/archives/${channel}/p${ts.replace('.', '')}`
+    },
+    async downloadFile(url) {
+      return url.includes('broken') ? undefined : new TextEncoder().encode(url)
+    },
+    async uploadFiles(input) {
+      uploads.push(input)
+      return input.files.map((file) => ({
+        name: file.name,
+        url: `https://files.example.com/channel/${file.name}`,
+      }))
+    },
   }
-  return { api, posts }
+  return { api, posts, uploads }
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 5))
@@ -49,7 +63,7 @@ describe('slack handlers', () => {
   })
 
   function setup() {
-    const { api, posts } = fakeApi()
+    const { api, posts, uploads } = fakeApi()
     const handlers = createHandlers({
       api,
       baseUrl: 'https://propolis.example.com/',
@@ -57,7 +71,7 @@ describe('slack handlers', () => {
       messages: messagesFor('en'),
     })
     onRequestEvent(handlers.onRequestEvent)
-    return { handlers, posts }
+    return { handlers, posts, uploads }
   }
 
   it('creates a request from a channel message and confirms in the thread', async () => {
@@ -112,7 +126,16 @@ describe('slack handlers', () => {
     expect(messages[0]?.origin).toBe('slack')
   })
 
-  it('creates a request from a direct message and replies in that thread', async () => {
+  it('keeps a direct message in the DM when the board turns the channel off', async () => {
+    updateBoard('tech', {
+      settings: {
+        inputs: {
+          slackChannelId: 'C0000000001',
+          slackDirectMessages: true,
+          slackDirectMessagesInChannel: false,
+        },
+      } as never,
+    })
     const { handlers, posts } = setup()
     await handlers.onMessage({
       ts: '200.1',
@@ -133,6 +156,98 @@ describe('slack handlers', () => {
     })
     expect(listActivities('REQ-1').filter((activity) => activity.kind === 'message')).toHaveLength(1)
     expect(posts).toHaveLength(1)
+  })
+
+  it('opens a direct message in the board channel and tells the person where it went', async () => {
+    const { handlers, posts, uploads } = setup()
+    const event = {
+      ts: '200.1',
+      channel: 'D0000000001',
+      channel_type: 'im',
+      user: 'U0000000001',
+      text: 'Report is empty\nSince Monday',
+      files: [
+        { name: 'shot.png', url_private: 'https://files.slack.com/files-pri/T1-F1/shot.png', size: 10 },
+      ],
+    }
+    await handlers.onMessage(event)
+    await handlers.onMessage(event)
+
+    expect(findRequestBySlackThread('D0000000001', '200.1')).toBeUndefined()
+    const request = findRequestBySlackThread('C0000000001', '9000.1')
+    expect(request?.id).toBe('REQ-1')
+    expect(request?.slack?.source).toBe('dm')
+    expect(request?.requesterId).toBe('slack:U0000000001')
+    expect(request?.title).toBe('Report is empty')
+    expect(request?.description).toContain('<https://files.example.com/channel/shot.png|shot.png>')
+    expect(getRequest('REQ-2')).toBeUndefined()
+
+    expect(posts[0]?.channel).toBe('C0000000001')
+    expect(posts[0]?.threadTs).toBeUndefined()
+    expect(posts[0]?.text).toBe(
+      ':inbox_tray: Request from <@U0000000001>:\n> Report is empty\n> Since Monday',
+    )
+    expect(uploads[0]).toMatchObject({ channel: 'C0000000001', threadTs: '9000.1' })
+    expect(uploads[0]?.files.map((file) => file.name)).toEqual(['shot.png'])
+    expect(posts[1]).toMatchObject({ channel: 'C0000000001', threadTs: '9000.1' })
+    expect(posts[1]?.text).toContain('https://propolis.example.com/r/REQ-1')
+    expect(posts[2]).toMatchObject({ channel: 'D0000000001', threadTs: '200.1' })
+    expect(posts[2]?.text).toContain('<#C0000000001>')
+    expect(posts[2]?.text).toContain('https://slack.example.com/archives/C0000000001/p90001')
+    expect(posts).toHaveLength(3)
+  })
+
+  it('carries a reply in the direct message thread to the channel thread', async () => {
+    const { handlers, posts } = setup()
+    await handlers.onMessage({
+      ts: '200.1',
+      channel: 'D0000000001',
+      channel_type: 'im',
+      user: 'U0000000001',
+      text: 'Need help',
+    })
+    posts.length = 0
+    await handlers.onMessage({
+      ts: '200.2',
+      thread_ts: '200.1',
+      channel: 'D0000000001',
+      channel_type: 'im',
+      user: 'U0000000001',
+      text: 'One more detail',
+    })
+    await flush()
+    const messages = listActivities('REQ-1').filter((activity) => activity.kind === 'message')
+    expect(messages.map((activity) => [activity.data.text, activity.voice])).toEqual([
+      ['One more detail', 'requester'],
+    ])
+    expect(posts[0]).toMatchObject({ channel: 'C0000000001', threadTs: '9000.1', text: 'One more detail' })
+    expect(messages[0]?.slackTs).toBe('9000.4')
+  })
+
+  it('keeps the request in the DM when the channel post fails', async () => {
+    const { api, posts } = fakeApi()
+    const failing: SlackApi = {
+      ...api,
+      async postMessage(input) {
+        if (input.channel === 'C0000000001') throw new Error('not_in_channel')
+        return api.postMessage(input)
+      },
+    }
+    const handlers = createHandlers({
+      api: failing,
+      baseUrl: 'https://propolis.example.com',
+      botUserId: 'U0000000099',
+      messages: messagesFor('en'),
+    })
+    await handlers.onMessage({
+      ts: '200.1',
+      channel: 'D0000000001',
+      channel_type: 'im',
+      user: 'U0000000001',
+      text: 'Need help',
+    })
+    expect(findRequestBySlackThread('D0000000001', '200.1')?.id).toBe('REQ-1')
+    expect(posts.at(-1)).toMatchObject({ channel: 'D0000000001', threadTs: '200.1' })
   })
 
   it('mirrors board comments to the thread, as the person when a token exists', async () => {

@@ -94,6 +94,12 @@ export function boardsWithDirectMessages(): Board[] {
   return listBoards().filter((board) => board.settings.inputs.slackDirectMessages)
 }
 
+export function directMessageChannel(board: Board): string | undefined {
+  const { slackChannelId, slackDirectMessagesInChannel } = board.settings.inputs
+  if (!slackChannelId || slackDirectMessagesInChannel === false) return undefined
+  return slackChannelId
+}
+
 export function updateBoard(
   id: string,
   patch: { name?: string; description?: string; settings?: BoardSettings },

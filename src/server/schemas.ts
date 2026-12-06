@@ -47,6 +47,7 @@ export const boardSettingsSchema = z
     inputs: z.object({
       slackChannelId: z.string().max(40).optional(),
       slackDirectMessages: z.boolean().optional(),
+      slackDirectMessagesInChannel: z.boolean().optional(),
       slackBotUserIds: z
         .array(z.string().regex(/^[UWB][A-Z0-9]{2,}$/))
         .max(20)

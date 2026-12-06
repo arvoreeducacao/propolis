@@ -26,12 +26,36 @@ export interface SlackMember extends SlackProfile {
   slackUserId: string
 }
 
+export interface UploadInput {
+  channel: string
+  threadTs: string
+  comment?: string
+  files: { name: string; data: Uint8Array }[]
+}
+
+export interface UploadedFile {
+  name: string
+  url: string
+}
+
 export interface SlackApi {
   postMessage(input: PostInput): Promise<string | undefined>
   openDirectMessage(slackUserId: string): Promise<string | undefined>
   fetchProfile(slackUserId: string): Promise<SlackProfile | undefined>
   listChannels?(): Promise<SlackChannel[]>
   listMembers?(): Promise<SlackMember[]>
+  permalink(channel: string, ts: string): Promise<string | undefined>
+  downloadFile(url: string, maxBytes: number): Promise<Uint8Array | undefined>
+  uploadFiles(input: UploadInput): Promise<UploadedFile[]>
+}
+
+function isSlackFileUrl(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && url.hostname === 'files.slack.com'
+  } catch {
+    return false
+  }
 }
 
 const PAGE_LIMIT = 20
@@ -59,6 +83,37 @@ export function createBoltApi(client: App['client']): SlackApi {
     async openDirectMessage(slackUserId) {
       const response = await client.conversations.open({ users: slackUserId })
       return response.channel?.id
+    },
+    async permalink(channel, ts) {
+      const response = await client.chat.getPermalink({ channel, message_ts: ts })
+      return response.permalink
+    },
+    async downloadFile(url, maxBytes) {
+      if (!isSlackFileUrl(url)) return undefined
+      const response = await fetch(url, { headers: { Authorization: `Bearer ${client.token ?? ''}` } })
+      if (!response.ok) return undefined
+      const length = Number(response.headers.get('content-length') ?? 0)
+      if (length > maxBytes) return undefined
+      const data = new Uint8Array(await response.arrayBuffer())
+      return data.byteLength > maxBytes ? undefined : data
+    },
+    async uploadFiles(input) {
+      if (input.files.length === 0) return []
+      const response = await client.filesUploadV2({
+        channel_id: input.channel,
+        thread_ts: input.threadTs,
+        ...(input.comment ? { initial_comment: input.comment } : {}),
+        file_uploads: input.files.map((file) => ({ file: Buffer.from(file.data), filename: file.name })),
+      })
+      const ids = response.files.flatMap((group) => (group.files ?? []).map((file) => file.id))
+      const uploaded: UploadedFile[] = []
+      for (const id of ids) {
+        if (!id) continue
+        const info = await client.files.info({ file: id }).catch(() => undefined)
+        const url = info?.file?.url_private
+        if (url) uploaded.push({ name: info?.file?.name ?? 'file', url })
+      }
+      return uploaded
     },
     async fetchProfile(slackUserId) {
       const response = await client.users.info({ user: slackUserId })

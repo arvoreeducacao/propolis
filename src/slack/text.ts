@@ -3,9 +3,11 @@ import type { Request, Voice } from '../domain/types.js'
 export const MAX_TITLE_LENGTH = 80
 
 export interface SlackFile {
+  id?: string
   name?: string
   url_private?: string
   mimetype?: string
+  size?: number
 }
 
 export interface SlackBlockText {
@@ -181,6 +183,13 @@ export function ignoreReason(
   const hasText = (event.text ?? '').trim().length > 0 || blocksText(event.blocks).trim().length > 0
   if (!hasText && !(event.files && event.files.length > 0)) return 'empty'
   return undefined
+}
+
+export function quoteForSlack(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => `> ${line}`)
+    .join('\n')
 }
 
 export function isThreadReply(event: Pick<SlackMessageEvent, 'ts' | 'thread_ts'>): boolean {

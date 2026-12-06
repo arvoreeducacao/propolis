@@ -199,6 +199,24 @@ export function SettingsPage({ boardId }: { boardId: string }) {
                 }
               />
             </div>
+            {settings.inputs.slackDirectMessages && settings.inputs.slackChannelId?.trim() ? (
+              <div className="row">
+                <span className="row-icon">
+                  <Icon name="slack" size={15} />
+                </span>
+                <div>
+                  <div className="row-title">{t('settings.dmChannel.title')}</div>
+                  <div className="row-sub">{t('settings.dmChannel.hint')}</div>
+                </div>
+                <Toggle
+                  checked={settings.inputs.slackDirectMessagesInChannel !== false}
+                  label={t('settings.dmChannel.title')}
+                  onChange={(next) =>
+                    patchSettings({ inputs: { ...settings.inputs, slackDirectMessagesInChannel: next } })
+                  }
+                />
+              </div>
+            ) : null}
             <div className="row">
               <span className="row-icon">
                 <Icon name="file" size={15} />

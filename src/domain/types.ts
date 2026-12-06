@@ -26,6 +26,7 @@ export interface RequestType {
 export interface BoardInputs {
   slackChannelId?: string
   slackDirectMessages?: boolean
+  slackDirectMessagesInChannel?: boolean
   slackBotUserIds?: string[]
   form?: boolean
 }
