@@ -46,6 +46,7 @@ export interface BoardRules {
   notifyOwnerOnReply?: boolean
   autoCloseAfterBusinessDays?: number
   stillNeededAfterDays?: number
+  closeNoticeInThread?: boolean
   timeZone?: string
 }
 

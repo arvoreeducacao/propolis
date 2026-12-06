@@ -38,6 +38,7 @@ const rules = z.object({
   notifyOwnerOnReply: z.boolean().optional(),
   autoCloseAfterBusinessDays: z.number().int().min(0).max(365).optional(),
   stillNeededAfterDays: z.number().int().min(0).max(365).optional(),
+  closeNoticeInThread: z.boolean().optional(),
   timeZone: z.string().max(64).optional(),
 })
 

@@ -274,6 +274,18 @@ describe('slack handlers', () => {
     expect(posts[0]?.threadTs).toBe('100.1')
   })
 
+  it('skips the close note when the board turns it off', async () => {
+    updateBoard('tech', {
+      settings: { inputs: { slackChannelId: 'C0000000001' }, rules: { closeNoticeInThread: false } } as never,
+    })
+    const { handlers, posts } = setup()
+    await handlers.onMessage({ ts: '100.1', channel: 'C0000000001', user: 'U0000000001', text: 'Help' })
+    posts.length = 0
+    changeStage({ requestId: 'REQ-1', stage: 'done', resolution: 'resolved' })
+    await flush()
+    expect(posts).toHaveLength(0)
+  })
+
   it('implements the notifier port', async () => {
     const { handlers, posts } = setup()
     upsertSlackPerson({ slackUserId: 'U0000000004', name: 'Dora' })

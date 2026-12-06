@@ -234,6 +234,18 @@ describe('agent webhook', () => {
     expect(String(notes[0]?.data.text)).toContain('timeout')
   })
 
+  it('accepts an empty done answer as the agent choosing not to answer', async () => {
+    const response = await post({
+      event: 'answer.done',
+      messageId: 'a8',
+      text: '  ',
+      metadata: { requestId },
+    })
+    expect(response.status).toBe(202)
+    expect(await response.json()).toEqual({ status: 'no_answer' })
+    expect(listActivities(requestId).filter((activity) => activity.kind === 'message')).toHaveLength(0)
+  })
+
   it('ignores answers without metadata', async () => {
     const response = await post({ event: 'answer.done', messageId: 'a3', text: 'Hi', metadata: null })
     expect(response.status).toBe(202)
