@@ -4,10 +4,18 @@ export interface NudgeItem {
   canPass: boolean
 }
 
+export interface ChannelPost {
+  channel: string
+  text: string
+  threadTs?: string
+  boardId?: string
+}
+
 export interface Notifier {
   sendDirectMessage(personId: string, text: string): Promise<void>
   postToRequestThread(requestId: string, text: string): Promise<void>
   sendNudge?(personId: string, text: string, items: NudgeItem[]): Promise<void>
+  postToChannel(post: ChannelPost): Promise<string | undefined>
 }
 
 const silent: Notifier = {
@@ -16,6 +24,10 @@ const silent: Notifier = {
   },
   async postToRequestThread(requestId, text) {
     console.log(`[notify] thread of ${requestId}: ${text}`)
+  },
+  async postToChannel({ channel, text }) {
+    console.log(`[notify] channel ${channel}: ${text}`)
+    return undefined
   },
 }
 

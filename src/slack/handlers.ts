@@ -461,6 +461,11 @@ export function createHandlers(deps: HandlerDeps) {
         ...tokenFor(request.boardId),
       })
     },
+    async postToChannel({ channel, text, threadTs, boardId }) {
+      const ts = await api.postMessage({ channel, text, threadTs, ...(boardId ? tokenFor(boardId) : {}) })
+      if (!ts) throw new Error('slack did not return a message timestamp')
+      return ts
+    },
   }
 
   return { onMessage, onRelayedMessage, onRequestEvent, notifier, ensurePerson, plainText }

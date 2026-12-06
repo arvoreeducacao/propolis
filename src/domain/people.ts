@@ -118,6 +118,22 @@ export function needsProfile(person: Person | undefined): boolean {
   return name.length === 0 || name === person.slackUserId || name === person.id || SLACK_USER_ID.test(name)
 }
 
+export function upsertNamedPerson(input: { id: string; name: string }): Person {
+  const existing = getPerson(input.id)
+  if (existing) {
+    if (existing.name !== input.name) {
+      database().prepare('UPDATE people SET name = ? WHERE id = ?').run(input.name, input.id)
+    }
+    return getPerson(input.id) as Person
+  }
+  database()
+    .prepare(
+      'INSERT INTO people (id, slack_user_id, name, email, avatar_url, slack_user_token, created_at) VALUES (?, NULL, ?, NULL, NULL, NULL, ?)',
+    )
+    .run(input.id, input.name, new Date().toISOString())
+  return getPerson(input.id) as Person
+}
+
 export function personIdForSlackUser(slackUserId: string): string {
   return findPersonBySlackId(slackUserId)?.id ?? `slack:${slackUserId}`
 }

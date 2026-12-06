@@ -60,6 +60,20 @@ export interface BoardRules {
   operators?: string[]
 }
 
+export interface BoardIntake {
+  key: string
+  name: string
+  tokenEnv?: string
+  path?: string
+  reference?: string
+  title: string
+  note?: string
+  type?: string
+  required?: string[]
+  fields?: Record<string, string>
+  labels?: Record<string, string>
+}
+
 export interface RotationMember {
   personId: string
   awayUntil?: string
@@ -71,6 +85,7 @@ export interface BoardSettings {
   fields: FieldDefinition[]
   defaultGroupBy?: string
   agent?: BoardAgent
+  intakes?: BoardIntake[]
   rotation: RotationMember[]
   rules: BoardRules
 }
