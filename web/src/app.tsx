@@ -11,6 +11,7 @@ import { RequestPage } from './pages/request.js'
 import { SettingsPage } from './pages/settings.js'
 import { SignInPage } from './pages/signin.js'
 import { Router, useRouter } from './router.js'
+import { ThemeProvider } from './theme.js'
 
 type Session =
   | { state: 'loading' }
@@ -29,11 +30,13 @@ export function App() {
 
   if (!config) return null
   return (
-    <I18nProvider locale={detectLocale(config.locale)}>
-      <Router>
-        <Gate config={config} />
-      </Router>
-    </I18nProvider>
+    <ThemeProvider>
+      <I18nProvider locale={detectLocale(config.locale)}>
+        <Router>
+          <Gate config={config} />
+        </Router>
+      </I18nProvider>
+    </ThemeProvider>
   )
 }
 
