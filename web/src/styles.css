@@ -312,7 +312,19 @@ kbd {
   font-size: 13.5px;
   color: var(--ink2);
   font-weight: 500;
-  min-width: 0;
+  flex: none;
+  white-space: nowrap;
+}
+
+.bar .agent-badge,
+.bar .rotation {
+  white-space: nowrap;
+  flex: none;
+}
+
+.bar .search {
+  min-width: 120px;
+  flex: 0 1 auto;
 }
 
 .crumb b {
@@ -1798,4 +1810,12 @@ kbd {
 
 .field-edit .input.narrow {
   width: 100%;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  display: block;
 }

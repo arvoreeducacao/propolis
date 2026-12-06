@@ -16,10 +16,20 @@ export function StageGlyph({ stage }: { stage: StageName }) {
   return <span className={`glyph ${STAGE_LEVEL[stage]}`} aria-hidden="true" />
 }
 
-export function Avatar({ person, size }: { person?: Pick<PublicPerson, 'name'>; size?: 'sm' | 'lg' }) {
+export function Avatar({
+  person,
+  size,
+}: {
+  person?: Pick<PublicPerson, 'name'> & { avatarUrl?: string }
+  size?: 'sm' | 'lg'
+}) {
   return (
     <span className={`avatar ${size ?? ''}`} aria-hidden="true">
-      {initials(person?.name)}
+      {person?.avatarUrl ? (
+        <img src={person.avatarUrl} alt="" referrerPolicy="no-referrer" />
+      ) : (
+        initials(person?.name)
+      )}
     </span>
   )
 }
