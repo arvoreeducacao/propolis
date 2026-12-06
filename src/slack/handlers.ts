@@ -24,7 +24,7 @@ import {
 import type { Activity, Attachment, Board, Request, RequestEvent } from '../domain/types.js'
 import type { Notifier, NudgeItem } from '../notify.js'
 import { messages as ruleMessages } from '../rules/i18n.js'
-import type { SlackApi } from './api.js'
+import { SLACK_MARKDOWN_LIMIT, type SlackApi } from './api.js'
 import { boardBotToken } from './board-app.js'
 import type { Messages } from './messages.js'
 import {
@@ -431,6 +431,17 @@ export function createHandlers(deps: HandlerDeps) {
       .filter((part) => part.trim().length > 0)
       .join('\n')
     if (text.length === 0) return
+    const markdown =
+      activity.voice === 'agent'
+        ? [
+            convertMentions(rawText, listPeople()),
+            ...attachments
+              .filter((item) => item.url)
+              .map((item) => `[${(item.name ?? 'file').replace(/[[\]]/g, '')}](${item.url})`),
+          ]
+            .filter((part) => part.trim().length > 0)
+            .join('\n')
+        : undefined
     const asBot =
       activity.voice === 'agent' || isDirectMessageChannel(slack.channel) || !actor?.slackUserToken
     const agent = activity.voice === 'agent' ? getBoard(request.boardId)?.settings.agent : undefined
@@ -455,6 +466,7 @@ export function createHandlers(deps: HandlerDeps) {
           channel: slack.channel,
           threadTs: slack.threadTs,
           text,
+          ...(markdown && markdown.length <= SLACK_MARKDOWN_LIMIT ? { markdown } : {}),
           ...(boardToken ? { token: boardToken } : {}),
           username: activity.voice === 'agent' ? agent?.slackUsername : actor?.name,
           iconUrl: activity.voice === 'agent' ? agent?.slackIconUrl : actor?.avatarUrl,
