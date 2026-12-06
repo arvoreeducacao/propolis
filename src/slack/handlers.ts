@@ -225,6 +225,7 @@ export function createHandlers(deps: HandlerDeps) {
   async function mirrorClosed(event: RequestEvent): Promise<void> {
     const { request } = event
     if (!request.slack) return
+    if (getBoard(request.boardId)?.settings.rules?.closeNoticeInThread === false) return
     const actor = event.actorId ? getPerson(event.actorId) : undefined
     await api.postMessage({
       channel: request.slack.channel,

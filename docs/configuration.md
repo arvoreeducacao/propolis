@@ -31,3 +31,7 @@ Messages from bots are ignored unless the board lists the bot. Put the bot user 
 ## Agent name in Slack
 
 Agent answers go to the thread through the bot. Set `agent.slackUsername` and `agent.slackIconUrl` to show them under the agent's own name and picture instead of the app's. This needs the `chat:write.customize` scope.
+
+## Close note in the thread
+
+When a request closes, Própolis tells the Slack thread. Set `rules.closeNoticeInThread` to `false` on a board where the agent already says what happened, so the thread does not get a second message.
