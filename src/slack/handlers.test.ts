@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { openTestDatabase } from '../db/test-database.js'
 import { createBoard, updateBoard } from '../domain/boards.js'
 import { clearRequestEventListeners, onRequestEvent } from '../domain/events.js'
@@ -666,7 +666,7 @@ describe('slack handlers', () => {
     })
     onRequestEvent(handlers.onRequestEvent)
     createRequest({ boardId: 'tech', title: 'With image', requesterId: 'slack:U1', attachments: images })
-    await flush()
+    await vi.waitFor(() => expect(updates).toHaveLength(1))
     expect(fake.posts).toHaveLength(1)
     expect(JSON.stringify(fake.posts[0]?.blocks)).not.toContain('"type":"image"')
     expect(fake.uploads[0]).toMatchObject({ channel: 'C0000000001', threadTs: '9000.1' })
