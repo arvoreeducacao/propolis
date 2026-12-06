@@ -39,6 +39,7 @@ interface DeliveryRow {
 }
 
 const REFUSAL_CODES = ['agent_paused', 'agent_over_cap']
+const QUOTA_CODE = 'insufficient_quota'
 
 export function idempotencyKey(event: RequestEvent): string {
   return `${event.request.id}:${event.name}:${event.activity?.id ?? 0}`
@@ -108,6 +109,53 @@ function updateDelivery(
     )
 }
 
+export interface AgentMessage {
+  text: string
+  thread: string
+  metadata: Record<string, string>
+}
+
+export interface AgentCall {
+  url: string
+  body: unknown
+}
+
+export function responsesUrl(endpoint: string): string {
+  const url = new URL(endpoint)
+  if (!url.pathname.endsWith('/responses')) url.pathname = `${url.pathname.replace(/\/+$/, '')}/responses`
+  return url.toString()
+}
+
+export function agentCall(agent: BoardAgent, message: AgentMessage): AgentCall {
+  if (!agent.model) {
+    return {
+      url: agent.endpoint,
+      body: { text: message.text, threadKey: message.thread, metadata: message.metadata },
+    }
+  }
+  return {
+    url: responsesUrl(agent.endpoint),
+    body: {
+      model: agent.model,
+      input: message.text,
+      background: true,
+      conversation: message.thread,
+      metadata: message.metadata,
+    },
+  }
+}
+
+function acceptedId(text: string): string | undefined {
+  try {
+    const parsed = JSON.parse(text) as { messageId?: unknown; id?: unknown }
+    if (typeof parsed.messageId === 'string') return parsed.messageId
+    if (typeof parsed.id === 'string') return parsed.id
+  } catch {
+    return undefined
+  }
+  return undefined
+}
+
 export interface AgentPostResult {
   outcome: 'delivered' | 'refused' | 'retry' | 'failed'
   status?: number
@@ -125,36 +173,30 @@ export function agentHeaders(agent: BoardAgent, idempotency?: string): Record<st
 
 export async function postToAgent(
   agent: BoardAgent,
-  body: unknown,
+  call: AgentCall,
   idempotency: string | undefined,
   options: DeliveryOptions = {},
 ): Promise<AgentPostResult> {
   const doFetch = options.fetchImpl ?? fetch
   let response: Response
   try {
-    response = await doFetch(agent.endpoint, {
+    response = await doFetch(call.url, {
       method: 'POST',
       headers: agentHeaders(agent, idempotency),
-      body: JSON.stringify(body),
+      body: JSON.stringify(call.body),
       signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
     })
   } catch (error) {
     return { outcome: 'retry', error: error instanceof Error ? error.message : String(error) }
   }
   const text = await response.text().catch(() => '')
-  if (response.ok) {
-    let messageId: string | undefined
-    try {
-      const parsed = JSON.parse(text) as { messageId?: unknown }
-      if (typeof parsed.messageId === 'string') messageId = parsed.messageId
-    } catch {
-      messageId = undefined
-    }
-    return { outcome: 'delivered', status: response.status, messageId }
-  }
+  if (response.ok) return { outcome: 'delivered', status: response.status, messageId: acceptedId(text) }
   if (response.status === 409) {
     const code = REFUSAL_CODES.find((candidate) => text.includes(candidate))
     if (code) return { outcome: 'refused', status: 409, error: code }
+  }
+  if (response.status === 429 && text.includes(QUOTA_CODE)) {
+    return { outcome: 'refused', status: 429, error: 'agent_over_cap' }
   }
   const error = `http ${response.status}${text ? `: ${text.slice(0, 200)}` : ''}`
   if (response.status >= 500 || response.status === 429)
@@ -171,12 +213,12 @@ export async function deliverEvent(
   const id = idempotencyKey(event)
   const existing = readDelivery(id)
   if (existing && (existing.status === 'delivered' || existing.status === 'refused')) return existing
-  insertDelivery(id, event, agent.endpoint)
-  const body = {
+  const call = agentCall(agent, {
     text: buildBriefing(event),
-    threadKey: event.request.id,
+    thread: event.request.id,
     metadata: { requestId: event.request.id, event: event.name },
-  }
+  })
+  insertDelivery(id, event, call.url)
   const maxAttempts = options.maxAttempts ?? 5
   const baseDelay = options.baseDelayMs ?? 1000
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
@@ -184,7 +226,7 @@ export async function deliverEvent(
   let last: AgentPostResult = { outcome: 'failed', error: 'no attempt made' }
   while (attempts < maxAttempts) {
     attempts += 1
-    last = await postToAgent(agent, body, id, options)
+    last = await postToAgent(agent, call, id, options)
     if (last.outcome !== 'retry') break
     updateDelivery(id, { status: 'pending', attempts, lastError: last.error })
     if (attempts < maxAttempts) await sleep(baseDelay * 2 ** (attempts - 1))
@@ -213,11 +255,11 @@ export async function testAgentEndpoint(
     return { ok: false, error: 'endpoint must be an http or https url' }
   const result = await postToAgent(
     agent,
-    {
+    agentCall(agent, {
       text: `Connection test from the ${board.name} board. No action is needed.`,
-      threadKey: `test:${board.id}`,
+      thread: `test:${board.id}`,
       metadata: { event: 'test', boardId: board.id },
-    },
+    }),
     `test:${board.id}:${Date.now()}`,
     { ...options, timeoutMs: options.timeoutMs ?? 10_000 },
   )

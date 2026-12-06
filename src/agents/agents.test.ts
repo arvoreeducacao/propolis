@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDatabase, setDatabase } from '../db/database.js'
-import { createBoard, defaultSettings } from '../domain/boards.js'
+import { createBoard, defaultSettings, getBoard, updateBoard } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
 import { addInternalNote, addMessage, createRequest, listActivities } from '../domain/requests.js'
 import type { RequestEvent } from '../domain/types.js'
-import { deliverEvent, testAgentEndpoint } from './dispatcher.js'
-import { agentWebhookRoutes, signAgentPayload } from './webhook.js'
+import { deliverEvent, responsesUrl, testAgentEndpoint } from './dispatcher.js'
+import { agentWebhookRoutes, signAgentPayload, signStandardPayload } from './webhook.js'
 
 const ENDPOINT = 'https://agent.example.com/messages'
 
@@ -280,5 +280,246 @@ describe('agent webhook', () => {
     const event = eventFor(requestId, 'request.commented', activity?.id)
     event.activity = activity
     expect(await deliverEvent(event, { fetchImpl })).toBeUndefined()
+  })
+})
+
+const RESPONSES_BASE = 'https://agents.example.com/v1'
+const STANDARD_SECRET = `whsec_${Buffer.from('a-standard-secret-of-32-bytes-ok').toString('base64')}`
+
+function useResponses(): void {
+  const board = getBoard('tech')
+  const agent = board?.settings.agent
+  if (!board || !agent) throw new Error('expected the tech board')
+  updateBoard('tech', {
+    settings: { ...board.settings, agent: { ...agent, endpoint: RESPONSES_BASE, model: 'support' } },
+  })
+}
+
+describe('agent dispatcher on the OpenAI Responses API', () => {
+  let requestId: string
+  beforeEach(() => {
+    requestId = setup().requestId
+    useResponses()
+  })
+
+  it('builds the responses address from a base URL or the full address', () => {
+    expect(responsesUrl('https://agents.example.com/v1')).toBe('https://agents.example.com/v1/responses')
+    expect(responsesUrl('https://agents.example.com/v1/')).toBe('https://agents.example.com/v1/responses')
+    expect(responsesUrl('https://agents.example.com/v1/responses')).toBe(
+      'https://agents.example.com/v1/responses',
+    )
+  })
+
+  it('creates a background response in the conversation of the request', async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ id: 'resp_1', object: 'response', status: 'queued' }), { status: 200 }),
+    )
+    const record = await deliverEvent(eventFor(requestId, 'request.commented', 7), {
+      fetchImpl,
+      sleep: noSleep,
+    })
+    expect(record).toMatchObject({
+      status: 'delivered',
+      messageId: 'resp_1',
+      endpoint: `${RESPONSES_BASE}/responses`,
+    })
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe(`${RESPONSES_BASE}/responses`)
+    const headers = init.headers as Record<string, string>
+    expect(headers.authorization).toBe('Bearer token-1')
+    expect(headers['idempotency-key']).toBe(`${requestId}:request.commented:7`)
+    const body = JSON.parse(init.body as string)
+    expect(body).toMatchObject({
+      model: 'support',
+      background: true,
+      conversation: requestId,
+      metadata: { requestId, event: 'request.commented' },
+    })
+    expect(body.input).toContain('Any news?')
+    expect(body.threadKey).toBeUndefined()
+  })
+
+  it('records a paused agent and an agent out of quota without retrying', async () => {
+    const paused = vi.fn(
+      async () =>
+        new Response('{"error":{"code":"agent_paused","type":"invalid_request_error"}}', { status: 409 }),
+    )
+    expect(
+      await deliverEvent(eventFor(requestId, 'request.created'), { fetchImpl: paused, sleep: noSleep }),
+    ).toMatchObject({
+      status: 'refused',
+      lastError: 'agent_paused',
+    })
+    const quota = vi.fn(
+      async () =>
+        new Response('{"error":{"code":"insufficient_quota","type":"insufficient_quota"}}', { status: 429 }),
+    )
+    const record = await deliverEvent(eventFor(requestId, 'request.commented', 9), {
+      fetchImpl: quota,
+      sleep: noSleep,
+    })
+    expect(record).toMatchObject({ status: 'refused', lastError: 'agent_over_cap' })
+    expect(quota).toHaveBeenCalledTimes(1)
+  })
+
+  it('tests the endpoint with a background response', async () => {
+    const fetchImpl = vi.fn(async () => new Response('{"id":"resp_test"}', { status: 200 }))
+    expect(await testAgentEndpoint('tech', { fetchImpl })).toMatchObject({ ok: true, messageId: 'resp_test' })
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
+    expect(JSON.parse(init.body as string)).toMatchObject({ model: 'support', background: true })
+  })
+})
+
+describe('agent webhook in Standard Webhooks format', () => {
+  let requestId: string
+  beforeEach(() => {
+    requestId = setup().requestId
+    useResponses()
+    process.env.TEST_AGENT_SECRET = STANDARD_SECRET
+  })
+
+  function responseBody(overrides: Record<string, unknown> = {}) {
+    return {
+      id: 'resp_1',
+      object: 'response',
+      status: 'completed',
+      output: [
+        {
+          type: 'message',
+          role: 'assistant',
+          content: [{ type: 'output_text', text: 'Fixed the export.', annotations: [] }],
+        },
+      ],
+      error: null,
+      metadata: { requestId, event: 'request.created' },
+      ...overrides,
+    }
+  }
+
+  function agentApi(body: unknown = responseBody(), status = 200) {
+    return vi.fn(async () => new Response(JSON.stringify(body), { status }))
+  }
+
+  async function post(
+    event: unknown,
+    fetchImpl: typeof fetch,
+    options: { secret?: string; ageSeconds?: number; signature?: (valid: string) => string } = {},
+  ) {
+    const raw = JSON.stringify(event)
+    const id = 'wh_1'
+    const timestamp = String(Math.floor(Date.now() / 1000) - (options.ageSeconds ?? 0))
+    const valid = `v1,${signStandardPayload(options.secret ?? STANDARD_SECRET, id, timestamp, raw)}`
+    return agentWebhookRoutes({} as never, { fetchImpl }).request('/tech', {
+      method: 'POST',
+      headers: {
+        'webhook-id': id,
+        'webhook-timestamp': timestamp,
+        'webhook-signature': options.signature ? options.signature(valid) : valid,
+      },
+      body: raw,
+    })
+  }
+
+  const completed = {
+    id: 'evt_1',
+    object: 'event',
+    type: 'response.completed',
+    created_at: 1,
+    data: { id: 'resp_1' },
+  }
+
+  it('reads the finished response with the agent token and posts it as the agent', async () => {
+    const fetchImpl = agentApi()
+    const response = await post(completed, fetchImpl)
+    expect(response.status).toBe(202)
+    expect(await response.json()).toEqual({ status: 'accepted' })
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe(`${RESPONSES_BASE}/responses/resp_1`)
+    expect((init.headers as Record<string, string>).authorization).toBe('Bearer token-1')
+    const messages = listActivities(requestId).filter((activity) => activity.kind === 'message')
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toMatchObject({
+      voice: 'agent',
+      origin: 'agent',
+      data: { text: 'Fixed the export.' },
+    })
+
+    const again = await post(completed, agentApi())
+    expect(await again.json()).toEqual({ status: 'duplicate' })
+    expect(listActivities(requestId).filter((activity) => activity.kind === 'message')).toHaveLength(1)
+  })
+
+  it('records a failed response as an internal note', async () => {
+    const fetchImpl = agentApi(
+      responseBody({
+        id: 'resp_2',
+        status: 'failed',
+        output: [],
+        error: { code: 'server_error', message: 'timeout' },
+      }),
+    )
+    await post({ ...completed, type: 'response.failed', data: { id: 'resp_2' } }, fetchImpl)
+    const notes = listActivities(requestId).filter((activity) => activity.kind === 'internal_note')
+    expect(String(notes[0]?.data.text)).toContain('timeout')
+  })
+
+  it('accepts an empty answer as the agent staying silent, and ignores tests and unknown events', async () => {
+    const silent = await post(completed, agentApi(responseBody({ output: [] })))
+    expect(await silent.json()).toEqual({ status: 'no_answer' })
+    const test = await post({ ...completed, type: 'webhook.test', data: {} }, agentApi())
+    expect(await test.json()).toEqual({ status: 'ignored' })
+    const elsewhere = await post(completed, agentApi(responseBody({ metadata: { requestId: 'OTHER-1' } })))
+    expect(await elsewhere.json()).toEqual({ status: 'ignored' })
+    expect(listActivities(requestId).filter((activity) => activity.kind === 'message')).toHaveLength(0)
+  })
+
+  it('asks for a retry when the response cannot be read', async () => {
+    expect((await post(completed, agentApi({ error: 'boom' }, 500))).status).toBe(502)
+    expect((await post(completed, agentApi(responseBody({ id: 'resp_other' })))).status).toBe(502)
+  })
+
+  it('checks the signature, the age and every signature in the header', async () => {
+    expect(
+      (await post(completed, agentApi(), { secret: `whsec_${Buffer.from('other').toString('base64')}` }))
+        .status,
+    ).toBe(401)
+    expect((await post(completed, agentApi(), { ageSeconds: 301 })).status).toBe(401)
+    expect((await post(completed, agentApi(), { ageSeconds: -61 })).status).toBe(401)
+    expect((await post(completed, agentApi(), { signature: () => 'v1,bm90LWl0' })).status).toBe(401)
+    expect((await post(completed, agentApi(), { signature: (valid) => `v1,bm90LWl0 ${valid}` })).status).toBe(
+      202,
+    )
+  })
+
+  it('still accepts the first format during the change', async () => {
+    process.env.TEST_AGENT_SECRET = 'secret-1'
+    const raw = JSON.stringify({
+      event: 'answer.done',
+      messageId: 'a9',
+      answer: 'Old format',
+      metadata: { requestId },
+    })
+    const timestamp = String(Math.floor(Date.now() / 1000))
+    const response = await agentWebhookRoutes({} as never).request('/tech', {
+      method: 'POST',
+      headers: {
+        'x-agent-signature': signAgentPayload('secret-1', timestamp, raw),
+        'x-agent-timestamp': timestamp,
+      },
+      body: raw,
+    })
+    expect(response.status).toBe(202)
+    expect(listActivities(requestId).filter((activity) => activity.kind === 'message')[0]?.data.text).toBe(
+      'Old format',
+    )
+  })
+
+  it('refuses a Standard Webhooks call for an agent without a model', async () => {
+    const board = getBoard('tech')
+    const agent = board?.settings.agent
+    if (!board || !agent) throw new Error('expected the tech board')
+    updateBoard('tech', { settings: { ...board.settings, agent: { ...agent, model: undefined } } })
+    expect((await post(completed, agentApi())).status).toBe(409)
   })
 })

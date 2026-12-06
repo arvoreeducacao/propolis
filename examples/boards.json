@@ -20,10 +20,7 @@
             "kind": "select",
             "required": true,
             "groupable": true,
-            "options": [
-              { "value": "web", "label": "Web app" },
-              { "value": "mobile", "label": "Mobile app" }
-            ]
+            "options": [{ "value": "web", "label": "Web app" }, { "value": "mobile", "label": "Mobile app" }]
           },
           { "key": "customer", "label": "Customer", "kind": "text" }
         ],
@@ -31,8 +28,10 @@
         "agent": {
           "enabled": false,
           "name": "Support agent",
-          "endpoint": "https://agents.example.com/agents/support/messages",
-          "tokenEnv": "AGENT_TECH_TOKEN"
+          "endpoint": "https://agents.example.com/v1",
+          "model": "support",
+          "tokenEnv": "AGENT_TECH_TOKEN",
+          "secretEnv": "AGENT_TECH_SECRET"
         },
         "rotation": [{ "personId": "slack:U0000000001" }, { "personId": "slack:U0000000002" }],
         "rules": {

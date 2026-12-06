@@ -26,6 +26,7 @@ const agent = z.object({
   enabled: z.boolean(),
   name: z.string().max(80),
   endpoint: z.string().max(500),
+  model: z.string().trim().min(1).max(120).optional(),
   tokenEnv: envName.optional(),
   secretEnv: envName.optional(),
   slackUsername: z.string().max(80).optional(),

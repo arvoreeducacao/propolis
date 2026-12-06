@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import type { z } from 'zod'
+import { agentCall, agentHeaders } from '../agents/dispatcher.js'
 import { type AuthEnv, requirePerson } from '../auth/session.js'
 import type { Config } from '../config.js'
 import { issueApiToken, listApiTokens, revokeApiToken } from '../domain/api-tokens.js'
@@ -168,20 +169,16 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
     if (!board) return c.json({ error: 'board_not_found' }, 404)
     const agent = board.settings.agent
     if (!agent?.endpoint) return c.json({ error: 'agent_not_configured' }, 400)
-    const token = agent.tokenEnv ? process.env[agent.tokenEnv] : undefined
     try {
-      const response = await fetch(agent.endpoint, {
+      const call = agentCall(agent, {
+        text: 'ping',
+        thread: `${board.id}:ping`,
+        metadata: { event: 'ping', boardId: board.id },
+      })
+      const response = await fetch(call.url, {
         method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'idempotency-key': `${board.id}:ping:${Date.now()}`,
-          ...(token ? { authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          text: 'ping',
-          threadKey: `${board.id}:ping`,
-          metadata: { event: 'ping', boardId: board.id },
-        }),
+        headers: agentHeaders(agent, `${board.id}:ping:${Date.now()}`),
+        body: JSON.stringify(call.body),
         signal: AbortSignal.timeout(8000),
         redirect: 'manual',
       })

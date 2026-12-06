@@ -253,6 +253,9 @@ const en = {
     'Receives every new request and every change at its address and answers in the same conversation.',
   'settings.agent.name': 'Agent name',
   'settings.agent.endpoint': 'Agent address',
+  'settings.agent.model': 'Model',
+  'settings.agent.modelHint':
+    'Fill it when the agent speaks the OpenAI Responses API: the address is then its base URL. Empty keeps the plain message format.',
   'settings.agent.test': 'Test',
   'settings.agent.saveFirst': 'Save the board before testing',
   'settings.agent.ok': 'Answered with status {status}',
@@ -266,7 +269,8 @@ const en = {
   'settings.agent.namePlaceholder': 'Name the agent',
   'settings.agent.testing': 'Testing…',
   'settings.agent.picture': 'Picture',
-  'settings.agent.pictureHint': 'A square image. It shows on the board, on each request and on the Slack answers.',
+  'settings.agent.pictureHint':
+    'A square image. It shows on the board, on each request and on the Slack answers.',
   'settings.agent.advanced': 'Advanced',
   'settings.agent.advancedHint':
     'Names of the server environment variables that hold the token and the secret sent to the agent.',
@@ -614,6 +618,9 @@ const pt: Record<MessageKey, string> = {
     'Recebe cada pedido novo e cada mudança no endereço dele e responde na mesma conversa.',
   'settings.agent.name': 'Nome do agente',
   'settings.agent.endpoint': 'Endereço do agente',
+  'settings.agent.model': 'Modelo',
+  'settings.agent.modelHint':
+    'Preencha quando o agente fala a Responses API da OpenAI: aí o endereço é a base URL dele. Vazio mantém o formato simples de mensagem.',
   'settings.agent.test': 'Testar',
   'settings.agent.saveFirst': 'Salve o quadro antes de testar',
   'settings.agent.ok': 'Respondeu com status {status}',
@@ -627,7 +634,8 @@ const pt: Record<MessageKey, string> = {
   'settings.agent.namePlaceholder': 'Dê um nome ao agente',
   'settings.agent.testing': 'Testando…',
   'settings.agent.picture': 'Foto',
-  'settings.agent.pictureHint': 'Imagem quadrada. Aparece no quadro, em cada pedido e nas respostas no Slack.',
+  'settings.agent.pictureHint':
+    'Imagem quadrada. Aparece no quadro, em cada pedido e nas respostas no Slack.',
   'settings.agent.advanced': 'Avançado',
   'settings.agent.advancedHint':
     'Nomes das variáveis de ambiente do servidor que guardam o token e o segredo enviados ao agente.',
