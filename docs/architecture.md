@@ -32,7 +32,13 @@ Idempotency-Key: {request id}:{event}:{activity id}
 -> 200 { "id": "resp_...", "object": "response", "status": "queued", ... }
 ```
 
-`agent.endpoint` is the base URL (an address that already ends in `/responses` works too). Without `agent.model` the first format stays:
+When the new request or the new message has attachments, `input` becomes one user message whose content is the text (`input_text`) followed by one part per file:
+
+- A Slack file is downloaded with the bot token of the board's own Slack app, or the main app's, and sent inline: an image (PNG, JPEG, GIF, WebP) as `input_image` with a base64 `data:` URL in `image_url`, any other file (PDF, CSV, spreadsheet, video and the rest) as `input_file` with `filename` and a base64 `data:` URL in `file_data`. Slack files are never made public.
+- A file at another `https` address goes as that address: `input_image` with `image_url`, or `input_file` with `file_url`.
+- At most 10 files, 25 MB each and 30 MB in all go in one call. The text names every attachment, and lists the ones that were not sent and why (too large, could not be downloaded), so the agent can ask for a smaller copy.
+
+`agent.endpoint` is the base URL (an address that already ends in `/responses` works too). Without `agent.model` the first format stays, and the text only names the attachments:
 
 ```
 POST {agent.endpoint}

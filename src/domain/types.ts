@@ -103,6 +103,13 @@ export interface Board {
   createdAt: string
 }
 
+export interface Attachment {
+  name: string
+  url: string
+  mimetype?: string
+  size?: number
+}
+
 export interface SlackThread {
   channel: string
   threadTs: string
@@ -124,6 +131,7 @@ export interface Request {
   requesterId: string
   ownerId?: string
   slack?: SlackThread
+  attachments?: Attachment[]
   stageSince: string
   lastVoice?: Voice
   lastVoiceAt?: string

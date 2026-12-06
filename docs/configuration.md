@@ -36,6 +36,10 @@ Messages from bots are ignored unless the board lists the bot. Put the bot user 
 
 Agent answers go to the thread through the bot. Set `agent.slackUsername` and `agent.slackIconUrl` to show them under the agent's own name and picture instead of the app's. This needs the `chat:write.customize` scope.
 
+## Attachments for the agent
+
+A board agent with `agent.model` gets the files people attach in Slack: images, PDFs and every other file, sent inline in the Open Responses call (see `docs/architecture.md`). Própolis downloads them with the bot token of the board's own Slack app, or of the main app, so that app needs the `files:read` scope and must be in the channel.
+
 ## Close note in the thread
 
 When a request closes, Própolis tells the Slack thread. Set `rules.closeNoticeInThread` to `false` on a board where the agent already says what happened, so the thread does not get a second message.
