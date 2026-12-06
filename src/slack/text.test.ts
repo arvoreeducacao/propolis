@@ -101,6 +101,12 @@ describe('ignore rules', () => {
     expect(ignoreReason({ ...base, text: '', files: [{ name: 'a.png' }] }, undefined)).toBeUndefined()
   })
 
+  it('accepts a thread reply that is also sent to the channel', () => {
+    const reply = { ...base, ts: '1.2', thread_ts: '1.1', subtype: 'thread_broadcast' }
+    expect(ignoreReason(reply, 'U0000000009')).toBeUndefined()
+    expect(ignoreReason({ ...reply, thread_ts: undefined }, 'U0000000009')).toBe('subtype')
+  })
+
   it('ignores bots, our own user, other subtypes and empty messages', () => {
     expect(ignoreReason({ ...base, bot_id: 'B1' }, undefined)).toBe('bot')
     expect(ignoreReason({ ...base, user: 'U0000000009' }, 'U0000000009')).toBe('self')

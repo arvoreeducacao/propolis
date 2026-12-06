@@ -178,6 +178,7 @@ export function ignoreReason(
   const allowedSubtype =
     event.subtype === undefined ||
     event.subtype === 'file_share' ||
+    (event.subtype === 'thread_broadcast' && isThreadReply(event)) ||
     (acceptBot && event.subtype === 'bot_message')
   if (!allowedSubtype) return 'subtype'
   const hasText = (event.text ?? '').trim().length > 0 || blocksText(event.blocks).trim().length > 0
