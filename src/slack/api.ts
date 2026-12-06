@@ -37,6 +37,8 @@ export interface UploadInput {
 export interface UploadedFile {
   name: string
   url: string
+  mimetype?: string
+  size?: number
 }
 
 export type SlackView = Record<string, unknown>
@@ -116,8 +118,14 @@ export function createBoltApi(client: App['client']): SlackApi {
       for (const id of ids) {
         if (!id) continue
         const info = await client.files.info({ file: id }).catch(() => undefined)
-        const url = info?.file?.url_private
-        if (url) uploaded.push({ name: info?.file?.name ?? 'file', url })
+        const file = info?.file
+        if (!file?.url_private) continue
+        uploaded.push({
+          name: file.name ?? 'file',
+          url: file.url_private,
+          ...(file.mimetype ? { mimetype: file.mimetype } : {}),
+          ...(file.size !== undefined ? { size: file.size } : {}),
+        })
       }
       return uploaded
     },

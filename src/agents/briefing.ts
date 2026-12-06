@@ -1,6 +1,7 @@
 import { getBoardOrThrow } from '../domain/boards.js'
 import { getPerson } from '../domain/people.js'
 import type { Activity, Request, RequestEvent, RequestEventName } from '../domain/types.js'
+import { eventAttachments, mediaType } from './attachments.js'
 
 const EVENT_LABELS: Record<RequestEventName, string> = {
   'request.created': 'a new request was created',
@@ -71,5 +72,9 @@ export function buildBriefing(event: RequestEvent): string {
   if (request.description) lines.push('Description:', clip(request.description))
   const extra = activityLines(event)
   if (extra.length > 0) lines.push('', ...extra)
+  const attachments = eventAttachments(event)
+  if (attachments.length > 0) {
+    lines.push('', 'Attachments:', ...attachments.map((item) => `- ${item.name} (${mediaType(item)})`))
+  }
   return lines.join('\n')
 }

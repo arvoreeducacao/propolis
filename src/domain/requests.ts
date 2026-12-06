@@ -4,6 +4,7 @@ import { emitRequestEvent } from './events.js'
 import type {
   Activity,
   ActivityKind,
+  Attachment,
   Priority,
   Request,
   RequestEventName,
@@ -108,6 +109,7 @@ export interface CreateRequestInput {
   requesterId: string
   ownerId?: string
   slack?: SlackThread
+  attachments?: Attachment[]
   origin?: Activity['origin']
   externalReference?: ExternalReference
   now?: string
@@ -163,6 +165,7 @@ export function createRequest(input: CreateRequestInput): Request {
       requesterId: input.requesterId,
       ownerId: input.ownerId,
       slack: input.slack,
+      ...(input.attachments && input.attachments.length > 0 ? { attachments: input.attachments } : {}),
       stageSince: at,
       lastVoice: 'requester',
       lastVoiceAt: at,
@@ -285,7 +288,7 @@ export function addMessage(input: {
   actorId?: string
   origin: NonNullable<Activity['origin']>
   slackTs?: string
-  attachments?: { name: string; url: string; mimetype?: string }[]
+  attachments?: Attachment[]
   at?: string
 }): Activity | undefined {
   const at = input.at ?? nowIso()

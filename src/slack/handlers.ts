@@ -21,7 +21,7 @@ import {
   getRequest,
   setActivitySlackTs,
 } from '../domain/requests.js'
-import type { Activity, Board, Request, RequestEvent } from '../domain/types.js'
+import type { Activity, Attachment, Board, Request, RequestEvent } from '../domain/types.js'
 import type { Notifier, NudgeItem } from '../notify.js'
 import { messages as ruleMessages } from '../rules/i18n.js'
 import type { SlackApi } from './api.js'
@@ -187,13 +187,14 @@ export function createHandlers(deps: HandlerDeps) {
     return slackToPlain(text, names).trim()
   }
 
-  function attachmentsOf(event: SlackMessageEvent) {
+  function attachmentsOf(event: SlackMessageEvent): Attachment[] {
     const files = (event.files ?? [])
       .filter((file) => file.url_private)
       .map((file) => ({
         name: file.name ?? 'file',
         url: file.url_private as string,
-        mimetype: file.mimetype,
+        ...(file.mimetype ? { mimetype: file.mimetype } : {}),
+        ...(file.size !== undefined ? { size: file.size } : {}),
       }))
     return [...files, ...blockImages(event.blocks)]
   }
@@ -250,6 +251,7 @@ export function createHandlers(deps: HandlerDeps) {
       description,
       requesterId,
       slack: { channel: event.channel, threadTs: event.ts, source },
+      attachments: files,
       origin: 'slack',
     })
     await confirm(
@@ -346,6 +348,7 @@ export function createHandlers(deps: HandlerDeps) {
         description,
         requesterId,
         slack: { channel, threadTs: rootTs, source: 'dm' },
+        attachments: files,
         origin: 'slack',
         externalReference: reference,
       })

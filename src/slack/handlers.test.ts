@@ -91,6 +91,56 @@ describe('slack handlers', () => {
     expect(posts[0]?.text).toContain('https://propolis.example.com/r/REQ-1')
   })
 
+  it('keeps the files of a channel message and of a thread reply as attachments', async () => {
+    const { handlers } = setup()
+    await handlers.onMessage({
+      ts: '100.1',
+      channel: 'C0000000001',
+      user: 'U0000000001',
+      text: 'The report page is blank',
+      files: [
+        {
+          name: 'blank.png',
+          url_private: 'https://files.slack.com/files-pri/T1-F1/blank.png',
+          mimetype: 'image/png',
+          size: 2048,
+        },
+      ],
+    })
+    await handlers.onMessage({
+      ts: '100.2',
+      thread_ts: '100.1',
+      channel: 'C0000000001',
+      user: 'U0000000001',
+      text: 'Here is the export',
+      files: [
+        {
+          name: 'export.csv',
+          url_private: 'https://files.slack.com/files-pri/T1-F2/export.csv',
+          mimetype: 'text/csv',
+          size: 64,
+        },
+      ],
+    })
+    expect(getRequest('REQ-1')?.attachments).toEqual([
+      {
+        name: 'blank.png',
+        url: 'https://files.slack.com/files-pri/T1-F1/blank.png',
+        mimetype: 'image/png',
+        size: 2048,
+      },
+    ])
+    const reply = listActivities('REQ-1').find((activity) => activity.kind === 'message')
+    expect(reply?.data.attachments).toEqual([
+      {
+        name: 'export.csv',
+        url: 'https://files.slack.com/files-pri/T1-F2/export.csv',
+        mimetype: 'text/csv',
+        size: 64,
+      },
+    ])
+  })
+
   it('does not duplicate on a redelivered event and ignores bots and other channels', async () => {
     const { handlers } = setup()
     const event = { ts: '100.1', channel: 'C0000000001', user: 'U0000000001', text: 'Hello' }

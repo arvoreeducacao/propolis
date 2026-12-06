@@ -4,6 +4,14 @@ import { getBoard } from '../domain/boards.js'
 import { onRequestEvent } from '../domain/events.js'
 import type { BoardAgent, RequestEvent } from '../domain/types.js'
 import { reportAgentFailure } from '../rules/notices.js'
+import { boardBotToken } from '../slack/board-app.js'
+import {
+  eventAttachments,
+  type FileDownloader,
+  type InputPart,
+  prepareAttachments,
+  slackFileDownloader,
+} from './attachments.js'
 import { buildBriefing } from './briefing.js'
 
 export type DeliveryStatus = 'pending' | 'delivered' | 'failed' | 'refused'
@@ -14,6 +22,7 @@ export interface DeliveryOptions {
   maxAttempts?: number
   baseDelayMs?: number
   timeoutMs?: number
+  download?: FileDownloader
 }
 
 export interface DeliveryRecord {
@@ -39,6 +48,8 @@ interface DeliveryRow {
 }
 
 const REFUSAL_CODES = ['agent_paused', 'agent_over_cap']
+const DEFAULT_TIMEOUT_MS = 15_000
+const FILES_TIMEOUT_MS = 120_000
 const QUOTA_CODE = 'insufficient_quota'
 
 export function idempotencyKey(event: RequestEvent): string {
@@ -113,6 +124,7 @@ export interface AgentMessage {
   text: string
   thread: string
   metadata: Record<string, string>
+  parts?: InputPart[]
 }
 
 export interface AgentCall {
@@ -133,11 +145,21 @@ export function agentCall(agent: BoardAgent, message: AgentMessage): AgentCall {
       body: { text: message.text, threadKey: message.thread, metadata: message.metadata },
     }
   }
+  const parts = message.parts ?? []
   return {
     url: responsesUrl(agent.endpoint),
     body: {
       model: agent.model,
-      input: message.text,
+      input:
+        parts.length > 0
+          ? [
+              {
+                type: 'message',
+                role: 'user',
+                content: [{ type: 'input_text', text: message.text }, ...parts],
+              },
+            ]
+          : message.text,
       background: true,
       conversation: message.thread,
       metadata: message.metadata,
@@ -184,7 +206,7 @@ export async function postToAgent(
       method: 'POST',
       headers: agentHeaders(agent, idempotency),
       body: JSON.stringify(call.body),
-      signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
+      signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     })
   } catch (error) {
     return { outcome: 'retry', error: error instanceof Error ? error.message : String(error) }
@@ -213,11 +235,25 @@ export async function deliverEvent(
   const id = idempotencyKey(event)
   const existing = readDelivery(id)
   if (existing && (existing.status === 'delivered' || existing.status === 'refused')) return existing
+  const attachments = agent.model ? eventAttachments(event) : []
+  const prepared =
+    attachments.length > 0
+      ? await prepareAttachments(attachments, options.download ?? defaultDownloader(event.request.boardId))
+      : { parts: [], notes: [] }
+  const briefing = buildBriefing(event)
   const call = agentCall(agent, {
-    text: buildBriefing(event),
+    text:
+      prepared.notes.length > 0
+        ? [briefing, '', 'Attachments not sent to you:', ...prepared.notes.map((note) => `- ${note}`)].join(
+            '\n',
+          )
+        : briefing,
     thread: event.request.id,
     metadata: { requestId: event.request.id, event: event.name },
+    parts: prepared.parts,
   })
+  const postOptions =
+    prepared.parts.length > 0 ? { ...options, timeoutMs: options.timeoutMs ?? FILES_TIMEOUT_MS } : options
   insertDelivery(id, event, call.url)
   const maxAttempts = options.maxAttempts ?? 5
   const baseDelay = options.baseDelayMs ?? 1000
@@ -226,7 +262,7 @@ export async function deliverEvent(
   let last: AgentPostResult = { outcome: 'failed', error: 'no attempt made' }
   while (attempts < maxAttempts) {
     attempts += 1
-    last = await postToAgent(agent, call, id, options)
+    last = await postToAgent(agent, call, id, postOptions)
     if (last.outcome !== 'retry') break
     updateDelivery(id, { status: 'pending', attempts, lastError: last.error })
     if (attempts < maxAttempts) await sleep(baseDelay * 2 ** (attempts - 1))
@@ -271,7 +307,14 @@ export async function testAgentEndpoint(
   }
 }
 
+let fallbackSlackToken: string | undefined
+
+function defaultDownloader(boardId: string): FileDownloader {
+  return slackFileDownloader(boardBotToken(boardId) ?? fallbackSlackToken)
+}
+
 export function startAgentDispatcher(config: Config): () => void {
+  fallbackSlackToken = config.slack.botToken
   return onRequestEvent(async (event) => {
     const delivery = await deliverEvent(event)
     if (delivery?.status === 'failed') {

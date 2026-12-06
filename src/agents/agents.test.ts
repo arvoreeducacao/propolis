@@ -340,6 +340,94 @@ describe('agent dispatcher on the OpenAI Responses API', () => {
     expect(body.threadKey).toBeUndefined()
   })
 
+  it('sends Slack images and files as input parts and links outside the board as addresses', async () => {
+    const fetchImpl = vi.fn(async () => new Response('{"id":"resp_2"}', { status: 200 }))
+    const download = vi.fn(async (url: string) =>
+      new TextEncoder().encode(`bytes of ${url.split('/').pop()}`),
+    )
+    const request = createRequest({
+      boardId: 'tech',
+      title: 'Report page is blank',
+      description: 'See the screenshot',
+      requesterId: 'slack:U1',
+      attachments: [
+        {
+          name: 'blank.png',
+          url: 'https://files.slack.com/files-pri/T1-F1/blank.png',
+          mimetype: 'image/png',
+        },
+        { name: 'contract.pdf', url: 'https://files.slack.com/files-pri/T1-F2/contract.pdf', size: 100 },
+        {
+          name: 'diagram',
+          url: 'https://images.example.com/diagram.webp',
+          mimetype: 'image/webp',
+        },
+        { name: 'export.csv', url: 'https://storage.example.com/export.csv', mimetype: 'text/csv' },
+      ],
+    })
+    const event: RequestEvent = { name: 'request.created', request }
+    const record = await deliverEvent(event, { fetchImpl, sleep: noSleep, download })
+    expect(record?.status).toBe('delivered')
+    expect(download).toHaveBeenCalledTimes(2)
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
+    const body = JSON.parse(init.body as string)
+    expect(body.input).toHaveLength(1)
+    expect(body.input[0]).toMatchObject({ type: 'message', role: 'user' })
+    const [text, image, pdf, linkedImage, linkedFile] = body.input[0].content
+    expect(text.type).toBe('input_text')
+    expect(text.text).toContain('Attachments:\n- blank.png (image/png)\n- contract.pdf (application/pdf)')
+    expect(image).toEqual({
+      type: 'input_image',
+      image_url: `data:image/png;base64,${Buffer.from('bytes of blank.png').toString('base64')}`,
+      detail: 'auto',
+    })
+    expect(pdf).toEqual({
+      type: 'input_file',
+      filename: 'contract.pdf',
+      file_data: `data:application/pdf;base64,${Buffer.from('bytes of contract.pdf').toString('base64')}`,
+    })
+    expect(linkedImage).toEqual({
+      type: 'input_image',
+      image_url: 'https://images.example.com/diagram.webp',
+      detail: 'auto',
+    })
+    expect(linkedFile).toEqual({
+      type: 'input_file',
+      filename: 'export.csv',
+      file_url: 'https://storage.example.com/export.csv',
+    })
+  })
+
+  it('tells the agent which attachments could not be sent', async () => {
+    const fetchImpl = vi.fn(async () => new Response('{"id":"resp_3"}', { status: 200 }))
+    const download = vi.fn(async () => undefined)
+    const activity = addMessage({
+      requestId,
+      text: 'Recording attached',
+      voice: 'requester',
+      origin: 'slack',
+      attachments: [
+        {
+          name: 'screen.mov',
+          url: 'https://files.slack.com/files-pri/T1-F3/screen.mov',
+          mimetype: 'video/quicktime',
+          size: 200 * 1024 * 1024,
+        },
+        { name: 'log.txt', url: 'https://files.slack.com/files-pri/T1-F4/log.txt', mimetype: 'text/plain' },
+      ],
+    })
+    const event = eventFor(requestId, 'request.commented', activity?.id)
+    event.activity = activity
+    await deliverEvent(event, { fetchImpl, sleep: noSleep, download })
+    expect(download).toHaveBeenCalledTimes(1)
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
+    const body = JSON.parse(init.body as string)
+    expect(typeof body.input).toBe('string')
+    expect(body.input).toContain('Attachments not sent to you:')
+    expect(body.input).toContain('screen.mov (video/quicktime): 200 MB is more than can be sent to you.')
+    expect(body.input).toContain('log.txt (text/plain): it could not be downloaded from Slack')
+  })
+
   it('records a paused agent and an agent out of quota without retrying', async () => {
     const paused = vi.fn(
       async () =>
