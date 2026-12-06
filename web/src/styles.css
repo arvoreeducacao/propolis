@@ -1383,7 +1383,7 @@ kbd {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
+  grid-template-columns: minmax(0, 1fr) 300px;
 }
 
 .doc {
@@ -1681,53 +1681,105 @@ kbd {
   gap: 9px;
 }
 
-.prop {
+.props {
+  gap: 1px;
+}
+
+.props > .label {
+  margin-bottom: 4px;
+}
+
+.prop-row {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+
+.prop-label {
+  font-size: 12.5px;
+  color: var(--ink3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prop-cell {
+  min-width: 0;
+}
+
+.prop-value,
+.prop-input,
+.prop-static {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.prop .icon {
-  color: var(--ink3);
-}
-
-.prop select,
-.field-row select,
-.field-row input {
-  flex: 1;
-  min-width: 0;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 8px;
   border: 0;
   border-radius: 6px;
   background: transparent;
-  padding: 3px 4px;
   font-size: 13px;
+  color: var(--ink);
+  text-align: left;
 }
 
-.prop select,
-.field-row select,
-.field-row input {
-  box-shadow: inset 0 0 0 1px var(--line);
+.prop-value {
+  cursor: pointer;
 }
 
-.prop select:hover,
-.field-row select:hover,
-.field-row input:hover {
+.prop-value:hover,
+.prop-value[aria-expanded="true"],
+.prop-input:hover {
   background: var(--line2);
 }
 
-.prop.static {
-  gap: 8px;
-}
-
-.field-row {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 12px;
+.prop-value.empty,
+.prop-input::placeholder {
   color: var(--ink3);
 }
 
-.kv {
+.prop-value .icon {
+  color: var(--ink3);
+  flex: none;
+}
+
+.prop-input {
+  outline: 0;
+}
+
+.prop-input:focus {
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.prop-static .agent-tag {
+  margin-left: 0;
+}
+
+.priority-glyph {
+  flex: none;
+}
+
+.priority-glyph .on {
+  fill: var(--ink2);
+}
+
+.priority-glyph .off {
+  fill: var(--glyph-empty);
+}
+
+.type-dot {
+  width: 8px;
+  height: 8px;
+  margin: 0 3px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.side .kv {
   display: flex;
   justify-content: space-between;
   gap: 8px;
@@ -2610,8 +2662,7 @@ kbd {
   vertical-align: 1px;
 }
 
-.agent-badge .agent-tag,
-.prop.static .agent-tag {
+.agent-badge .agent-tag {
   margin-left: 0;
 }
 
