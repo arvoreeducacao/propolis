@@ -9,7 +9,7 @@ Própolis reads its configuration from environment variables.
 | `PORT`                                                    | no                 | HTTP port, default `3000`.                                                                       |
 | `DATA_DIR`                                                | no                 | Folder of the SQLite database.                                                                   |
 | `LOCALE`                                                  | no                 | `en` or `pt-BR` for messages sent to Slack.                                                      |
-| `BOOTSTRAP_FILE`                                          | no                 | JSON file with the boards to create or update at start. See `examples/boards.json`.              |
+| `BOOTSTRAP_FILE`                                          | no                 | JSON file with the boards to create at start. A board that already exists is left as it is. See `examples/boards.json`. |
 | `AUTH_PROVIDERS`                                          | no                 | Comma list of sign-in providers to offer: `slack`, `google`. Default: every configured provider. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                | for Google sign-in | OAuth client. Redirect URI: `<BASE_URL>/auth/google/callback`.                                   |
 | `GOOGLE_ALLOWED_DOMAINS`                                  | for Google sign-in | Comma list of e-mail domains allowed to sign in.                                                 |
@@ -17,6 +17,10 @@ Própolis reads its configuration from environment variables.
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_TEAM_ID` | for Slack sign-in  | OAuth app for signing in with Slack.                                                             |
 | `MCP_SERVICE_TOKENS` | no | Comma list of shared tokens for `/mcp`. With one, the header `X-Propolis-Actor-Email` says which person acts. |
 | `AGENT_SIGNATURE_HEADER_PREFIX`                           | no                 | Header prefix agents use to sign webhooks, default `x-agent`.                                    |
+
+## Boards from the bootstrap file
+
+`BOOTSTRAP_FILE` only seeds boards. At start, Própolis creates each board of the file whose id does not exist yet. A board that already exists is never changed by the file, so what people edit in the board settings stays after a restart or a deploy. To change an existing board, use its settings page or the API.
 
 ## Google sign-in linked to Slack
 
