@@ -4,6 +4,7 @@ import { issueApiToken } from '../domain/api-tokens.js'
 import { createBoard, defaultSettings } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
 import { createRequest, getRequestOrThrow, listActivities } from '../domain/requests.js'
+import { awaitsValidation } from '../rules/marks.js'
 import { mcpRoutes } from './routes.js'
 
 let nextId = 1
@@ -265,6 +266,7 @@ describe('mcp server', () => {
       const request = newRequest()
       await tool(service, 'send_for_validation', { id: request.id }, as)
       expect(getRequestOrThrow(request.id).stage).toBe('waiting_requester')
+      expect(awaitsValidation(getRequestOrThrow(request.id))).toBe(true)
       await tool(service, 'close_request', { id: request.id }, as)
       const closed = getRequestOrThrow(request.id)
       expect(closed.stage).toBe('done')
