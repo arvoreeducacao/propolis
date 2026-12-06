@@ -169,6 +169,9 @@ describe('scheduler', () => {
     async postToChannel() {
       return undefined
     },
+    async threadLink() {
+      return undefined
+    },
   }
 
   beforeEach(() => {

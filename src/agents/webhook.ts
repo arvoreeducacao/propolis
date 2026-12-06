@@ -5,6 +5,7 @@ import type { Config } from '../config.js'
 import { database } from '../db/database.js'
 import { getBoard } from '../domain/boards.js'
 import { addInternalNote, addMessage, getRequest } from '../domain/requests.js'
+import { reportAgentFailure } from '../rules/notices.js'
 
 const MAX_AGE_SECONDS = 300
 const MAX_FUTURE_SECONDS = 60
@@ -63,7 +64,7 @@ function markFirstSeen(requestId: string, rule: string): boolean {
   return true
 }
 
-export function agentWebhookRoutes(_config: Config): Hono {
+export function agentWebhookRoutes(config: Config): Hono {
   const app = new Hono()
   app.post('/:boardId', async (c) => {
     const board = getBoard(c.req.param('boardId'))
@@ -102,6 +103,9 @@ export function agentWebhookRoutes(_config: Config): Hono {
       addMessage({ requestId: request.id, text: text as string, voice: 'agent', origin: 'agent' })
     } else {
       addInternalNote(request.id, `The agent failed to answer${payload.text ? `: ${payload.text}` : '.'}`)
+      await reportAgentFailure(request.id, payload.text || 'answer.failed', config.baseUrl).catch((error) =>
+        console.error('could not report the agent failure', error),
+      )
     }
     return c.json({ status: 'accepted' }, 202)
   })

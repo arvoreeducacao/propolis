@@ -466,6 +466,11 @@ export function createHandlers(deps: HandlerDeps) {
       if (!ts) throw new Error('slack did not return a message timestamp')
       return ts
     },
+    async threadLink(requestId) {
+      const request = getRequest(requestId)
+      if (!request?.slack) return undefined
+      return api.permalink(request.slack.channel, request.slack.threadTs).catch(() => undefined)
+    },
   }
 
   return { onMessage, onRelayedMessage, onRequestEvent, notifier, ensurePerson, plainText }

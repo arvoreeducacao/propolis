@@ -63,6 +63,9 @@ function fakeNotifier(options: { fail?: boolean } = {}) {
       counter += 1
       return `7000.${counter}`
     },
+    async threadLink() {
+      return undefined
+    },
   }
   return { notifier, posts }
 }

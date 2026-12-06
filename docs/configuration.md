@@ -124,3 +124,9 @@ Authorization: Bearer <token>
 - `200` with `created: false`: the reference was already open; the body is the existing request.
 - `400 { "error": "invalid_body", "fields": [{ "field": "product", "error": "must be one of: web, mobile" }] }`: nothing was created.
 - `401`: missing or wrong token. `404`: unknown board, intake or path. `502`: the Slack channel did not take the post, and nothing was created, so the caller can retry.
+
+## Notices to the team
+
+- When a request gets an owner (from the rotation, the board, the API or an agent), the owner gets a direct message with the title, who asked, a short summary and links to the board and the Slack thread. Nobody is told when they take a request themselves. Set `rules.notifyOwnerOnAssign` to `false` to turn it off.
+- Set `rules.teamSlackChannelId` to the channel where the team works. When a request is handed off to engineering, Própolis posts the handoff there with the diagnosis and a mention of the owner, and the owner also gets a direct message.
+- When the board agent fails to answer (the webhook fails after its retries, or the agent reports `answer.failed`), Própolis posts it in the team channel, or tells the owner when the board has no team channel. The same request is reported at most once an hour.
