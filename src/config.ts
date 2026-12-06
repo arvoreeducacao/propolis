@@ -1,3 +1,5 @@
+import { type AuthProvider, parseAuthProviders } from './auth/providers.js'
+
 export interface Config {
   port: number
   dataDir: string
@@ -10,6 +12,7 @@ export interface Config {
     clientSecret?: string
     teamId?: string
   }
+  authProviders?: AuthProvider[]
   bootstrapFile?: string
 }
 
@@ -31,6 +34,7 @@ export function loadConfig(): Config {
       clientSecret: optional('SLACK_CLIENT_SECRET'),
       teamId: optional('SLACK_TEAM_ID'),
     },
+    authProviders: parseAuthProviders(process.env.AUTH_PROVIDERS),
     bootstrapFile: optional('BOOTSTRAP_FILE'),
   }
 }

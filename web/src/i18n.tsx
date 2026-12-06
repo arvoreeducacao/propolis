@@ -250,6 +250,10 @@ const en = {
   'signin.lede':
     'Requests arrive and are answered in Slack. Signing in with it, Propolis knows who you are, and what you write here goes to the thread under your name.',
   'signin.button': 'Sign in with Slack',
+  'signin.googleTitle': 'Sign in to Propolis',
+  'signin.googleLede':
+    'Use your company Google account. Propolis finds you on Slack by your e-mail, so replies and direct messages reach you there.',
+  'signin.googleButton': 'Sign in with Google',
   'signin.permissions': 'What Propolis will be able to do',
   'signin.p1.title': 'Reply in threads as you.',
   'signin.p1.text': "The requester sees your answer in Slack, not a robot's.",
@@ -513,6 +517,10 @@ const pt: Record<MessageKey, string> = {
   'signin.lede':
     'Os pedidos chegam e respondem pelo Slack. Entrando com ele, o Própolis sabe quem você é, e o que você escreve aqui sai na thread com o seu nome.',
   'signin.button': 'Entrar com Slack',
+  'signin.googleTitle': 'Entre no Própolis',
+  'signin.googleLede':
+    'Use a sua conta Google da empresa. O Própolis acha você no Slack pelo seu e-mail, e as respostas e as mensagens diretas chegam lá.',
+  'signin.googleButton': 'Entrar com Google',
   'signin.permissions': 'O que o Própolis vai poder fazer',
   'signin.p1.title': 'Responder nas threads como você.',
   'signin.p1.text': 'Quem pediu vê a sua resposta no Slack, não a de um robô.',

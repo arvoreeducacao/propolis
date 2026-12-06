@@ -1,17 +1,17 @@
 import { Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { Config } from '../config.js'
-import { upsertEmailPerson, upsertSlackPerson } from '../domain/people.js'
+import { findPersonByEmail, upsertEmailPerson, upsertSlackPerson } from '../domain/people.js'
 import type { Person } from '../domain/types.js'
 import {
   type GoogleConfig,
-  IdTokenError,
   type IdTokenClaims,
+  IdTokenError,
   type Jwk,
-  googleEnabled,
   loadGoogleConfig,
   verifyIdToken,
 } from './google.js'
+import { enabledProviders } from './providers.js'
 import { startSession } from './sign-in.js'
 import { newNonce, sameNonce, signState, verifyState } from './state.js'
 
@@ -74,9 +74,10 @@ export function googleRoutes(config: Config, deps: GoogleDeps = {}): Hono {
   const redirectUri = `${baseUrl}${google.callbackPath}`
   const secure = baseUrl.startsWith('https://')
   const fail = (code: string) => `/?auth_error=${encodeURIComponent(code)}`
+  const googleOn = () => enabledProviders(config, google).google
 
   app.get('/auth/google/start', (c) => {
-    if (!googleEnabled(google)) return c.json({ error: 'google_sign_in_not_configured' }, 503)
+    if (!googleOn()) return c.json({ error: 'google_sign_in_not_configured' }, 503)
     const nonce = newNonce()
     const state = signState(config.sessionSecret, nonce, now())
     setCookie(c, STATE_COOKIE, nonce, { httpOnly: true, secure, sameSite: 'Lax', path: '/', maxAge: 600 })
@@ -93,7 +94,7 @@ export function googleRoutes(config: Config, deps: GoogleDeps = {}): Hono {
   })
 
   app.get(google.callbackPath, async (c) => {
-    if (!googleEnabled(google)) return c.json({ error: 'google_sign_in_not_configured' }, 503)
+    if (!googleOn()) return c.json({ error: 'google_sign_in_not_configured' }, 503)
     const code = c.req.query('code')
     const state = c.req.query('state')
     const cookieNonce = getCookie(c, STATE_COOKIE)
@@ -130,6 +131,7 @@ export function googleRoutes(config: Config, deps: GoogleDeps = {}): Hono {
       const email = (claims.email as string).toLowerCase()
       const person =
         (await linkToSlack(request, config.slack.botToken, claims)) ??
+        findPersonByEmail(email) ??
         upsertEmailPerson({ email, name: firstText(claims.name) ?? email, avatarUrl: claims.picture })
       startSession(c, person.id, secure)
       return c.redirect('/')

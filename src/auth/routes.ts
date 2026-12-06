@@ -2,8 +2,9 @@ import { Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { Config } from '../config.js'
 import { deleteSession, upsertSlackPerson } from '../domain/people.js'
-import { SESSION_COOKIE, currentPerson } from './session.js'
-import { type GoogleConfig, googleEnabled, loadGoogleConfig } from './google.js'
+import { type GoogleConfig, loadGoogleConfig } from './google.js'
+import { enabledProviders } from './providers.js'
+import { currentPerson, SESSION_COOKIE } from './session.js'
 import { startSession } from './sign-in.js'
 import { newNonce, sameNonce, signState, verifyState } from './state.js'
 
@@ -55,10 +56,13 @@ export function authRoutes(config: Config, deps: AuthDeps = {}): Hono {
   const secure = baseUrl.startsWith('https://')
 
   const fail = (code: string) => `/?auth_error=${encodeURIComponent(code)}`
+  const slackEnabled = () => enabledProviders(config, deps.google ?? loadGoogleConfig()).slack
 
   app.get('/slack/start', (c) => {
     const { clientId, teamId } = config.slack
-    if (!clientId || !config.slack.clientSecret) return c.json({ error: 'slack_sign_in_not_configured' }, 503)
+    if (!clientId || !config.slack.clientSecret || !slackEnabled()) {
+      return c.json({ error: 'slack_sign_in_not_configured' }, 503)
+    }
     const nonce = newNonce()
     const state = signState(config.sessionSecret, nonce, now())
     setCookie(c, STATE_COOKIE, nonce, {
@@ -79,7 +83,9 @@ export function authRoutes(config: Config, deps: AuthDeps = {}): Hono {
 
   app.get('/slack/callback', async (c) => {
     const { clientId, clientSecret, teamId } = config.slack
-    if (!clientId || !clientSecret) return c.json({ error: 'slack_sign_in_not_configured' }, 503)
+    if (!clientId || !clientSecret || !slackEnabled()) {
+      return c.json({ error: 'slack_sign_in_not_configured' }, 503)
+    }
     const oauthError = c.req.query('error')
     const code = c.req.query('code')
     const state = c.req.query('state')
@@ -136,12 +142,7 @@ export function authRoutes(config: Config, deps: AuthDeps = {}): Hono {
     }
   })
 
-  app.get('/providers', (c) =>
-    c.json({
-      slack: Boolean(config.slack.clientId && config.slack.clientSecret),
-      google: googleEnabled(deps.google ?? loadGoogleConfig()),
-    }),
-  )
+  app.get('/providers', (c) => c.json(enabledProviders(config, deps.google ?? loadGoogleConfig())))
 
   app.get('/me', (c) => {
     const person = currentPerson(c)
