@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { ApiError, type ApiToken, api, type Board } from '../api.js'
 import { Icon, type IconName } from '../components/icons.js'
-import { Empty, PageState, Toggle } from '../components/ui.js'
+import { Empty, SettingsSkeleton, Toggle } from '../components/ui.js'
 import { useAppData } from '../data.js'
 import { optionValue, uniqueKey } from '../format.js'
 import { useApi } from '../hooks.js'
@@ -54,7 +54,7 @@ export function SettingsPage({ boardId }: { boardId: string }) {
   }, [loaded.data, saved])
 
   if (loaded.error) return <Empty>{t('board.notFound')}</Empty>
-  if (!draft || !saved) return <PageState loading={true} />
+  if (!draft || !saved) return <SettingsSkeleton />
 
   const settings = draft.settings
   const dirty = JSON.stringify(draft) !== JSON.stringify(toDraft(saved))

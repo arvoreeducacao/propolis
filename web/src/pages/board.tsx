@@ -1,11 +1,21 @@
 import { useMemo, useState } from 'react'
-import type { Request } from '../api.js'
+import type { Board, Request } from '../api.js'
 import { Icon } from '../components/icons.js'
-import { Avatar, Empty, PageState, StageGlyph, TypeTag } from '../components/ui.js'
+import {
+  Avatar,
+  BarSkeleton,
+  Empty,
+  EmptyState,
+  Loading,
+  PageState,
+  Skeleton,
+  StageGlyph,
+  TypeTag,
+} from '../components/ui.js'
 import { useAppData } from '../data.js'
 import { ago, STAGES, type StageName, startOfDayDaysAgo } from '../format.js'
 import { useApi } from '../hooks.js'
-import { useI18n } from '../i18n.js'
+import { type MessageKey, useI18n } from '../i18n.js'
 import { Link } from '../router.js'
 
 const CELL_LIMIT = 4
@@ -19,7 +29,7 @@ interface Lane {
 }
 
 export function BoardPage({ boardId }: { boardId: string }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { boards, me, personById } = useAppData()
   const board = boards?.boards.find((candidate) => candidate.id === boardId)
   const since = useMemo(() => startOfDayDaysAgo(7), [])
@@ -35,12 +45,13 @@ export function BoardPage({ boardId }: { boardId: string }) {
   const [expanded, setExpanded] = useState<string[]>([])
 
   if (boards && !board) return <Empty>{t('board.notFound')}</Empty>
-  if (!board) return <PageState loading={true} />
+  if (!board) return <BoardSkeleton />
 
   const groupFields = board.settings.fields.filter((field) => field.kind === 'select' && field.groupable)
   const activeGroup = groupBy === undefined ? (board.settings.defaultGroupBy ?? NO_GROUPING) : groupBy
   const groupField = groupFields.find((field) => field.key === activeGroup)
   const all = requests.data ?? []
+  const ready = requests.data !== undefined
   const needle = query.trim().toLowerCase()
 
   const matchesBase = (request: Request) =>
@@ -133,7 +144,7 @@ export function BoardPage({ boardId }: { boardId: string }) {
           onClick={() => setTypeFilter('all')}
         >
           {t('board.all')}
-          <span className="count">{base.length}</span>
+          {ready ? <span className="count">{base.length}</span> : null}
         </button>
         {board.settings.types.map((type) => (
           <button
@@ -143,7 +154,9 @@ export function BoardPage({ boardId }: { boardId: string }) {
             onClick={() => setTypeFilter(typeFilter === type.key ? 'all' : type.key)}
           >
             {type.label}
-            <span className="count">{base.filter((request) => request.type === type.key).length}</span>
+            {ready ? (
+              <span className="count">{base.filter((request) => request.type === type.key).length}</span>
+            ) : null}
           </button>
         ))}
         <button
@@ -175,19 +188,66 @@ export function BoardPage({ boardId }: { boardId: string }) {
         <div className="board-grid">
           <div className="stage-heads">
             {STAGES.map((stage) => (
-              <div key={stage} className="stage-head">
+              <div key={stage} className="stage-head" title={t(`stage.${stage}`)}>
                 <StageGlyph stage={stage} />
-                {t(`stage.${stage}`)}
-                <span className="count">
-                  {stage === 'done' ? t('board.doneWeek', { n: stageCount(stage) }) : stageCount(stage)}
-                </span>
+                <span className="stage-name">{t(`stage.${stage}`)}</span>
+                {ready ? (
+                  <span className="count">
+                    {stage === 'done' ? t('board.doneWeek', { n: stageCount(stage) }) : stageCount(stage)}
+                  </span>
+                ) : null}
               </div>
             ))}
           </div>
-          {requests.loading && !requests.data ? <PageState loading={true} /> : null}
+          {requests.loading && !requests.data ? (
+            <Loading>
+              <GridSkeleton />
+            </Loading>
+          ) : null}
           {requests.error && !requests.data ? <PageState loading={false} error={requests.error} /> : null}
-          {requests.data && visible.length === 0 ? (
-            <Empty>{all.length === 0 ? t('board.empty') : t('board.emptyFiltered')}</Empty>
+          {requests.data && all.length === 0 ? (
+            <div className="board-empty">
+              <EmptyState
+                icon="hexagon"
+                title={t('board.emptyTitle', { board: board.name })}
+                actions={
+                  <>
+                    <Link to={`/new?board=${encodeURIComponent(board.id)}`} className="button small primary">
+                      <Icon name="plus" size={15} />
+                      {t('nav.new')}
+                    </Link>
+                    <Link to={`/b/${encodeURIComponent(board.id)}/settings`} className="button small">
+                      <Icon name="gear" size={15} />
+                      {t('board.emptyConfigure')}
+                    </Link>
+                  </>
+                }
+              >
+                {t('board.emptyText', { sources: intakeSources(board, t, locale) })}
+              </EmptyState>
+            </div>
+          ) : null}
+          {requests.data && all.length > 0 && visible.length === 0 ? (
+            <div className="board-empty">
+              <EmptyState
+                compact
+                icon="search"
+                title={t('board.emptyFiltered')}
+                actions={
+                  <button
+                    type="button"
+                    className="button small"
+                    onClick={() => {
+                      setTypeFilter('all')
+                      setOnlyMine(false)
+                      setQuery('')
+                    }}
+                  >
+                    {t('board.clearFilters')}
+                  </button>
+                }
+              />
+            </div>
           ) : null}
           {shownLanes.map((lane) => {
             const isCollapsed = collapsed.includes(lane.key)
@@ -239,6 +299,72 @@ export function BoardPage({ boardId }: { boardId: string }) {
         </div>
       </div>
     </>
+  )
+}
+
+function intakeSources(board: Board, t: (key: MessageKey) => string, locale: string): string {
+  const inputs = board.settings.inputs
+  const keys: MessageKey[] = []
+  if (inputs.slackChannelId) keys.push('source.channel')
+  if (inputs.slackDirectMessages) keys.push('source.dm')
+  if (inputs.form !== false) keys.push('source.form')
+  keys.push('source.api')
+  return new Intl.ListFormat(locale, { type: 'conjunction' }).format(keys.map((key) => t(key)))
+}
+
+const SKELETON_COLUMNS = [['a1', 'a2', 'a3'], ['b1', 'b2'], ['c1', 'c2'], ['d1'], ['e1', 'e2']]
+
+function GridSkeleton() {
+  return (
+    <div className="lane" aria-hidden="true">
+      {SKELETON_COLUMNS.map((cards, column) => (
+        <div className={`cell ${column === SKELETON_COLUMNS.length - 1 ? 'done' : ''}`} key={STAGES[column]}>
+          {cards.map((key, index) => (
+            <div className="card skeleton-card" key={key}>
+              <div className="card-top">
+                <Skeleton width={50} />
+                <Skeleton width={56} height={20} />
+              </div>
+              <Skeleton width={`${90 - (((column + 1) * (index + 2) * 7) % 30)}%`} height={13} />
+              <Skeleton width="48%" height={13} />
+              <div className="card-foot">
+                <Skeleton width={72} height={10} />
+                <span className="spacer" />
+                <Skeleton width={26} height={10} />
+              </div>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function BoardSkeleton() {
+  return (
+    <Loading className="fill">
+      <BarSkeleton />
+      <div className="subbar" aria-hidden="true">
+        {[44, 52, 64, 48].map((width) => (
+          <span className="tab" key={width}>
+            <Skeleton width={width} />
+          </span>
+        ))}
+      </div>
+      <div className="board-scroll">
+        <div className="board-grid">
+          <div className="stage-heads" aria-hidden="true">
+            {STAGES.map((stage) => (
+              <div key={stage} className="stage-head">
+                <Skeleton width={14} height={16} />
+                <Skeleton width={84} />
+              </div>
+            ))}
+          </div>
+          <GridSkeleton />
+        </div>
+      </div>
+    </Loading>
   )
 }
 
