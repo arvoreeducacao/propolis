@@ -80,7 +80,9 @@ export const boardSettingsSchema = z
       slackChannelId: z.string().max(40).optional(),
       slackDirectMessages: z.boolean().optional(),
       slackDirectMessagesInChannel: z.boolean().optional(),
-      slackApp: z.object({ botTokenEnv: envName, relaySecretEnv: envName }).optional(),
+      slackApp: z
+        .object({ botTokenEnv: envName, relaySecretEnv: envName.optional(), appTokenEnv: envName.optional() })
+        .optional(),
       slackBotUserIds: z
         .array(z.string().regex(/^[UWB][A-Z0-9]{2,}$/))
         .max(20)
