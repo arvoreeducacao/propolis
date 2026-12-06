@@ -3194,3 +3194,76 @@ kbd {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.md {
+  white-space: normal;
+}
+
+.md > * + * {
+  margin-top: 6px;
+}
+
+.md p,
+.md blockquote {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.md h4 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.md blockquote {
+  padding-left: 12px;
+  color: var(--ink3);
+  font-style: italic;
+}
+
+.md ul,
+.md ol {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.md code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  background: var(--line2);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.md pre {
+  margin: 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  background: var(--line2);
+  border-radius: 6px;
+}
+
+.md pre code {
+  padding: 0;
+  background: none;
+}
+
+.md-table {
+  overflow-x: auto;
+}
+
+.md table {
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.md th,
+.md td {
+  padding: 4px 8px;
+  text-align: left;
+  border: 1px solid var(--line2);
+}
+
+.md th {
+  font-weight: 600;
+}

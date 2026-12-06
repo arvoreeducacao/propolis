@@ -1,7 +1,8 @@
 import { Fragment, type ReactNode, useEffect, useState } from 'react'
+import { type Inline, parseMarkdown } from '../../../src/domain/markdown.js'
+import { agentPicture, isBotPerson } from '../agent.js'
 import { type Activity, api, type PublicPerson, type RequestDetail } from '../api.js'
 import { Icon } from '../components/icons.js'
-import { agentPicture, isBotPerson } from '../agent.js'
 import { PriorityGlyph, PropertyRow, PropertySelect, PropertyText, TypeDot } from '../components/property.js'
 import { AgentAvatar, AgentTag, Avatar, Empty, RequestSkeleton, StageGlyph } from '../components/ui.js'
 import { useAppData } from '../data.js'
@@ -44,6 +45,95 @@ function Mentions({ value, people }: { value: string; people: PublicPerson[] }) 
         return <Fragment key={key}>{part}</Fragment>
       })}
     </>
+  )
+}
+
+function keyed<T>(items: T[]): { key: string; value: T }[] {
+  return items.map((value, position) => ({ key: `${position}:${JSON.stringify(value).slice(0, 40)}`, value }))
+}
+
+function InlineNodes({ nodes, people }: { nodes: Inline[]; people: PublicPerson[] }) {
+  return (
+    <>
+      {nodes.map((node, index) => {
+        const key = `${index}:${node.kind}`
+        if (node.kind === 'text') return <Mentions key={key} value={node.text} people={people} />
+        if (node.kind === 'code') return <code key={key}>{node.text}</code>
+        if (node.kind === 'link')
+          return (
+            <a key={key} href={node.href} target="_blank" rel="noreferrer">
+              <InlineNodes nodes={node.children} people={people} />
+            </a>
+          )
+        const Tag = node.kind === 'strong' ? 'strong' : node.kind === 'em' ? 'em' : 's'
+        return (
+          <Tag key={key}>
+            <InlineNodes nodes={node.children} people={people} />
+          </Tag>
+        )
+      })}
+    </>
+  )
+}
+
+function MarkdownText({ value, people }: { value: string; people: PublicPerson[] }) {
+  return (
+    <div className="md">
+      {parseMarkdown(value).map((block, index) => {
+        const key = `${index}:${block.kind}`
+        if (block.kind === 'code')
+          return (
+            <pre key={key}>
+              <code>{block.text}</code>
+            </pre>
+          )
+        if (block.kind === 'list') {
+          const List = block.ordered ? 'ol' : 'ul'
+          return (
+            <List key={key}>
+              {keyed(block.items).map((item) => (
+                <li key={item.key}>
+                  <InlineNodes nodes={item.value} people={people} />
+                </li>
+              ))}
+            </List>
+          )
+        }
+        if (block.kind === 'table')
+          return (
+            <div className="md-table" key={key}>
+              <table>
+                <thead>
+                  <tr>
+                    {keyed(block.header).map((cell) => (
+                      <th key={cell.key}>
+                        <InlineNodes nodes={cell.value} people={people} />
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {keyed(block.rows).map((row) => (
+                    <tr key={row.key}>
+                      {keyed(row.value).map((cell) => (
+                        <td key={cell.key}>
+                          <InlineNodes nodes={cell.value} people={people} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        const Tag = block.kind === 'heading' ? 'h4' : block.kind === 'quote' ? 'blockquote' : 'p'
+        return (
+          <Tag key={key}>
+            <InlineNodes nodes={block.children} people={people} />
+          </Tag>
+        )
+      })}
+    </div>
   )
 }
 
@@ -383,7 +473,11 @@ export function RequestPage({ requestId }: { requestId: string }) {
                         </span>
                       </div>
                       <div className="msg-text">
-                        <Mentions value={body} people={people} />
+                        {agent ? (
+                          <MarkdownText value={body} people={people} />
+                        ) : (
+                          <Mentions value={body} people={people} />
+                        )}
                       </div>
                       {attachments.map((file) => (
                         <a

@@ -364,6 +364,35 @@ describe('slack handlers', () => {
     expect(posts[0]).toMatchObject({ username: 'Product agent', iconUrl: 'https://example.com/agent.png' })
   })
 
+  it('posts agent answers as Slack markdown, and people messages as plain text', async () => {
+    const { handlers, posts } = setup()
+    await handlers.onMessage({ ts: '100.1', channel: 'C0000000001', user: 'U0000000001', text: 'Help' })
+    posts.length = 0
+    addMessage({
+      requestId: 'REQ-1',
+      text: '**Done** for @Ana\n\n| a | b |\n| - | - |\n| 1 | 2 |',
+      voice: 'agent',
+      origin: 'agent',
+      attachments: [{ name: 'report.csv', url: 'https://files.slack.com/files-pri/T1-F9/report.csv' }],
+    })
+    await flush()
+    expect(posts[0]?.markdown).toContain('**Done**')
+    expect(posts[0]?.markdown).toContain('| 1 | 2 |')
+    expect(posts[0]?.markdown).toContain('[report.csv](https://files.slack.com/files-pri/T1-F9/report.csv)')
+    addMessage({ requestId: 'REQ-1', text: 'x'.repeat(13_000), voice: 'agent', origin: 'agent' })
+    await flush()
+    expect(posts[1]?.markdown).toBeUndefined()
+    addMessage({
+      requestId: 'REQ-1',
+      text: '**not markdown**',
+      voice: 'team',
+      actorId: 'slack:U0000000003',
+      origin: 'board',
+    })
+    await flush()
+    expect(posts[2]?.markdown).toBeUndefined()
+  })
+
   it('confirms in the channel thread with the board agent name and icon when the agent is on', async () => {
     updateBoard('tech', {
       settings: {

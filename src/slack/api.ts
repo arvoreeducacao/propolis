@@ -8,7 +8,10 @@ export interface PostInput {
   iconUrl?: string
   token?: string
   blocks?: Record<string, unknown>[]
+  markdown?: string
 }
+
+export const SLACK_MARKDOWN_LIMIT = 12_000
 
 export interface SlackProfile {
   name: string
@@ -78,8 +81,9 @@ export function createBoltApi(client: App['client']): SlackApi {
       const response = await client.chat.postMessage({
         ...(input.token ? { token: input.token } : {}),
         channel: input.channel,
-        text: input.text,
-        ...(input.blocks ? { blocks: input.blocks as never } : {}),
+        ...(input.markdown
+          ? { markdown_text: input.markdown }
+          : { text: input.text, ...(input.blocks ? { blocks: input.blocks as never } : {}) }),
         thread_ts: input.threadTs,
         username: input.username,
         icon_url: input.iconUrl,
