@@ -6,6 +6,8 @@ import { clearRequestEventListeners } from '../domain/events.js'
 import { createSession, upsertSlackPerson } from '../domain/people.js'
 import { createRequest, getRequest, listActivities } from '../domain/requests.js'
 import type { BoardSettings } from '../domain/types.js'
+import { createDirectory, setSlackDirectory } from '../slack/directory.js'
+import type { SlackApi } from '../slack/api.js'
 import { apiRoutes } from './api.js'
 
 const settings: BoardSettings = {
@@ -47,6 +49,7 @@ function call(path: string, init: { method?: string; body?: unknown; as?: string
 
 describe('api', () => {
   beforeEach(() => {
+    setSlackDirectory(undefined)
     setDatabase(openDatabase(':memory:'))
     clearRequestEventListeners()
     me = upsertSlackPerson({ slackUserId: 'U1', name: 'Ana Silva', slackUserToken: 'xoxp-secret' })
@@ -256,5 +259,65 @@ describe('api', () => {
     expect((await call('/tokens', { method: 'POST', body: { name: '' } })).status).toBe(400)
     expect((await call(`/tokens/${record.id}`, { method: 'DELETE' })).status).toBe(204)
     expect((await call(`/tokens/${record.id}`, { method: 'DELETE' })).status).toBe(404)
+  })
+
+  it('lists Slack channels and members only when Slack is connected', async () => {
+    const off = (await (await call('/slack/channels')).json()) as { available: boolean; reason: string }
+    expect(off).toMatchObject({ available: false, reason: 'slack_disabled' })
+    const slack: SlackApi = {
+      postMessage: async () => undefined,
+      openDirectMessage: async () => undefined,
+      fetchProfile: async (id) => ({ name: `Person ${id}`, email: `${id}@example.com` }),
+      listChannels: async () => [{ id: 'C0000000001', name: 'ask-tech', isPrivate: false, isMember: true }],
+      listMembers: async () => [{ slackUserId: 'U9', name: 'Rui Batista', email: 'rui@example.com' }],
+    }
+    setSlackDirectory(createDirectory(slack))
+    const channels = (await (await call('/slack/channels')).json()) as { channels: { name: string }[] }
+    expect(channels.channels.map((channel) => channel.name)).toEqual(['ask-tech'])
+    const members = JSON.stringify(await (await call('/slack/members')).json())
+    expect(members).toContain('Rui Batista')
+    expect(members).not.toContain('rui@example.com')
+    expect((await call('/slack/channels', { as: '' })).status).toBe(401)
+  })
+
+  it('reports a missing Slack scope instead of failing', async () => {
+    setSlackDirectory(
+      createDirectory({
+        postMessage: async () => undefined,
+        openDirectMessage: async () => undefined,
+        fetchProfile: async () => undefined,
+        listChannels: async () => {
+          throw Object.assign(new Error('missing_scope'), { data: { error: 'missing_scope' } })
+        },
+      }),
+    )
+    const body = (await (await call('/slack/channels')).json()) as { available: boolean; reason: string }
+    expect(body).toMatchObject({ available: false, reason: 'missing_scope' })
+  })
+
+  it('resolves people so a rotation can use someone the board has not seen yet', async () => {
+    setSlackDirectory(
+      createDirectory({
+        postMessage: async () => undefined,
+        openDirectMessage: async () => undefined,
+        fetchProfile: async (id) => ({
+          name: `Person ${id}`,
+          avatarUrl: `https://img.example.com/${id}.png`,
+        }),
+      }),
+    )
+    const resolved = (await (
+      await call('/people/resolve', { method: 'POST', body: { ids: ['slack:U0000000077'] } })
+    ).json()) as { id: string; name: string; avatarUrl: string }[]
+    expect(resolved).toEqual([
+      expect.objectContaining({ id: 'slack:U0000000077', name: 'Person U0000000077' }),
+    ])
+    const board = (await (await call('/boards/tech')).json()) as { settings: BoardSettings }
+    const saved = await call('/boards/tech/settings', {
+      method: 'PUT',
+      body: { ...board.settings, rotation: [{ personId: 'slack:U0000000077' }] },
+    })
+    expect(saved.status).toBe(200)
+    expect((await call('/people/resolve', { method: 'POST', body: { ids: [] } })).status).toBe(400)
   })
 })

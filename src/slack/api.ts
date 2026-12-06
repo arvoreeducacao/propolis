@@ -15,11 +15,26 @@ export interface SlackProfile {
   avatarUrl?: string
 }
 
+export interface SlackChannel {
+  id: string
+  name: string
+  isPrivate: boolean
+  isMember: boolean
+}
+
+export interface SlackMember extends SlackProfile {
+  slackUserId: string
+}
+
 export interface SlackApi {
   postMessage(input: PostInput): Promise<string | undefined>
   openDirectMessage(slackUserId: string): Promise<string | undefined>
   fetchProfile(slackUserId: string): Promise<SlackProfile | undefined>
+  listChannels?(): Promise<SlackChannel[]>
+  listMembers?(): Promise<SlackMember[]>
 }
+
+const PAGE_LIMIT = 20
 
 function firstText(...values: unknown[]): string | undefined {
   const found = values.find((value) => typeof value === 'string' && value.trim().length > 0)
@@ -47,14 +62,66 @@ export function createBoltApi(client: App['client']): SlackApi {
     },
     async fetchProfile(slackUserId) {
       const response = await client.users.info({ user: slackUserId })
-      const user = response.user
-      if (!user) return undefined
-      const profile = user.profile
-      return {
-        name: firstText(profile?.display_name, profile?.real_name, user.real_name, user.name) ?? slackUserId,
-        email: profile?.email,
-        avatarUrl: firstText(profile?.image_192, profile?.image_72),
-      }
+      return response.user ? toProfile(response.user, slackUserId) : undefined
     },
+    async listChannels() {
+      const channels: SlackChannel[] = []
+      let cursor: string | undefined
+      for (let page = 0; page < PAGE_LIMIT; page += 1) {
+        const response = await client.conversations.list({
+          types: 'public_channel,private_channel',
+          exclude_archived: true,
+          limit: 1000,
+          cursor,
+        })
+        for (const channel of response.channels ?? []) {
+          if (!channel.id || !channel.name) continue
+          channels.push({
+            id: channel.id,
+            name: channel.name,
+            isPrivate: Boolean(channel.is_private),
+            isMember: Boolean(channel.is_member),
+          })
+        }
+        cursor = response.response_metadata?.next_cursor || undefined
+        if (!cursor) break
+      }
+      return channels
+    },
+    async listMembers() {
+      const members: SlackMember[] = []
+      let cursor: string | undefined
+      for (let page = 0; page < PAGE_LIMIT; page += 1) {
+        const response = await client.users.list({ limit: 1000, cursor })
+        for (const user of response.members ?? []) {
+          if (!user.id || user.deleted || user.is_bot || user.is_app_user || user.id === 'USLACKBOT') continue
+          members.push({ slackUserId: user.id, ...toProfile(user, user.id) })
+        }
+        cursor = response.response_metadata?.next_cursor || undefined
+        if (!cursor) break
+      }
+      return members
+    },
+  }
+}
+
+interface SlackUserShape {
+  name?: string
+  real_name?: string
+  profile?: {
+    display_name?: string
+    real_name?: string
+    email?: string
+    image_72?: string
+    image_192?: string
+  }
+}
+
+function toProfile(user: SlackUserShape, fallback: string): SlackProfile {
+  const profile = user.profile
+  return {
+    name: firstText(profile?.display_name, profile?.real_name, user.real_name, user.name) ?? fallback,
+    email: profile?.email,
+    avatarUrl: firstText(profile?.image_192, profile?.image_72),
   }
 }

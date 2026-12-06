@@ -9,6 +9,7 @@ interface AppData {
   people: PublicPerson[]
   personById: (id: string | undefined) => PublicPerson | undefined
   reloadBoards: () => Promise<void>
+  reloadPeople: () => Promise<void>
 }
 
 const AppDataContext = createContext<AppData | undefined>(undefined)
@@ -35,8 +36,9 @@ export function AppDataProvider({
       people: list,
       personById: (id) => (id ? index.get(id) : undefined),
       reloadBoards: boards.reload,
+      reloadPeople: people.reload,
     }
-  }, [me, config, boards.data, boards.reload, people.data])
+  }, [me, config, boards.data, boards.reload, people.data, people.reload])
 
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>
 }

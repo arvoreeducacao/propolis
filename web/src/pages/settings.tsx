@@ -7,6 +7,7 @@ import { optionValue, uniqueKey } from '../format.js'
 import { useApi } from '../hooks.js'
 import { type MessageKey, useI18n } from '../i18n.js'
 import { Link, useRouter } from '../router.js'
+import { ChannelPicker, RotationEditor } from './settings-slack.js'
 import { TokensSheet } from './tokens-sheet.js'
 
 type Settings = Board['settings']
@@ -33,7 +34,7 @@ const KIND_ICON: Record<Field['kind'], IconName> = {
 
 export function SettingsPage({ boardId }: { boardId: string }) {
   const { t, plural } = useI18n()
-  const { config, people, reloadBoards } = useAppData()
+  const { config, reloadBoards } = useAppData()
   const { navigate } = useRouter()
   const loaded = useApi<Board>(`/boards/${encodeURIComponent(boardId)}`)
   const tokens = useApi<ApiToken[]>('/tokens')
@@ -124,13 +125,6 @@ export function SettingsPage({ boardId }: { boardId: string }) {
     })
   }
 
-  const rotationPeople = settings.rotation.map((member) => ({
-    member,
-    person: people.find((person) => person.id === member.personId),
-  }))
-  const addable = people.filter(
-    (person) => !settings.rotation.some((member) => member.personId === person.id),
-  )
   const agent = settings.agent ?? { enabled: false, name: '', endpoint: '' }
 
   return (
@@ -194,13 +188,10 @@ export function SettingsPage({ boardId }: { boardId: string }) {
                 <div className="row-title">{t('settings.slack.title')}</div>
                 <div className="row-sub">{t('settings.slack.hint')}</div>
               </div>
-              <input
-                className="input narrow mono"
-                aria-label={t('settings.slack.id')}
-                placeholder={t('settings.slack.id')}
-                value={settings.inputs.slackChannelId ?? ''}
-                onChange={(event) =>
-                  patchSettings({ inputs: { ...settings.inputs, slackChannelId: event.target.value } })
+              <ChannelPicker
+                value={settings.inputs.slackChannelId}
+                onChange={(slackChannelId) =>
+                  patchSettings({ inputs: { ...settings.inputs, slackChannelId } })
                 }
               />
             </div>
@@ -533,63 +524,7 @@ export function SettingsPage({ boardId }: { boardId: string }) {
         </Section>
 
         <Section title={t('settings.rotation.title')} hint={t('settings.rotation.hint')}>
-          <div className="rotation-list">
-            {rotationPeople.map(({ member, person }) => (
-              <div className="person-chip" key={member.personId}>
-                <span className="avatar" aria-hidden="true">
-                  {(person?.name ?? member.personId).slice(0, 2).toUpperCase()}
-                </span>
-                {person?.name ?? member.personId}
-                <label className="away">
-                  <Icon name="clock" size={14} />
-                  <span className="visually-hidden">{t('settings.rotation.away')}</span>
-                  <input
-                    type="date"
-                    value={member.awayUntil?.slice(0, 10) ?? ''}
-                    onChange={(event) =>
-                      patchSettings({
-                        rotation: settings.rotation.map((item) =>
-                          item.personId === member.personId
-                            ? { ...item, awayUntil: event.target.value || undefined }
-                            : item,
-                        ),
-                      })
-                    }
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="icon-button tiny"
-                  aria-label={`${t('common.remove')}: ${person?.name ?? member.personId}`}
-                  onClick={() =>
-                    patchSettings({
-                      rotation: settings.rotation.filter((item) => item.personId !== member.personId),
-                    })
-                  }
-                >
-                  <Icon name="x" size={13} />
-                </button>
-              </div>
-            ))}
-            {addable.length > 0 ? (
-              <select
-                className="input narrow"
-                aria-label={t('settings.rotation.add')}
-                value=""
-                onChange={(event) =>
-                  event.target.value &&
-                  patchSettings({ rotation: [...settings.rotation, { personId: event.target.value }] })
-                }
-              >
-                <option value="">+ {t('settings.rotation.add')}</option>
-                {addable.map((person) => (
-                  <option key={person.id} value={person.id}>
-                    {person.name}
-                  </option>
-                ))}
-              </select>
-            ) : null}
-          </div>
+          <RotationEditor rotation={settings.rotation} onChange={(rotation) => patchSettings({ rotation })} />
         </Section>
 
         <Section title={t('settings.rules.title')} hint={t('settings.rules.hint')}>
