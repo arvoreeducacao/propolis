@@ -1780,15 +1780,24 @@ kbd {
 }
 
 .side .kv {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--ink2);
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: 12.5px;
+  color: var(--ink3);
 }
 
-.kv b {
-  font-weight: 500;
+.side .kv b,
+.side .kv a {
+  padding: 0 8px;
+  font-size: 13px;
+  font-weight: 400;
   color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tag.live {
