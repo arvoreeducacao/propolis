@@ -9,6 +9,7 @@ import {
   Calendar,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   ChevronUp,
   CircleCheck,
@@ -21,6 +22,7 @@ import {
   CornerUpRight,
   Ellipsis,
   FileText,
+  Flag,
   GitPullRequest,
   Globe,
   GripVertical,
@@ -48,6 +50,7 @@ import {
   Sun,
   Tag,
   Terminal,
+  TriangleExclamationPoint,
   Trash2,
   Type,
   User,
@@ -62,6 +65,7 @@ const icons = {
   hash: Hash,
   slack: Hash,
   'caret-right': ChevronRight,
+  'caret-left': ChevronLeft,
   'caret-down': ChevronDown,
   'caret-up': ChevronUp,
   gear: Settings,
@@ -108,6 +112,8 @@ const icons = {
   'sign-out': LogOut,
   list: List,
   text: Type,
+  flag: Flag,
+  warning: TriangleExclamationPoint,
 } satisfies Record<string, LucideIcon>
 
 export type IconName = keyof typeof icons | 'google' | 'slack-logo'

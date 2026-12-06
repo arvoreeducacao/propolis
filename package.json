@@ -16,6 +16,7 @@
     "web:build": "vite build",
     "build": "vite build",
     "import": "tsx src/import/cli.ts",
+    "import:initiatives": "tsx src/import/initiatives-cli.ts",
     "lint": "biome lint src web",
     "test": "vitest run"
   },

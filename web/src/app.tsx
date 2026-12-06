@@ -5,6 +5,8 @@ import { Empty, EmptyState } from './components/ui.js'
 import { AppDataProvider, useAppData } from './data.js'
 import { detectLocale, I18nProvider, useI18n } from './i18n.js'
 import { BoardPage, BoardSkeleton } from './pages/board.js'
+import { InitiativeTaskPage } from './pages/initiative-task.js'
+import { InitiativePage, InitiativesIndex } from './pages/initiatives.js'
 import { ArchivePage, MinePage } from './pages/lists.js'
 import { NewRequestPage } from './pages/new-request.js'
 import { RequestPage } from './pages/request.js'
@@ -130,7 +132,7 @@ function Routes() {
     if (next?.startsWith('/') && !next.startsWith('//')) navigate(next, { replace: true })
   }, [navigate])
 
-  const [first, second, third] = segments
+  const [first, second, third, fourth] = segments
   if (first === 'b' && second && third === 'settings') return <SettingsPage key={second} boardId={second} />
   if (first === 'b' && second && !third) return <BoardPage key={second} boardId={second} />
   if (first === 'r' && second && !third) return <RequestPage key={second} requestId={second} />
@@ -138,18 +140,11 @@ function Routes() {
   if (first === 'new' && !second) return <NewRequestPage />
   if (first === 'mine' && !second) return <MinePage />
   if (first === 'archive' && !second) return <ArchivePage />
-  if (first === 'initiatives' && !second) {
-    return (
-      <>
-        <div className="bar">
-          <div className="crumb">
-            <b>{t('nav.initiatives')}</b>
-          </div>
-        </div>
-        <Empty>{t('common.comingSoon')}</Empty>
-      </>
-    )
-  }
+  if (first === 'initiatives' && !second) return <InitiativesIndex />
+  if (first === 'initiatives' && second && !third)
+    return <InitiativePage key={second} initiativeId={second} />
+  if (first === 'initiatives' && second && third === 't' && fourth)
+    return <InitiativeTaskPage key={`${second}/${fourth}`} initiativeId={second} number={fourth} />
   if (segments.length === 0) {
     if (!boards || boards.boards.length > 0) return <BoardSkeleton />
     return (

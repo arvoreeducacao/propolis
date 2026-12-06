@@ -6,6 +6,7 @@ import { z } from 'zod'
 import type { Config } from '../config.js'
 import { type ApiToken, verifyApiToken } from '../domain/api-tokens.js'
 import { findPersonByEmail, upsertEmailPerson } from '../domain/people.js'
+import { registerInitiativeTools } from './initiative-tools.js'
 import {
   type Actor,
   assignRequestTool,
@@ -198,6 +199,7 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
     },
     (input) => run(() => markDuplicateTool(token, actor, input)),
   )
+  if (!token.boardId) registerInitiativeTools(server, actor)
   return server
 }
 

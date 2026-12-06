@@ -40,7 +40,10 @@ export function Nav() {
         <Icon name="archive" size={17} />
         {t('nav.archive')}
       </Link>
-      <Link to="/initiatives" className={`nav-item ${path === '/initiatives' ? 'active' : ''}`}>
+      <Link
+        to="/initiatives"
+        className={`nav-item ${path === '/initiatives' || path.startsWith('/initiatives/') ? 'active' : ''}`}
+      >
         <Icon name="calendar" size={17} />
         {t('nav.initiatives')}
       </Link>

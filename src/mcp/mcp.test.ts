@@ -81,8 +81,8 @@ describe('mcp server', () => {
     expect((await call('ppt_wrong', 'tools/list')).status).toBe(401)
   })
 
-  it('lists the tools', async () => {
-    const response = await call(token, 'tools/list')
+  it('lists only the request tools to a token held by one board', async () => {
+    const response = await call(scoped, 'tools/list')
     const body = (await response.json()) as { result: { tools: { name: string }[] } }
     expect(body.result.tools.map((item) => item.name).sort()).toEqual([
       'assign_request',
