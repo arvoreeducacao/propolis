@@ -2940,7 +2940,7 @@ kbd {
   left: 0;
   z-index: 1;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 9px;
   padding: 10px 14px;
   background: var(--sheet);
