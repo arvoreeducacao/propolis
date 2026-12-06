@@ -19,6 +19,34 @@ interface Messages {
   noticeRecord(text: string): string
   intakeOpened(name: string): string
   requestCreated(id: string, url: string): string
+  links(boardUrl: string, threadUrl: string | undefined): string
+  assignedToYou(input: {
+    id: string
+    title: string
+    requester?: string
+    brief?: string
+    links: string
+  }): string
+  handoffInChannel(input: {
+    id: string
+    title: string
+    diagnosis: string
+    owner?: string
+    links: string
+  }): string
+  handoffToOwner(input: { id: string; title: string; diagnosis: string; links: string }): string
+  agentFailed(input: {
+    id: string
+    title: string
+    agent: string
+    reason: string
+    owner?: string
+    links: string
+  }): string
+}
+
+function lines(...parts: (string | undefined | false)[]): string {
+  return parts.filter((part): part is string => typeof part === 'string' && part.length > 0).join('\n')
 }
 
 const en: Messages = {
@@ -47,6 +75,32 @@ const en: Messages = {
   noticeRecord: (text) => `Automatic message sent to the thread: ${text}`,
   intakeOpened: (name) => `:memo: Request opened by *${name}*`,
   requestCreated: (id, url) => `Request ${id} created. Follow it here: <${url}|${id}>`,
+  links: (boardUrl, threadUrl) =>
+    [`<${boardUrl}|Open on the board>`, threadUrl && `<${threadUrl}|Open the thread>`]
+      .filter(Boolean)
+      .join(' · '),
+  assignedToYou: ({ id, title, requester, brief, links }) =>
+    lines(`You have ${id}: *${title}*`, requester && `Requested by ${requester}`, brief, links),
+  handoffInChannel: ({ id, title, diagnosis, owner, links }) =>
+    lines(
+      `:hammer_and_wrench: ${id} was handed off to engineering: *${title}*`,
+      diagnosis && `Diagnosis: ${diagnosis}`,
+      `Owner: ${owner ?? 'nobody yet'}`,
+      links,
+    ),
+  handoffToOwner: ({ id, title, diagnosis, links }) =>
+    lines(
+      `${id} was handed off to engineering and it is with you: *${title}*`,
+      diagnosis && `Diagnosis: ${diagnosis}`,
+      links,
+    ),
+  agentFailed: ({ id, title, agent, reason, owner, links }) =>
+    lines(
+      `:warning: ${agent || 'The agent'} could not answer ${id}: *${title}*`,
+      `Reason: ${reason}`,
+      owner ? `Owner: ${owner}. Someone needs to look at it.` : 'Someone needs to look at it.',
+      links,
+    ),
 }
 
 const ptBR: Messages = {
@@ -75,6 +129,32 @@ const ptBR: Messages = {
   noticeRecord: (text) => `Mensagem automática enviada na conversa: ${text}`,
   intakeOpened: (name) => `:memo: Pedido aberto por *${name}*`,
   requestCreated: (id, url) => `Pedido ${id} criado. Acompanhe aqui: <${url}|${id}>`,
+  links: (boardUrl, threadUrl) =>
+    [`<${boardUrl}|Abrir no quadro>`, threadUrl && `<${threadUrl}|Abrir a conversa>`]
+      .filter(Boolean)
+      .join(' · '),
+  assignedToYou: ({ id, title, requester, brief, links }) =>
+    lines(`Você ficou com o ${id}: *${title}*`, requester && `Quem pediu: ${requester}`, brief, links),
+  handoffInChannel: ({ id, title, diagnosis, owner, links }) =>
+    lines(
+      `:hammer_and_wrench: ${id} foi encaminhado à engenharia: *${title}*`,
+      diagnosis && `Diagnóstico: ${diagnosis}`,
+      `Com: ${owner ?? 'ninguém ainda'}`,
+      links,
+    ),
+  handoffToOwner: ({ id, title, diagnosis, links }) =>
+    lines(
+      `O ${id} foi encaminhado à engenharia e está com você: *${title}*`,
+      diagnosis && `Diagnóstico: ${diagnosis}`,
+      links,
+    ),
+  agentFailed: ({ id, title, agent, reason, owner, links }) =>
+    lines(
+      `:warning: ${agent || 'O agente'} não conseguiu responder o ${id}: *${title}*`,
+      `Motivo: ${reason}`,
+      owner ? `Com: ${owner}. Alguém do time precisa olhar.` : 'Alguém do time precisa olhar.',
+      links,
+    ),
 }
 
 export function currentLocale(): Locale {

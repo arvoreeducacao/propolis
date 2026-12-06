@@ -16,6 +16,7 @@ import {
 } from './decisions.js'
 import { messages } from './i18n.js'
 import { addMark, latestMark } from './marks.js'
+import { announceHandoff, notifyOwnerOfAssignment } from './notices.js'
 import { assignFromRotation } from './rotation.js'
 import { localParts } from './time.js'
 
@@ -150,10 +151,21 @@ export function resetReplyDebounce(): void {
   replyNotifiedAt.clear()
 }
 
-export function startRules(_config: Config): () => void {
+export function startRules(config: Config): () => void {
   const stopEvents = onRequestEvent(async (event) => {
     assignFromRotation(event)
-    await notifyOwnerOfReply(event)
+    const notices = [
+      () => notifyOwnerOfReply(event),
+      () => notifyOwnerOfAssignment(event, config.baseUrl),
+      () => announceHandoff(event, config.baseUrl),
+    ]
+    for (const notice of notices) {
+      try {
+        await notice()
+      } catch (error) {
+        console.error(`notice failed for ${event.request.id}`, error)
+      }
+    }
   })
   let running = false
   const timer = setInterval(() => {

@@ -3,6 +3,7 @@ import { database } from '../db/database.js'
 import { getBoard } from '../domain/boards.js'
 import { onRequestEvent } from '../domain/events.js'
 import type { BoardAgent, RequestEvent } from '../domain/types.js'
+import { reportAgentFailure } from '../rules/notices.js'
 import { buildBriefing } from './briefing.js'
 
 export type DeliveryStatus = 'pending' | 'delivered' | 'failed' | 'refused'
@@ -228,8 +229,13 @@ export async function testAgentEndpoint(
   }
 }
 
-export function startAgentDispatcher(_config: Config): () => void {
+export function startAgentDispatcher(config: Config): () => void {
   return onRequestEvent(async (event) => {
-    await deliverEvent(event)
+    const delivery = await deliverEvent(event)
+    if (delivery?.status === 'failed') {
+      await reportAgentFailure(event.request.id, delivery.lastError ?? 'unknown error', config.baseUrl).catch(
+        (error) => console.error('could not report the agent failure', error),
+      )
+    }
   })
 }

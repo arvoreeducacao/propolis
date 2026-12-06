@@ -16,6 +16,7 @@ export interface Notifier {
   postToRequestThread(requestId: string, text: string): Promise<void>
   sendNudge?(personId: string, text: string, items: NudgeItem[]): Promise<void>
   postToChannel(post: ChannelPost): Promise<string | undefined>
+  threadLink(requestId: string): Promise<string | undefined>
 }
 
 const silent: Notifier = {
@@ -27,6 +28,9 @@ const silent: Notifier = {
   },
   async postToChannel({ channel, text }) {
     console.log(`[notify] channel ${channel}: ${text}`)
+    return undefined
+  },
+  async threadLink() {
     return undefined
   },
 }
