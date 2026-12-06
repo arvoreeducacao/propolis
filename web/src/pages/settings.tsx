@@ -1,20 +1,20 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { ApiError, type ApiToken, api, type Board } from '../api.js'
-import { Icon, type IconName } from '../components/icons.js'
+import { Icon } from '../components/icons.js'
 import { nextTypeColor, SwatchPicker } from '../components/swatch-picker.js'
 import { Empty, SettingsSkeleton, Toggle } from '../components/ui.js'
 import { useAppData } from '../data.js'
-import { optionValue, uniqueKey } from '../format.js'
+import { uniqueKey } from '../format.js'
 import { useApi } from '../hooks.js'
-import { type MessageKey, useI18n } from '../i18n.js'
+import { useI18n } from '../i18n.js'
 import { Link, useRouter } from '../router.js'
 import { AgentSection } from './settings-agent.js'
+import { FieldsSection } from './settings-fields.js'
 import { RulesSection } from './settings-rules.js'
 import { ChannelPicker, RotationEditor } from './settings-slack.js'
 import { TokensSheet } from './tokens-sheet.js'
 
 type Settings = Board['settings']
-type Field = Settings['fields'][number]
 type Rules = Settings['rules']
 
 interface Draft {
@@ -25,14 +25,6 @@ interface Draft {
 
 function toDraft(board: Board): Draft {
   return { name: board.name, description: board.description, settings: structuredClone(board.settings) }
-}
-
-const KINDS: Field['kind'][] = ['select', 'text', 'file', 'person']
-const KIND_ICON: Record<Field['kind'], IconName> = {
-  select: 'squares',
-  text: 'file',
-  file: 'file',
-  person: 'user',
 }
 
 export function SettingsPage({ boardId }: { boardId: string }) {
@@ -98,19 +90,6 @@ export function SettingsPage({ boardId }: { boardId: string }) {
     } finally {
       setSaving(false)
     }
-  }
-
-  const updateField = (index: number, patch: Partial<Field>) =>
-    patchSettings({
-      fields: settings.fields.map((field, position) => (position === index ? { ...field, ...patch } : field)),
-    })
-
-  const removeField = (index: number) => {
-    const removed = settings.fields[index]
-    patchSettings({
-      fields: settings.fields.filter((_, position) => position !== index),
-      defaultGroupBy: settings.defaultGroupBy === removed?.key ? undefined : settings.defaultGroupBy,
-    })
   }
 
   const agent = settings.agent ?? { enabled: false, name: '', endpoint: '' }
@@ -314,123 +293,7 @@ export function SettingsPage({ boardId }: { boardId: string }) {
         </Section>
 
         <Section title={t('settings.fields.title')} hint={t('settings.fields.hint')}>
-          <div className="list">
-            {settings.fields.map((field, index) => (
-              <div className="row edit-row field-edit" key={field.key}>
-                <span className="row-icon">
-                  <Icon name={KIND_ICON[field.kind]} size={15} />
-                </span>
-                <input
-                  className="input"
-                  aria-label={t('settings.fields.label')}
-                  value={field.label}
-                  onChange={(event) => updateField(index, { label: event.target.value })}
-                />
-                <span className="select-wrap">
-                  <select
-                    className="input"
-                    aria-label={`${t('settings.fields.kind')}: ${field.label}`}
-                    value={field.kind}
-                    onChange={(event) => {
-                      const kind = event.target.value as Field['kind']
-                      updateField(index, {
-                        kind,
-                        groupable: kind === 'select' ? field.groupable : undefined,
-                        options:
-                          kind === 'select'
-                            ? field.options?.length
-                              ? field.options
-                              : [{ value: 'option', label: 'Option' }]
-                            : undefined,
-                      })
-                      if (kind !== 'select' && settings.defaultGroupBy === field.key)
-                        patchSettings({ defaultGroupBy: undefined })
-                    }}
-                  >
-                    {KINDS.map((kind) => (
-                      <option key={kind} value={kind}>
-                        {t(`kind.${kind}` as MessageKey)}
-                      </option>
-                    ))}
-                  </select>
-                  <Icon name="caret-down" size={13} />
-                </span>
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label={`${t('common.remove')}: ${field.label}`}
-                  onClick={() => removeField(index)}
-                >
-                  <Icon name="trash" size={15} />
-                </button>
-                <div className="field-extra">
-                  {field.kind === 'select' ? (
-                    <OptionsInput
-                      options={field.options ?? []}
-                      onChange={(options) => updateField(index, { options })}
-                    />
-                  ) : null}
-                  <div className="field-checks">
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(field.required)}
-                        onChange={(event) => updateField(index, { required: event.target.checked })}
-                      />
-                      {t('settings.fields.required')}
-                    </label>
-                    {field.kind === 'select' ? (
-                      <label className="check">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(field.groupable)}
-                          onChange={(event) => {
-                            updateField(index, { groupable: event.target.checked })
-                            if (!event.target.checked && settings.defaultGroupBy === field.key)
-                              patchSettings({ defaultGroupBy: undefined })
-                          }}
-                        />
-                        {t('settings.fields.groupable')}
-                      </label>
-                    ) : null}
-                    {field.kind === 'select' && field.groupable ? (
-                      <label className="check">
-                        <input
-                          type="radio"
-                          name="default-group"
-                          checked={settings.defaultGroupBy === field.key}
-                          onChange={() => patchSettings({ defaultGroupBy: field.key })}
-                        />
-                        {t('settings.fields.default')}
-                      </label>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-            ))}
-            <button
-              type="button"
-              className="add-row"
-              onClick={() =>
-                patchSettings({
-                  fields: [
-                    ...settings.fields,
-                    {
-                      key: uniqueKey(
-                        'field',
-                        settings.fields.map((field) => field.key),
-                      ),
-                      label: t('settings.fields.add'),
-                      kind: 'text',
-                    },
-                  ],
-                })
-              }
-            >
-              <Icon name="plus" size={14} />
-              {t('settings.fields.add')}
-            </button>
-          </div>
+          <FieldsSection settings={settings} onChange={patchSettings} />
         </Section>
 
         <Section title={t('settings.agent.title')} hint={t('settings.agent.hint')}>
@@ -493,46 +356,5 @@ function Section({ title, hint, children }: { title: string; hint: string; child
       </div>
       <div>{children}</div>
     </section>
-  )
-}
-
-function OptionsInput({
-  options,
-  onChange,
-}: {
-  options: { value: string; label: string }[]
-  onChange: (options: { value: string; label: string }[]) => void
-}) {
-  const { t } = useI18n()
-  const joined = options.map((option) => option.label).join(', ')
-  const [text, setText] = useState(joined)
-  useEffect(() => setText(joined), [joined])
-
-  const commit = () => {
-    const labels = text
-      .split(',')
-      .map((label) => label.trim())
-      .filter(Boolean)
-    const next: { value: string; label: string }[] = []
-    for (const label of labels) {
-      const existing = options.find((option) => option.label === label)
-      const value =
-        existing?.value ??
-        optionValue(label, [...options.map((option) => option.value), ...next.map((option) => option.value)])
-      next.push({ value, label })
-    }
-    if (next.length > 0) onChange(next)
-    else setText(joined)
-  }
-
-  return (
-    <input
-      className="input"
-      aria-label={t('settings.fields.options')}
-      placeholder={t('settings.fields.options')}
-      value={text}
-      onChange={(event) => setText(event.target.value)}
-      onBlur={commit}
-    />
   )
 }
