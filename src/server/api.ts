@@ -118,7 +118,7 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
 
   api.get('/me', (c) => {
     const person = c.get('person')
-    return c.json({ ...publicPerson(person), slackConnected: Boolean(person.slackUserToken) })
+    return c.json({ ...publicPerson(person), slackConnected: Boolean(person.slackUserId) })
   })
 
   api.get('/boards', (c) => {
