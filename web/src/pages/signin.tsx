@@ -48,13 +48,13 @@ export function SignInPage() {
         </div>
         {providers.google && (
           <a className="signin-button" href="/auth/google/start" onClick={rememberPage}>
-            <Icon name="google" size={19} />
+            <Icon name="google" size={18} />
             {t('signin.googleButton')}
           </a>
         )}
         {providers.slack && (
           <a className="signin-button" href="/auth/slack/start" onClick={rememberPage}>
-            <Icon name="slack" size={19} />
+            <Icon name="slack-logo" size={18} />
             {t('signin.button')}
           </a>
         )}
