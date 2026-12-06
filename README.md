@@ -12,7 +12,7 @@ Propolis does not run agents. Any agent can join a board through two standard pi
 - **Board:** one per team, with its own prefix (`REQ-12`), request types, custom fields, rotation and rules.
 - **Stages:** every board has the same five stages: new, investigating, doing, waiting for the requester, done.
 - **Fields:** each board defines its own fields. A select field can group the board into swimlanes.
-- **Rules:** a morning nudge for stalled requests, a notice to the owner when the requester replies, auto-close when the requester goes quiet, and a "still needed?" question for old requests without an owner.
+- **Rules:** a morning nudge for stalled requests, a notice to the owner when the requester replies, auto-close when the requester goes quiet (as resolved when the fix was sent for validation, as unanswered otherwise), and a "still needed?" question for old requests without an owner.
 
 ## Run
 

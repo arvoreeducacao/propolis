@@ -19,6 +19,7 @@ import {
   shouldNotifyReply,
   stalledByOwner,
 } from './decisions.js'
+import { markAwaitingValidation } from './marks.js'
 import { notifyOwnerOfReply, resetReplyDebounce, runRulesTick, startRules } from './scheduler.js'
 import { businessDaysBetween, isBusinessDay, localParts } from './time.js'
 
@@ -258,6 +259,47 @@ describe('scheduler', () => {
     expect(closed.resolution).toBe('unanswered')
     expect(posts).toHaveLength(2)
     expect(listActivities(request.id).some((activity) => activity.kind === 'internal_note')).toBe(true)
+  })
+
+  it('closes as resolved when the fix was sent for validation and nobody reports a problem', async () => {
+    const request = createRequest({
+      boardId: 'tech',
+      title: 'Export drops accents',
+      requesterId: 'slack:U1',
+      ownerId: 'slack:A',
+    })
+    changeStage({ requestId: request.id, stage: 'waiting_requester' })
+    markAwaitingValidation(request.id, new Date())
+    addMessage({ requestId: request.id, text: 'The fix is live.', voice: 'agent', origin: 'agent' })
+    vi.setSystemTime(at('2026-03-04T14:00:00Z'))
+    await runRulesTick(new Date())
+    expect(posts[0]?.text).toContain('closed as resolved')
+    vi.setSystemTime(at('2026-03-05T14:00:00Z'))
+    await runRulesTick(new Date())
+    const closed = getRequestOrThrow(request.id)
+    expect(closed.stage).toBe('done')
+    expect(closed.resolution).toBe('resolved')
+    expect(posts[1]?.text).toContain('Closed as resolved')
+  })
+
+  it('closes as unanswered when the request went back to waiting after the validation', async () => {
+    const request = createRequest({
+      boardId: 'tech',
+      title: 'Export drops accents',
+      requesterId: 'slack:U1',
+      ownerId: 'slack:A',
+    })
+    changeStage({ requestId: request.id, stage: 'waiting_requester' })
+    markAwaitingValidation(request.id, new Date())
+    vi.setSystemTime(at('2026-03-02T15:00:00Z'))
+    changeStage({ requestId: request.id, stage: 'doing' })
+    changeStage({ requestId: request.id, stage: 'waiting_requester' })
+    addMessage({ requestId: request.id, text: 'Which file?', voice: 'team', origin: 'board' })
+    vi.setSystemTime(at('2026-03-04T14:00:00Z'))
+    await runRulesTick(new Date())
+    vi.setSystemTime(at('2026-03-05T14:00:00Z'))
+    await runRulesTick(new Date())
+    expect(getRequestOrThrow(request.id).resolution).toBe('unanswered')
   })
 
   it('does not close when the requester answers in time', async () => {

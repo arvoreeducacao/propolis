@@ -14,6 +14,9 @@ interface Messages {
   autoCloseWarning(): string
   autoCloseNote(days: number): string
   autoCloseReason(days: number): string
+  validatedCloseWarning(): string
+  validatedCloseNote(days: number): string
+  validatedCloseReason(days: number): string
   stillNeeded(): string
   nudgeLine(requestId: string, title: string, stage: string, idleDays: number): string
   noticeRecord(text: string): string
@@ -71,6 +74,11 @@ const en: Messages = {
   autoCloseNote: (days) =>
     `Closed automatically after ${days} business days without a reply. If you still need this, open a new request.`,
   autoCloseReason: (days) => `No reply from the requester in ${days} business days`,
+  validatedCloseWarning: () =>
+    'We have not heard back about the fix. If there is no reply by tomorrow, this request will be closed as resolved.',
+  validatedCloseNote: (days) =>
+    `Closed as resolved: the fix has been live for ${days} business days with no report of a problem. If something is still wrong, reply here.`,
+  validatedCloseReason: (days) => `Fix live for ${days} business days with no reply from the requester`,
   stillNeeded: () => 'Is this request still needed? Reply here to keep it open.',
   noticeRecord: (text) => `Automatic message sent to the thread: ${text}`,
   intakeOpened: (name) => `:memo: Request opened by *${name}*`,
@@ -125,6 +133,11 @@ const ptBR: Messages = {
   autoCloseNote: (days) =>
     `Encerrado automaticamente após ${days} dias úteis sem resposta. Se ainda precisar, abra um novo pedido.`,
   autoCloseReason: (days) => `Sem resposta de quem pediu em ${days} dias úteis`,
+  validatedCloseWarning: () =>
+    'Ainda não tivemos retorno sobre a correção. Se não houver resposta até amanhã, este pedido será encerrado como resolvido.',
+  validatedCloseNote: (days) =>
+    `Encerrado como resolvido: a correção está no ar há ${days} dias úteis sem aviso de problema. Se algo ainda estiver errado, responda aqui.`,
+  validatedCloseReason: (days) => `Correção no ar há ${days} dias úteis sem retorno de quem pediu`,
   stillNeeded: () => 'Este pedido ainda é necessário? Responda aqui para mantê-lo aberto.',
   noticeRecord: (text) => `Mensagem automática enviada na conversa: ${text}`,
   intakeOpened: (name) => `:memo: Pedido aberto por *${name}*`,

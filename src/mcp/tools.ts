@@ -15,6 +15,7 @@ import {
   updateDetails,
 } from '../domain/requests.js'
 import type { Board, Priority, Request, Stage } from '../domain/types.js'
+import { markAwaitingValidation } from '../rules/marks.js'
 
 export class ToolError extends Error {}
 
@@ -317,14 +318,14 @@ export function sendForValidationTool(
   const request = requireRequest(token, input.id)
   if (request.stage === 'done') throw new ToolError(`request ${request.id} is already closed`)
   say(request, messages(request).validate, actor)
-  return summarize(
-    changeStage({
-      requestId: request.id,
-      stage: 'waiting_requester',
-      actorId: actor?.personId,
-      origin: 'api',
-    }),
-  )
+  const waiting = changeStage({
+    requestId: request.id,
+    stage: 'waiting_requester',
+    actorId: actor?.personId,
+    origin: 'api',
+  })
+  markAwaitingValidation(request.id, new Date())
+  return summarize(waiting)
 }
 
 export function closeRequestTool(

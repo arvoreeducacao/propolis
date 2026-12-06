@@ -21,3 +21,14 @@ export function latestMarkRule(requestId: string, rulePrefix: string): string | 
     .get(requestId, rulePrefix.length, rulePrefix) as { rule: string } | undefined
   return row?.rule
 }
+
+const VALIDATION_MARK = 'awaiting_validation'
+
+export function markAwaitingValidation(requestId: string, at: Date): void {
+  addMark(requestId, VALIDATION_MARK, at)
+}
+
+export function awaitsValidation(request: { id: string; stageSince: string }): boolean {
+  const markedAt = latestMark(request.id, VALIDATION_MARK)
+  return Boolean(markedAt && markedAt >= request.stageSince)
+}

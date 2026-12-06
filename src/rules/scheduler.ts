@@ -15,7 +15,7 @@ import {
   workWindowOf,
 } from './decisions.js'
 import { messages } from './i18n.js'
-import { addMark, latestMark } from './marks.js'
+import { addMark, awaitsValidation, latestMark } from './marks.js'
 import { announceHandoff, notifyOwnerOfAssignment } from './notices.js'
 import { assignFromRotation } from './rotation.js'
 import { localParts } from './time.js'
@@ -84,17 +84,18 @@ async function runAutoClose(board: Board, now: Date): Promise<void> {
       afterBusinessDays: days,
       warnedAt: latestMark(request.id, 'auto_close_warning'),
     })
+    const validated = awaitsValidation(request)
     if (decision === 'warn') {
       addMark(request.id, 'auto_close_warning', now)
-      await postNotice(request, text.autoCloseWarning())
+      await postNotice(request, validated ? text.validatedCloseWarning() : text.autoCloseWarning())
     } else if (decision === 'close') {
-      await postNotice(request, text.autoCloseNote(days))
+      await postNotice(request, validated ? text.validatedCloseNote(days) : text.autoCloseNote(days))
       changeStage({
         requestId: request.id,
         stage: 'done',
-        resolution: 'unanswered',
+        resolution: validated ? 'resolved' : 'unanswered',
         origin: 'system',
-        reason: text.autoCloseReason(days),
+        reason: validated ? text.validatedCloseReason(days) : text.autoCloseReason(days),
       })
     }
   }
