@@ -314,6 +314,29 @@ describe('slack handlers', () => {
     expect(posts[0]).toMatchObject({ username: 'Product agent', iconUrl: 'https://example.com/agent.png' })
   })
 
+  it('confirms in the channel thread with the board agent name and icon when the agent is on', async () => {
+    updateBoard('tech', {
+      settings: {
+        inputs: { slackChannelId: 'C0000000001' },
+        agent: {
+          enabled: true,
+          name: 'Support agent',
+          endpoint: 'https://agents.example.com/messages',
+          slackUsername: 'Support agent',
+          slackIconUrl: 'https://example.com/agent.png',
+        },
+      } as never,
+    })
+    const { handlers, posts } = setup()
+    await handlers.onMessage({ ts: '100.1', channel: 'C0000000001', user: 'U0000000001', text: 'Help' })
+    await flush()
+    expect(posts[0]).toMatchObject({
+      threadTs: '100.1',
+      username: 'Support agent',
+      iconUrl: 'https://example.com/agent.png',
+    })
+  })
+
   it('opens requests from top-level posts of the bots the board accepts, reading their blocks', async () => {
     updateBoard('tech', {
       settings: { inputs: { slackChannelId: 'C0000000001', slackBotUserIds: ['U0000000005'] } } as never,
