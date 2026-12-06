@@ -588,6 +588,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
                       key={field.key}
                       label={field.label}
                       value={request.fields[field.key] || undefined}
+                      placeholder={t('prop.empty')}
                       clearText={t('common.none')}
                       options={
                         field.kind === 'select'
