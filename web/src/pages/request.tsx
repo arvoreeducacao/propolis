@@ -1,7 +1,8 @@
 import { Fragment, type ReactNode, useEffect, useState } from 'react'
 import { type Activity, api, type Board, type PublicPerson, type RequestDetail } from '../api.js'
 import { Icon } from '../components/icons.js'
-import { AgentAvatar, Avatar, Empty, RequestSkeleton, StageGlyph } from '../components/ui.js'
+import { agentPicture, isBotPerson } from '../agent.js'
+import { AgentAvatar, AgentTag, Avatar, Empty, RequestSkeleton, StageGlyph } from '../components/ui.js'
 import { useAppData } from '../data.js'
 import { ago, clock, dateTime, STAGES, type StageName, slackLink } from '../format.js'
 import { useApi } from '../hooks.js'
@@ -83,7 +84,8 @@ export function RequestPage({ requestId }: { requestId: string }) {
 
   const requester = personById(request.requesterId)
   const owner = personById(request.ownerId)
-  const agentName = board?.settings.agent?.name ?? 'Agent'
+  const agentName = board?.settings.agent?.name || t('agent.tag')
+  const picture = agentPicture(board)
   const hasThread = Boolean(request.slack)
   const handoff = [...activities].reverse().find((activity) => activity.kind === 'handoff')
   const messages = activities.filter((activity) => activity.kind === 'message')
@@ -115,6 +117,13 @@ export function RequestPage({ requestId }: { requestId: string }) {
     await navigator.clipboard.writeText(prompt)
     setCopied(true)
     setTimeout(() => setCopied(false), 1800)
+  }
+
+  const agentActor = (activity: Activity): { imageUrl?: string } | undefined => {
+    const person = personById(activity.actorId)
+    if (person && isBotPerson(board, person)) return { imageUrl: person.avatarUrl }
+    if (activity.voice === 'agent' || (!person && activity.origin === 'agent')) return { imageUrl: picture }
+    return undefined
   }
 
   const actorName = (activity: Activity): string => {
@@ -184,10 +193,10 @@ export function RequestPage({ requestId }: { requestId: string }) {
     }
   }
 
-  const marker = (activity: Activity): { icon: 'slack' | 'hexagon' | 'robot'; label: string } => {
+  const marker = (activity: Activity): { icon: 'slack' | 'hexagon' | 'sparkle'; label: string } => {
     const time = clock(activity.at, locale)
     if (activity.origin === 'slack') return { icon: 'slack', label: t('marker.slack', { time }) }
-    if (activity.origin === 'agent') return { icon: 'robot', label: t('marker.agent', { time }) }
+    if (activity.origin === 'agent') return { icon: 'sparkle', label: t('marker.agent', { time }) }
     if (activity.origin === 'board') {
       return { icon: 'hexagon', label: t(hasThread ? 'marker.boardSlack' : 'marker.board', { time }) }
     }
@@ -350,7 +359,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
           <div className="feed">
             {activities.map((activity) => {
               if (activity.kind === 'message') {
-                const agent = activity.voice === 'agent'
+                const agent = agentActor(activity)
                 const person = personById(activity.actorId)
                 const mark = marker(activity)
                 const body = text(activity, 'text') ?? ''
@@ -360,13 +369,14 @@ export function RequestPage({ requestId }: { requestId: string }) {
                 return (
                   <div className={`msg ${activity.voice === 'team' ? 'team' : ''}`} key={activity.id}>
                     {agent ? (
-                      <AgentAvatar name={agentName} />
+                      <AgentAvatar imageUrl={agent.imageUrl} size="lg" />
                     ) : (
                       <Avatar person={person ?? { name: actorName(activity) }} size="lg" />
                     )}
                     <div>
                       <div className="who">
                         {actorName(activity)}
+                        {agent ? <AgentTag /> : null}
                         <span className="where">
                           <Icon name={mark.icon} size={12} />
                           {mark.label}
@@ -392,15 +402,21 @@ export function RequestPage({ requestId }: { requestId: string }) {
                 )
               }
               if (activity.kind === 'internal_note') {
+                const agent = agentActor(activity)
                 return (
                   <div className="msg note" key={activity.id}>
-                    <Avatar
-                      person={personById(activity.actorId) ?? { name: actorName(activity) }}
-                      size="lg"
-                    />
+                    {agent ? (
+                      <AgentAvatar imageUrl={agent.imageUrl} size="lg" />
+                    ) : (
+                      <Avatar
+                        person={personById(activity.actorId) ?? { name: actorName(activity) }}
+                        size="lg"
+                      />
+                    )}
                     <div>
                       <div className="who">
                         {actorName(activity)}
+                        {agent ? <AgentTag /> : null}
                         <span className="where">
                           <Icon name="lock" size={12} />
                           {t('note.label')} · {t('note.hint')} · {clock(activity.at, locale)}
@@ -417,7 +433,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
                 const calls = typeof activity.data.calls === 'number' ? activity.data.calls : 1
                 return (
                   <div className="tool" key={activity.id}>
-                    <Icon name="terminal" size={15} />
+                    <AgentAvatar imageUrl={picture} size="sm" />
                     {t('ev.agentWork')}
                     <span className="muted end">{plural('ev.calls', calls)}</span>
                   </div>
@@ -562,8 +578,13 @@ export function RequestPage({ requestId }: { requestId: string }) {
           <div className="side-group">
             <div className="label">{t('side.requester')}</div>
             <div className="prop static">
-              <Avatar person={requester ?? { name: '?' }} />
+              {isBotPerson(board, requester) ? (
+                <AgentAvatar imageUrl={requester?.avatarUrl} />
+              ) : (
+                <Avatar person={requester ?? { name: '?' }} />
+              )}
               {requester?.name ?? request.requesterId}
+              {isBotPerson(board, requester) ? <AgentTag /> : null}
             </div>
           </div>
           <hr />

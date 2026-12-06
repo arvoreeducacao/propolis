@@ -500,6 +500,8 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
   height: 22px;
   padding: 0 8px;
   border-radius: 6px;
@@ -509,6 +511,17 @@ kbd {
   background: var(--sheet);
   color: var(--ink2);
   box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.tag-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-top > .code,
+.card-owner {
+  flex: none;
 }
 
 .tag-dot {
@@ -2557,4 +2570,47 @@ kbd {
   .disclosure .icon {
     transition: none;
   }
+}
+
+.avatar.xs {
+  width: 16px;
+  height: 16px;
+  font-size: 8px;
+}
+
+.avatar.xs.agent-avatar {
+  border-radius: 4px;
+}
+
+.agent-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--line2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink2);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+  vertical-align: 1px;
+}
+
+.agent-badge .agent-tag,
+.prop.static .agent-tag {
+  margin-left: 0;
+}
+
+.signal.agent {
+  gap: 6px;
+  padding-left: 4px;
+}
+
+.board-option-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink2);
 }

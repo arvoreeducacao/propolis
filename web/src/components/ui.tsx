@@ -34,7 +34,7 @@ export function Avatar({
   )
 }
 
-const AGENT_GLYPH = { sm: 11, md: 13, lg: 15, xl: 18 } as const
+const AGENT_GLYPH = { xs: 9, sm: 11, md: 13, lg: 15, xl: 18 } as const
 
 export function AgentAvatar({
   imageUrl,
@@ -56,11 +56,16 @@ export function AgentAvatar({
   )
 }
 
+export function AgentTag() {
+  const { t } = useI18n()
+  return <small className="agent-tag">{t('agent.tag')}</small>
+}
+
 export function TypeTag({ color, label }: { color?: string; label: string }) {
   return (
-    <span className="tag">
+    <span className="tag" title={label}>
       <span className="tag-dot" style={{ background: color ?? '#9A9AA3' }} />
-      {label}
+      <span className="tag-label">{label}</span>
     </span>
   )
 }
