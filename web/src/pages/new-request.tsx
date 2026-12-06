@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { ApiError, api, type Request } from '../api.js'
 import { Icon } from '../components/icons.js'
-import { Empty } from '../components/ui.js'
+import { FormSkeleton } from '../components/ui.js'
 import { useAppData } from '../data.js'
 import { useI18n } from '../i18n.js'
 import { useRouter } from '../router.js'
@@ -24,7 +24,7 @@ export function NewRequestPage() {
 
   const list = boards?.boards ?? []
   const board = list.find((candidate) => candidate.id === boardId) ?? list[0]
-  if (!board) return <Empty>{t('common.loading')}</Empty>
+  if (!board) return <FormSkeleton />
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()

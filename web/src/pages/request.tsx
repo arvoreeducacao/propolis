@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode, useEffect, useState } from 'react'
 import { type Activity, api, type Board, type PublicPerson, type RequestDetail } from '../api.js'
 import { Icon } from '../components/icons.js'
-import { AgentAvatar, Avatar, Empty, PageState, StageGlyph } from '../components/ui.js'
+import { AgentAvatar, Avatar, Empty, RequestSkeleton, StageGlyph } from '../components/ui.js'
 import { useAppData } from '../data.js'
 import { ago, clock, dateTime, STAGES, type StageName, slackLink } from '../format.js'
 import { useApi } from '../hooks.js'
@@ -66,7 +66,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
     const missing = (detail.error as { status?: number }).status === 404
     return <Empty>{missing ? t('common.notFound') : t('common.error')}</Empty>
   }
-  if (!detail.data || !request) return <PageState loading={true} />
+  if (!detail.data || !request) return <RequestSkeleton />
 
   const { activities, board, movedFrom } = detail.data
   const done = request.stage === 'done'

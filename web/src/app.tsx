@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { ApiError, type AppConfig, api, type Me } from './api.js'
 import { Nav } from './components/nav.js'
-import { Empty } from './components/ui.js'
+import { Empty, EmptyState } from './components/ui.js'
 import { AppDataProvider, useAppData } from './data.js'
 import { detectLocale, I18nProvider, useI18n } from './i18n.js'
-import { BoardPage } from './pages/board.js'
+import { BoardPage, BoardSkeleton } from './pages/board.js'
 import { ArchivePage, MinePage } from './pages/lists.js'
 import { NewRequestPage } from './pages/new-request.js'
 import { RequestPage } from './pages/request.js'
@@ -138,6 +138,15 @@ function Routes() {
       </>
     )
   }
-  if (segments.length === 0) return <Empty>{t('common.empty')}</Empty>
+  if (segments.length === 0) {
+    if (!boards || boards.boards.length > 0) return <BoardSkeleton />
+    return (
+      <div className="board-empty">
+        <EmptyState icon="hexagon" title={t('home.emptyTitle')}>
+          {t('home.emptyText')}
+        </EmptyState>
+      </div>
+    )
+  }
   return <Empty>{t('common.notFound')}</Empty>
 }
