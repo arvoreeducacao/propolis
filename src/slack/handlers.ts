@@ -25,7 +25,7 @@ import {
 import type { Activity, Attachment, Board, Request, RequestEvent } from '../domain/types.js'
 import type { Notifier, NudgeItem } from '../notify.js'
 import { messages as ruleMessages } from '../rules/i18n.js'
-import { SLACK_MARKDOWN_LIMIT, type SlackApi } from './api.js'
+import { type PostInput, SLACK_MARKDOWN_LIMIT, type SlackApi } from './api.js'
 import { boardBotToken } from './board-app.js'
 import { cardImages, requestCard } from './card.js'
 import type { Messages } from './messages.js'
@@ -78,6 +78,7 @@ export interface HandlerDeps {
   board?: string
   hostedBoards?: ReadonlySet<string>
   pending?: PendingWork
+  cardImageWaits?: number[]
 }
 
 export interface BoardSender {
@@ -133,6 +134,7 @@ export function nudgeBlocks(text: string, items: NudgeItem[]): Record<string, un
 const MIRRORED_ORIGINS = new Set<Activity['origin']>(['board', 'agent', 'api'])
 const DIRECT_MESSAGE_ORIGIN = 'slack-dm'
 const MAX_FORWARDED_FILE_BYTES = 50 * 1024 * 1024
+const CARD_IMAGE_WAITS = [2000, 4000, 8000, 16000]
 
 function directMessageReference(channel: string, ts: string): ExternalReference {
   return { origin: DIRECT_MESSAGE_ORIGIN, reference: `${channel}:${ts}` }
@@ -558,11 +560,24 @@ export function createHandlers(deps: HandlerDeps) {
     const shared = (await copyImagesToThread(bound, images, channel, threadTs)).filter(
       (file) => cardImages({ ...created, attachments: [file] }).length > 0,
     )
-    if (shared.length === 0 || !api.updateMessage) return
+    if (shared.length === 0) return
     const full = card(shared)
-    await api
-      .updateMessage({ channel, ts: threadTs, text: full.text, blocks: full.blocks, ...sender })
-      .catch((error) => console.error('could not show the request images in the card', errorText(error)))
+    void showImagesInCard({ channel, ts: threadTs, text: full.text, blocks: full.blocks, ...sender })
+  }
+
+  async function showImagesInCard(update: PostInput & { ts: string }): Promise<void> {
+    if (!api.updateMessage) return
+    let failure = ''
+    for (const wait of deps.cardImageWaits ?? CARD_IMAGE_WAITS) {
+      await new Promise((resolve) => setTimeout(resolve, wait))
+      try {
+        await api.updateMessage(update)
+        return
+      } catch (error) {
+        failure = errorText(error)
+      }
+    }
+    console.error('could not show the request images in the card', failure)
   }
 
   async function announceCreated(event: RequestEvent): Promise<void> {
