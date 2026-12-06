@@ -8,6 +8,17 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3CclipPath id='c'%3E%3Cpath d='M50 4 90 27v46L50 96 10 73V27Z'/%3E%3C/clipPath%3E%3Cpath d='M50 4 90 27v46L50 96 10 73V27Z' fill='%2318181B'/%3E%3Cpath clip-path='url(%23c)' d='M0 58Q17 49 34 58T68 58T100 58V100H0Z' fill='%23E0A43A'/%3E%3C/svg%3E"
     />
+    <script>
+      document.documentElement.dataset.theme = (() => {
+        try {
+          const stored = localStorage.getItem('propolis-theme')
+          const system = matchMedia('(prefers-color-scheme: dark)').matches
+          return stored === 'dark' || (stored !== 'light' && system) ? 'dark' : 'light'
+        } catch {
+          return 'light'
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>
