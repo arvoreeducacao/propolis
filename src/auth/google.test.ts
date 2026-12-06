@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  IdTokenError,
   domainAllowed,
   googleEnabled,
+  IdTokenError,
   loadGoogleConfig,
   normalizeCallbackPath,
   parseAllowedDomains,

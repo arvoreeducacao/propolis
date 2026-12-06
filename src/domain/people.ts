@@ -36,6 +36,13 @@ export function findPersonBySlackId(slackUserId: string): Person | undefined {
   return row ? toPerson(row) : undefined
 }
 
+export function findPersonByEmail(email: string): Person | undefined {
+  const row = database()
+    .prepare('SELECT * FROM people WHERE lower(email) = ? ORDER BY slack_user_id IS NULL, created_at LIMIT 1')
+    .get(email.toLowerCase()) as PersonRow | undefined
+  return row ? toPerson(row) : undefined
+}
+
 export function listPeople(): Person[] {
   const rows = database().prepare('SELECT * FROM people ORDER BY name').all() as unknown as PersonRow[]
   return rows.map(toPerson)

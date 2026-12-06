@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Config } from '../config.js'
 import { openDatabase, setDatabase } from '../db/database.js'
 import { findPersonBySlackId, getPerson, upsertSlackPerson } from '../domain/people.js'
-import { googleRoutes } from './google-routes.js'
-import { jwkOf, pair, signToken, validClaims } from './google-fixtures.js'
 import type { IdTokenClaims } from './google.js'
+import { jwkOf, pair, signToken, validClaims } from './google-fixtures.js'
+import { googleRoutes } from './google-routes.js'
 import { authRoutes } from './routes.js'
 
 const NOW_MS = 1_800_000_000_000
