@@ -1,4 +1,3 @@
-import type { Board, Request, Stage } from '../domain/types.js'
 import type { ApiToken } from '../domain/api-tokens.js'
 import { listBoards } from '../domain/boards.js'
 import { personIdForSlackUser } from '../domain/people.js'
@@ -9,10 +8,12 @@ import {
   changeStage,
   createRequest,
   getRequest,
+  insertActivity,
   listActivities,
   listRequests,
   recordHandoff,
 } from '../domain/requests.js'
+import type { Board, Request, Stage } from '../domain/types.js'
 
 export class ToolError extends Error {}
 
@@ -119,11 +120,18 @@ export function getRequestTool(token: ApiToken, input: { id: string }): Record<s
 export function commentRequestTool(
   token: ApiToken,
   input: { id: string; text: string; internal?: boolean },
+  actor?: Actor,
 ): Record<string, unknown> {
   const request = requireRequest(token, input.id)
   const activity = input.internal
-    ? addInternalNote(request.id, input.text)
-    : addMessage({ requestId: request.id, text: input.text, voice: 'agent', origin: 'api' })
+    ? addInternalNote(request.id, input.text, actor?.personId)
+    : addMessage({
+        requestId: request.id,
+        text: input.text,
+        voice: actor ? 'team' : 'agent',
+        actorId: actor?.personId,
+        origin: 'api',
+      })
   return { id: request.id, recorded: Boolean(activity), internal: Boolean(input.internal) }
 }
 
@@ -184,5 +192,159 @@ export function assignRequestTool(
   const request = requireRequest(token, input.id)
   return summarize(
     assignOwner({ requestId: request.id, ownerId: ownerId(input.owner_slack_id), origin: 'api' }),
+  )
+}
+
+export interface Actor {
+  personId: string
+  name: string
+}
+
+function messages(request: Request) {
+  const locale = process.env.LOCALE === 'pt-BR' ? 'pt-BR' : 'en'
+  return locale === 'pt-BR'
+    ? {
+        review:
+          'A correção deste pedido seguiu para a revisão da engenharia. Aviso aqui quando ela estiver no ar.',
+        validate: 'A correção já está no ar. Pode conferir e me dizer se ficou certo?',
+        duplicate: (canonical: string, reason: string) =>
+          `Este pedido é o mesmo que ${canonical}, que já está em andamento. Vamos seguir por lá. ${reason}`,
+      }
+    : {
+        review: `The fix for ${request.id} went to engineering review. I will tell you here when it is live.`,
+        validate: 'The fix is live. Can you check it and tell me if it looks right?',
+        duplicate: (canonical: string, reason: string) =>
+          `This request is the same as ${canonical}, which is already in progress. We will follow it there. ${reason}`,
+      }
+}
+
+function requireActor(actor: Actor | undefined): Actor {
+  if (!actor)
+    throw new ToolError('this tool needs a person: send the actor e-mail header with a service token')
+  return actor
+}
+
+function say(request: Request, text: string, actor: Actor | undefined): void {
+  addMessage({
+    requestId: request.id,
+    text,
+    voice: actor ? 'team' : 'agent',
+    actorId: actor?.personId,
+    origin: 'api',
+  })
+}
+
+export function startWorkTool(
+  token: ApiToken,
+  actor: Actor | undefined,
+  input: { id: string },
+): Record<string, unknown> {
+  const person = requireActor(actor)
+  const request = requireRequest(token, input.id)
+  if (request.ownerId && request.ownerId !== person.personId) {
+    throw new ToolError(`request ${request.id} is owned by someone else (${request.ownerId})`)
+  }
+  assignOwner({ requestId: request.id, ownerId: person.personId, actorId: person.personId, origin: 'api' })
+  const updated =
+    request.stage === 'done'
+      ? getRequest(request.id)
+      : changeStage({ requestId: request.id, stage: 'doing', actorId: person.personId, origin: 'api' })
+  return summarize(updated as Request)
+}
+
+export function linkPullRequestTool(
+  token: ApiToken,
+  actor: Actor | undefined,
+  input: { id: string; url: string },
+): Record<string, unknown> {
+  const request = requireRequest(token, input.id)
+  const match = input.url.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/)
+  if (!match)
+    throw new ToolError('url must be a GitHub pull request, like https://github.com/owner/repo/pull/12')
+  const already = listActivities(request.id).filter((activity) => activity.kind === 'pull_request')
+  if (already.some((activity) => activity.data.url === input.url))
+    return { id: request.id, linked: false, reason: 'already linked' }
+  insertActivity({
+    requestId: request.id,
+    kind: 'pull_request',
+    at: new Date().toISOString(),
+    actorId: actor?.personId,
+    origin: 'api',
+    data: { url: input.url, repository: match[1], number: Number(match[2]) },
+  })
+  if (already.length === 0 && request.stage !== 'done') {
+    if (request.stage !== 'doing') {
+      changeStage({ requestId: request.id, stage: 'doing', actorId: actor?.personId, origin: 'api' })
+    }
+    say(request, messages(request).review, actor)
+  }
+  return { id: request.id, linked: true, pullRequests: already.length + 1 }
+}
+
+export function sendForValidationTool(
+  token: ApiToken,
+  actor: Actor | undefined,
+  input: { id: string },
+): Record<string, unknown> {
+  const request = requireRequest(token, input.id)
+  if (request.stage === 'done') throw new ToolError(`request ${request.id} is already closed`)
+  say(request, messages(request).validate, actor)
+  return summarize(
+    changeStage({
+      requestId: request.id,
+      stage: 'waiting_requester',
+      actorId: actor?.personId,
+      origin: 'api',
+    }),
+  )
+}
+
+export function closeRequestTool(
+  token: ApiToken,
+  actor: Actor | undefined,
+  input: { id: string; resolution?: 'resolved' | 'canceled' | 'unanswered' },
+): Record<string, unknown> {
+  const request = requireRequest(token, input.id)
+  return summarize(
+    changeStage({
+      requestId: request.id,
+      stage: 'done',
+      resolution: input.resolution ?? 'resolved',
+      actorId: actor?.personId,
+      origin: 'api',
+    }),
+  )
+}
+
+export function markDuplicateTool(
+  token: ApiToken,
+  actor: Actor | undefined,
+  input: { id: string; canonical_id: string; reason?: string },
+): Record<string, unknown> {
+  const request = requireRequest(token, input.id)
+  const canonical = requireRequest(token, input.canonical_id)
+  if (canonical.id === request.id) throw new ToolError('a request cannot duplicate itself')
+  if (canonical.stage === 'done') throw new ToolError(`${canonical.id} is closed; pick an open request`)
+  const canonicalIsNewer =
+    canonical.boardId === request.boardId
+      ? canonical.number > request.number
+      : canonical.createdAt > request.createdAt
+  if (canonicalIsNewer) throw new ToolError(`${canonical.id} is newer than ${request.id}`)
+  say(
+    request,
+    messages(request)
+      .duplicate(canonical.id, input.reason ?? '')
+      .trim(),
+    actor,
+  )
+  return summarize(
+    changeStage({
+      requestId: request.id,
+      stage: 'done',
+      resolution: 'duplicate',
+      actorId: actor?.personId,
+      origin: 'api',
+      reason: `duplicate of ${canonical.id}`,
+    }),
   )
 }
