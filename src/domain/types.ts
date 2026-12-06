@@ -25,7 +25,8 @@ export interface RequestType {
 
 export interface BoardSlackApp {
   botTokenEnv: string
-  relaySecretEnv: string
+  relaySecretEnv?: string
+  appTokenEnv?: string
 }
 
 export interface BoardInputs {

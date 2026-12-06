@@ -69,7 +69,12 @@ To turn them on, open the Slack app settings, enable Interactivity (Socket Mode 
 
 ## A board with its own Slack app
 
-A board can answer through a second Slack app, so people keep writing to the bot they already know. Set `inputs.slackApp` with the names of two environment variables: `botTokenEnv` (that app's bot token, used for every post in the board's threads) and `relaySecretEnv` (a shared secret). The service that holds that app's Socket Mode connection forwards each direct message to `POST /slack/relay/<board id>`, signed with `x-relay-timestamp` and `x-relay-signature: v1=<hex HMAC-SHA256 of "v1:<timestamp>:<body>">`. The body is the Slack event envelope. Requests older than five minutes are refused. Direct messages to the main app never land on a board with its own app.
+A board can answer through a second Slack app, so people keep writing to the bot they already know. Set `inputs.slackApp` with the names of environment variables. `botTokenEnv` is that app's bot token, used for every post in the board's threads. Then pick who holds the app's Socket Mode connection:
+
+- Própolis itself: set `appTokenEnv` to the app-level token (`xapp-`, scope `connections:write`). Própolis opens one more Socket Mode connection for the board and takes, through that app, the posts and thread replies in the board channel and the direct messages to the app. The main app leaves that channel alone even when it is a member. If the board app cannot connect at startup, the main app keeps serving the board.
+- Another service: set `relaySecretEnv` to a shared secret. That service forwards each direct message to `POST /slack/relay/<board id>`, signed with `x-relay-timestamp` and `x-relay-signature: v1=<hex HMAC-SHA256 of "v1:<timestamp>:<body>">`. The body is the Slack event envelope. Requests older than five minutes are refused.
+
+Direct messages to the main app never land on a board with its own app. The board app needs the same bot scopes and message events as the main app, and interactivity on for the nudge buttons it sent before.
 
 ## Work hours, nudge buttons and operators
 

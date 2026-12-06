@@ -6,9 +6,16 @@ import { setNotifier } from '../notify.js'
 import { messages as ruleMessages } from '../rules/i18n.js'
 import { passFromNudge, resolveFromNudge } from '../rules/rotation.js'
 import { createBoltApi } from './api.js'
+import { type HostedBoardApp, hostedBoardApps } from './board-app.js'
 import { createDirectory, setSlackDirectory } from './directory.js'
-import { createHandlers, PASS_ACTION, RESOLVE_ACTION } from './handlers.js'
-import { messagesFor } from './messages.js'
+import {
+  createHandlers,
+  createPendingWork,
+  PASS_ACTION,
+  type PendingWork,
+  RESOLVE_ACTION,
+} from './handlers.js'
+import { type Messages, messagesFor } from './messages.js'
 import { setRelayedMessageHandler } from './relay.js'
 import {
   BOARD_ACTION,
@@ -20,25 +27,93 @@ import {
 } from './shortcuts.js'
 import type { SlackMessageEvent } from './text.js'
 
-function logShortcutError(error: unknown): void {
-  console.error('slack shortcut failed', error instanceof Error ? error.message : error)
+export type SlackApp = Pick<App, 'client' | 'event' | 'shortcut' | 'action' | 'view' | 'start'>
+
+export type SlackAppFactory = (options: { token: string; appToken: string }) => SlackApp
+
+const socketModeApp: SlackAppFactory = ({ token, appToken }) => new App({ token, appToken, socketMode: true })
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }
 
-export async function startSlack(config: Config): Promise<void> {
+function logShortcutError(error: unknown): void {
+  console.error('slack shortcut failed', errorText(error))
+}
+
+function registerNudgeActions(app: SlackApp): void {
+  for (const actionId of [RESOLVE_ACTION, PASS_ACTION]) {
+    app.action(actionId, async ({ ack, body, action, respond }) => {
+      await ack()
+      const requestId = (action as { value?: string }).value
+      const actorId = findPersonBySlackId(body.user.id)?.id
+      if (!requestId || !actorId) return
+      const text = ruleMessages()
+      if (actionId === RESOLVE_ACTION) {
+        const result = resolveFromNudge(requestId, actorId)
+        await respond({
+          response_type: 'ephemeral',
+          replace_original: false,
+          text: text.actionResult(result, requestId),
+        })
+        return
+      }
+      const passed = passFromNudge(requestId, actorId)
+      const owner = passed.ownerId ? getPerson(passed.ownerId)?.name : undefined
+      await respond({
+        response_type: 'ephemeral',
+        replace_original: false,
+        text: text.actionResult(passed.result, requestId, owner),
+      })
+    })
+  }
+}
+
+interface SharedContext {
+  baseUrl: string
+  messages: Messages
+  pending: PendingWork
+  createApp: SlackAppFactory
+}
+
+async function connectBoardApp(hosted: HostedBoardApp, shared: SharedContext): Promise<void> {
+  const app = shared.createApp({ token: hosted.botToken, appToken: hosted.appToken })
+  const identity = await app.client.auth.test()
+  const handlers = createHandlers({
+    api: createBoltApi(app.client),
+    baseUrl: shared.baseUrl,
+    botUserId: identity.user_id,
+    messages: shared.messages,
+    pending: shared.pending,
+    board: hosted.boardId,
+  })
+  app.event('message', async ({ event }) => {
+    await handlers.onMessage(event as unknown as SlackMessageEvent)
+  })
+  registerNudgeActions(app)
+  await app.start()
+  console.log(`slack connected in socket mode for board ${hosted.boardId}`)
+}
+
+export async function startSlack(config: Config, createApp: SlackAppFactory = socketModeApp): Promise<void> {
   const { botToken, appToken } = config.slack
   if (!botToken || !appToken) {
     console.log('slack disabled: SLACK_BOT_TOKEN and SLACK_APP_TOKEN are required')
     return
   }
-  const app = new App({ token: botToken, appToken, socketMode: true })
+  const app = createApp({ token: botToken, appToken })
   const api = createBoltApi(app.client)
   const identity = await app.client.auth.test()
   const messages = messagesFor(process.env.LOCALE)
+  const pending = createPendingWork()
+  const hostedBoards = new Set<string>()
   const handlers = createHandlers({
     api,
     baseUrl: config.baseUrl,
     botUserId: identity.user_id,
     messages,
+    pending,
+    hostedBoards,
   })
   const shortcuts = createShortcuts({
     api,
@@ -101,42 +176,25 @@ export async function startSlack(config: Config): Promise<void> {
     await ack()
     await result?.after?.()
   })
+  registerNudgeActions(app)
   setRelayedMessageHandler(handlers.onRelayedMessage)
-  for (const actionId of [RESOLVE_ACTION, PASS_ACTION]) {
-    app.action(actionId, async ({ ack, body, action, respond }) => {
-      await ack()
-      const requestId = (action as { value?: string }).value
-      const actorId = findPersonBySlackId(body.user.id)?.id
-      if (!requestId || !actorId) return
-      const text = ruleMessages()
-      if (actionId === RESOLVE_ACTION) {
-        const result = resolveFromNudge(requestId, actorId)
-        await respond({
-          response_type: 'ephemeral',
-          replace_original: false,
-          text: text.actionResult(result, requestId),
-        })
-        return
-      }
-      const passed = passFromNudge(requestId, actorId)
-      const owner = passed.ownerId ? getPerson(passed.ownerId)?.name : undefined
-      await respond({
-        response_type: 'ephemeral',
-        replace_original: false,
-        text: text.actionResult(passed.result, requestId, owner),
-      })
-    })
-  }
   onRequestEvent(handlers.onRequestEvent)
   setNotifier(handlers.notifier)
   const directory = createDirectory(api)
   setSlackDirectory(directory)
+  const shared: SharedContext = { baseUrl: config.baseUrl, messages, pending, createApp }
+  for (const hosted of hostedBoardApps()) {
+    try {
+      await connectBoardApp(hosted, shared)
+      hostedBoards.add(hosted.boardId)
+    } catch (error) {
+      console.error(`slack app of board ${hosted.boardId} failed to connect`, errorText(error))
+    }
+  }
   await app.start()
   console.log('slack connected in socket mode')
   directory
     .sweep()
     .then((count) => console.log(`slack profiles resolved: ${count}`))
-    .catch((error: unknown) =>
-      console.error('slack profile sweep failed', error instanceof Error ? error.message : error),
-    )
+    .catch((error: unknown) => console.error('slack profile sweep failed', errorText(error)))
 }

@@ -21,7 +21,7 @@ import {
   getRequest,
   setActivitySlackTs,
 } from '../domain/requests.js'
-import type { Activity, Request, RequestEvent } from '../domain/types.js'
+import type { Activity, Board, Request, RequestEvent } from '../domain/types.js'
 import type { Notifier, NudgeItem } from '../notify.js'
 import { messages as ruleMessages } from '../rules/i18n.js'
 import type { SlackApi } from './api.js'
@@ -43,11 +43,39 @@ import {
   voiceFor,
 } from './text.js'
 
+export interface PendingWork {
+  track(requestId: string, work: Promise<unknown>): void
+  wait(requestId: string): Promise<void>
+}
+
+export function createPendingWork(): PendingWork {
+  const pending = new Map<string, Set<Promise<unknown>>>()
+  return {
+    track(requestId, work) {
+      const set = pending.get(requestId) ?? new Set()
+      pending.set(requestId, set)
+      set.add(work)
+      const release = () => {
+        set.delete(work)
+        if (set.size === 0) pending.delete(requestId)
+      }
+      work.then(release, release)
+    },
+    async wait(requestId) {
+      const set = pending.get(requestId)
+      if (set) await Promise.allSettled([...set])
+    },
+  }
+}
+
 export interface HandlerDeps {
   api: SlackApi
   baseUrl: string
   botUserId?: string
   messages: Messages
+  board?: string
+  hostedBoards?: ReadonlySet<string>
+  pending?: PendingWork
 }
 
 export interface BoardSender {
@@ -118,23 +146,17 @@ function errorText(error: unknown): string {
 export function createHandlers(deps: HandlerDeps) {
   const { api, messages } = deps
   const baseUrl = deps.baseUrl.endsWith('/') ? deps.baseUrl.slice(0, -1) : deps.baseUrl
-  const pending = new Map<string, Set<Promise<unknown>>>()
+  const pending = deps.pending ?? createPendingWork()
   const redirecting = new Set<string>()
 
-  function track(requestId: string, work: Promise<unknown>): void {
-    const set = pending.get(requestId) ?? new Set()
-    pending.set(requestId, set)
-    set.add(work)
-    const release = () => {
-      set.delete(work)
-      if (set.size === 0) pending.delete(requestId)
-    }
-    work.then(release, release)
+  function serves(boardId: string): boolean {
+    return deps.board ? boardId === deps.board : !deps.hostedBoards?.has(boardId)
   }
 
-  async function waitForPending(requestId: string): Promise<void> {
-    const set = pending.get(requestId)
-    if (set) await Promise.allSettled([...set])
+  function directMessageBoard(): Board | undefined {
+    const boards = boardsWithDirectMessages()
+    if (deps.board) return boards.find((candidate) => candidate.id === deps.board)
+    return boards.find((candidate) => !candidate.settings.inputs.slackApp)
   }
 
   async function ensurePerson(slackUserId: string): Promise<string> {
@@ -195,10 +217,11 @@ export function createHandlers(deps: HandlerDeps) {
       const redirected = findRequestByExternalReference(
         directMessageReference(event.channel, event.thread_ts as string),
       )
-      if (redirected) await forwardDirectReply(event, redirected)
+      if (redirected && serves(redirected.boardId)) await forwardDirectReply(event, redirected)
       return
     }
-    await waitForPending(request.id)
+    if (!serves(request.boardId)) return
+    await pending.wait(request.id)
     const authorId = await ensurePerson(event.user as string)
     const text = await plainText(event.text ?? '')
     addMessage({
@@ -265,7 +288,7 @@ export function createHandlers(deps: HandlerDeps) {
 
   async function forwardDirectReply(event: SlackMessageEvent, request: Request): Promise<void> {
     if (!request.slack) return
-    await waitForPending(request.id)
+    await pending.wait(request.id)
     const authorId = await ensurePerson(event.user as string)
     const text = await plainText(event.text ?? '')
     const forwarded = await forwardFiles(event, request.slack.channel, request.slack.threadTs)
@@ -342,12 +365,12 @@ export function createHandlers(deps: HandlerDeps) {
 
   async function handleChannel(event: SlackMessageEvent): Promise<void> {
     const board = findBoardBySlackChannel(event.channel)
-    if (!board) return
+    if (!board || !serves(board.id)) return
     await intake(event, board.id, 'channel')
   }
 
   async function handleDirect(event: SlackMessageEvent): Promise<void> {
-    const board = boardsWithDirectMessages().find((candidate) => !candidate.settings.inputs.slackApp)
+    const board = directMessageBoard()
     if (!board) {
       await confirm(event.channel, event.ts, messages.directMessagesDisabled)
       return
@@ -412,7 +435,7 @@ export function createHandlers(deps: HandlerDeps) {
 
     const work = (async () => {
       let ts: string | undefined
-      if (!asBot && !boardToken && actor?.slackUserToken) {
+      if (!asBot && actor?.slackUserToken) {
         try {
           ts = await api.postMessage({
             channel: slack.channel,
@@ -436,7 +459,7 @@ export function createHandlers(deps: HandlerDeps) {
       }
       if (ts) setActivitySlackTs(activity.id, ts)
     })()
-    track(request.id, work)
+    pending.track(request.id, work)
     await work
   }
 
