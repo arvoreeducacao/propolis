@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, type Board, type Request } from '../api.js'
-import { Sheet } from '../components/ui.js'
+import { agentPicture } from '../agent.js'
+import { AgentAvatar, Sheet } from '../components/ui.js'
 import { useAppData } from '../data.js'
 import { useI18n } from '../i18n.js'
 import { useRouter } from '../router.js'
@@ -67,9 +68,14 @@ export function MoveSheet({ request, onClose }: { request: Request; onClose: () 
                   />
                   <span className="radio" />
                   <span className="board-option-name">{board.name}</span>
-                  <span className="muted">
-                    {board.settings.agent?.enabled ? board.settings.agent.name : t('move.noAgent')}
-                  </span>
+                  {board.settings.agent?.enabled ? (
+                    <span className="board-option-agent">
+                      <AgentAvatar imageUrl={agentPicture(board)} size="xs" />
+                      {board.settings.agent.name}
+                    </span>
+                  ) : (
+                    <span className="muted">{t('move.noAgent')}</span>
+                  )}
                 </label>
               ))}
             </div>

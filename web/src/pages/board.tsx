@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react'
 import type { Board, Request } from '../api.js'
 import { Icon } from '../components/icons.js'
+import { agentPicture } from '../agent.js'
 import {
+  AgentAvatar,
+  AgentTag,
   Avatar,
   BarSkeleton,
   Empty,
@@ -100,10 +103,9 @@ export function BoardPage({ boardId }: { boardId: string }) {
         </div>
         {board.settings.agent?.enabled ? (
           <span className="agent-badge" title={t('board.agent')}>
-            <span className="avatar agent-avatar" aria-hidden="true">
-              {board.settings.agent.name.charAt(0).toUpperCase() || 'A'}
-            </span>
+            <AgentAvatar imageUrl={agentPicture(board)} size="sm" />
             {board.settings.agent.name}
+            <AgentTag />
             <span className="status-dot" />
           </span>
         ) : null}
@@ -379,8 +381,8 @@ function Card({ request }: { request: Request }) {
   let signal = null
   if (!done && request.lastVoice === 'agent') {
     signal = (
-      <div className="signal">
-        <span className="status-dot" />
+      <div className="signal agent">
+        <AgentAvatar imageUrl={agentPicture(board)} size="xs" />
         {t('card.agentReplied')}
       </div>
     )
@@ -438,7 +440,7 @@ function Card({ request }: { request: Request }) {
         {type ? <TypeTag color={type.color} label={type.label} /> : null}
         <span className="spacer" />
         {owner ? (
-          <span title={owner.name}>
+          <span className="card-owner" title={owner.name}>
             <Avatar person={owner} size="sm" />
           </span>
         ) : null}

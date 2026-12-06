@@ -3,6 +3,7 @@ import { api, type Board } from '../api.js'
 import { Icon } from '../components/icons.js'
 import { AgentAvatar, Toggle } from '../components/ui.js'
 import { useAppData } from '../data.js'
+import { isHttpUrl } from '../format.js'
 import { useI18n } from '../i18n.js'
 
 type Agent = NonNullable<Board['settings']['agent']>
@@ -10,16 +11,6 @@ type Agent = NonNullable<Board['settings']['agent']>
 interface TestState {
   state: 'idle' | 'running' | 'ok' | 'bad'
   text?: string
-}
-
-export function isHttpUrl(value?: string): boolean {
-  if (!value) return false
-  try {
-    const url = new URL(value)
-    return url.protocol === 'https:' || url.protocol === 'http:'
-  } catch {
-    return false
-  }
 }
 
 export function AgentSection({
