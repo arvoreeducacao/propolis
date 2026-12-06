@@ -41,7 +41,8 @@ describe('agent attachments', () => {
         ? new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'application/vnd.ms-excel' } })
         : new Response('<html>sign in</html>', { headers: { 'content-type': 'text/html' } }),
     )
-    const download = slackFileDownloader('test-bot-token', fetchImpl as typeof fetch)
+    const noWait = { waits: [], sleep: async () => undefined }
+    const download = slackFileDownloader('test-bot-token', fetchImpl as typeof fetch, noWait)
     expect(await download(SLACK_FILE, 10)).toEqual(new Uint8Array([1, 2, 3]))
     const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
     expect((init.headers as Record<string, string>).authorization).toBe('Bearer test-bot-token')
@@ -49,5 +50,42 @@ describe('agent attachments', () => {
     expect(await download(SLACK_FILE, 2)).toBeUndefined()
     expect(await download('https://example.com/sheet.xlsx', 10)).toBeUndefined()
     expect(await slackFileDownloader(undefined, fetchImpl as typeof fetch)(SLACK_FILE, 10)).toBeUndefined()
+  })
+
+  it('tries again while Slack is still processing a new file', async () => {
+    const answers = [
+      new Response('missing', { status: 404 }),
+      new Response('<html>sign in</html>', { headers: { 'content-type': 'text/html' } }),
+      new Response(new Uint8Array([7, 8]), { headers: { 'content-type': 'image/png' } }),
+    ]
+    const fetchImpl = vi.fn(async () => answers.shift() as Response)
+    const sleep = vi.fn(async () => undefined)
+    const download = slackFileDownloader('test-bot-token', fetchImpl as typeof fetch, {
+      waits: [1, 2, 3],
+      sleep,
+    })
+    expect(await download('https://files.slack.com/files-pri/T1-F3/shot.png', 10)).toEqual(
+      new Uint8Array([7, 8]),
+    )
+    expect(fetchImpl).toHaveBeenCalledTimes(3)
+    expect(sleep.mock.calls).toEqual([[1], [2]])
+  })
+
+  it('gives up after the last try and does not retry a file that is too large', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const failing = vi.fn(async () => new Response('missing', { status: 404 }))
+    const sleep = vi.fn(async () => undefined)
+    const retry = { waits: [1, 2], sleep }
+    expect(
+      await slackFileDownloader('test-bot-token', failing as typeof fetch, retry)(SLACK_FILE, 10),
+    ).toBeUndefined()
+    expect(failing).toHaveBeenCalledTimes(3)
+    expect(warn.mock.calls[0]?.[0]).toBe('slack file download failed after 3 attempts: status 404')
+    const big = vi.fn(async () => new Response(new Uint8Array(20)))
+    expect(
+      await slackFileDownloader('test-bot-token', big as typeof fetch, retry)(SLACK_FILE, 10),
+    ).toBeUndefined()
+    expect(big).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
   })
 })

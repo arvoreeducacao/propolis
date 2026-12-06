@@ -141,22 +141,54 @@ export async function prepareAttachments(
   return { parts, notes }
 }
 
+type DownloadAttempt = { data: Uint8Array } | { tooLarge: true } | { failed: string }
+
+export interface DownloadRetry {
+  waits: number[]
+  sleep: (ms: number) => Promise<void>
+}
+
+const DEFAULT_RETRY: DownloadRetry = {
+  waits: [2_000, 5_000, 10_000],
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+}
+
+async function attemptDownload(
+  url: string,
+  token: string,
+  maxBytes: number,
+  fetchImpl: typeof fetch,
+): Promise<DownloadAttempt> {
+  const response = await fetchImpl(url, {
+    headers: { authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+  }).catch((error: unknown) => (error instanceof Error ? error.name : 'fetch_error'))
+  if (typeof response === 'string') return { failed: response }
+  if (!response.ok) return { failed: `status ${response.status}` }
+  if ((response.headers.get('content-type') ?? '').startsWith('text/html') && !/\.html?$/i.test(url))
+    return { failed: 'html page' }
+  const length = Number(response.headers.get('content-length') ?? 0)
+  if (length > maxBytes) return { tooLarge: true }
+  const data = new Uint8Array(await response.arrayBuffer())
+  return data.byteLength > maxBytes ? { tooLarge: true } : { data }
+}
+
 export function slackFileDownloader(
   token: string | undefined,
   fetchImpl: typeof fetch = fetch,
+  retry: DownloadRetry = DEFAULT_RETRY,
 ): FileDownloader {
   return async (url, maxBytes) => {
     if (!token || !isSlackFileUrl(url)) return undefined
-    const response = await fetchImpl(url, {
-      headers: { authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
-    })
-    if (!response.ok) return undefined
-    if ((response.headers.get('content-type') ?? '').startsWith('text/html') && !/\.html?$/i.test(url))
-      return undefined
-    const length = Number(response.headers.get('content-length') ?? 0)
-    if (length > maxBytes) return undefined
-    const data = new Uint8Array(await response.arrayBuffer())
-    return data.byteLength > maxBytes ? undefined : data
+    let reason = ''
+    for (let attempt = 0; attempt <= retry.waits.length; attempt++) {
+      if (attempt > 0) await retry.sleep(retry.waits[attempt - 1] ?? 0)
+      const result = await attemptDownload(url, token, maxBytes, fetchImpl)
+      if ('data' in result) return result.data
+      if ('tooLarge' in result) return undefined
+      reason = result.failed
+    }
+    console.warn(`slack file download failed after ${retry.waits.length + 1} attempts: ${reason}`)
+    return undefined
   }
 }
