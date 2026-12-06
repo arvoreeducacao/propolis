@@ -27,7 +27,7 @@ import type { Notifier, NudgeItem } from '../notify.js'
 import { messages as ruleMessages } from '../rules/i18n.js'
 import { SLACK_MARKDOWN_LIMIT, type SlackApi } from './api.js'
 import { boardBotToken } from './board-app.js'
-import { requestCard } from './card.js'
+import { cardImages, requestCard } from './card.js'
 import type { Messages } from './messages.js'
 import {
   blockImages,
@@ -507,7 +507,7 @@ export function createHandlers(deps: HandlerDeps) {
     images: Attachment[],
     channel: string,
     threadTs: string,
-  ) {
+  ): Promise<Attachment[]> {
     const token = boardBotToken(request.boardId)
     const files: { name: string; data: Uint8Array }[] = []
     for (const image of images) {
@@ -516,8 +516,8 @@ export function createHandlers(deps: HandlerDeps) {
         .catch((error) => console.error('could not download a request image', errorText(error)))
       if (data) files.push({ name: image.name, data })
     }
-    if (files.length === 0) return
-    await api
+    if (files.length === 0) return []
+    return api
       .uploadFiles({
         channel,
         threadTs,
@@ -525,7 +525,10 @@ export function createHandlers(deps: HandlerDeps) {
         files,
         ...(token ? { token } : {}),
       })
-      .catch((error) => console.error('could not copy the request images to the thread', errorText(error)))
+      .catch((error) => {
+        console.error('could not copy the request images to the thread', errorText(error))
+        return []
+      })
   }
 
   async function postCard(created: Request): Promise<void> {
@@ -533,7 +536,7 @@ export function createHandlers(deps: HandlerDeps) {
     const board = getBoard(created.boardId)
     const channel = board?.settings.inputs.slackChannelId
     if (!board || !channel) return
-    const card = (withImages: boolean) =>
+    const card = (images: Attachment[]) =>
       requestCard(
         {
           request: created,
@@ -543,29 +546,23 @@ export function createHandlers(deps: HandlerDeps) {
           people: listPeople(),
           personById: getPerson,
         },
-        { withImages },
+        { images },
       )
     const sender = senderFor(board.id)
-    const full = card(true)
-    let threadTs: string | undefined
-    let imagesShown = full.images.length > 0
-    try {
-      threadTs = await api.postMessage({ channel, text: full.text, blocks: full.blocks, ...sender })
-    } catch (error) {
-      if (full.images.length === 0) throw error
-      console.error(
-        'could not show the request images in the card, posting them in the thread',
-        errorText(error),
-      )
-      const plain = card(false)
-      threadTs = await api.postMessage({ channel, text: plain.text, blocks: plain.blocks, ...sender })
-      imagesShown = false
-    }
+    const plain = card([])
+    const threadTs = await api.postMessage({ channel, text: plain.text, blocks: plain.blocks, ...sender })
     if (!threadTs) return
     const bound = bindSlackThread(created.id, { channel, threadTs, source: 'board' })
-    if (bound && full.images.length > 0 && !imagesShown) {
-      await copyImagesToThread(bound, full.images, channel, threadTs)
-    }
+    const images = cardImages(created)
+    if (!bound || images.length === 0) return
+    const shared = (await copyImagesToThread(bound, images, channel, threadTs)).filter(
+      (file) => cardImages({ ...created, attachments: [file] }).length > 0,
+    )
+    if (shared.length === 0 || !api.updateMessage) return
+    const full = card(shared)
+    await api
+      .updateMessage({ channel, ts: threadTs, text: full.text, blocks: full.blocks, ...sender })
+      .catch((error) => console.error('could not show the request images in the card', errorText(error)))
   }
 
   async function announceCreated(event: RequestEvent): Promise<void> {

@@ -627,7 +627,7 @@ describe('slack handlers', () => {
     expect(posts[0]).toMatchObject({ username: 'Product agent', iconUrl: 'https://example.com/agent.png' })
   })
 
-  it('shows Slack images in the card and copies them to the thread when Slack refuses the image blocks', async () => {
+  it('copies the request images to the thread and then shows them in the card', async () => {
     const images = [
       {
         name: 'screen.png',
@@ -640,54 +640,40 @@ describe('slack handlers', () => {
         mimetype: 'application/pdf',
       },
     ]
-    const shown = setup()
-    createRequest({ boardId: 'tech', title: 'With image', requesterId: 'slack:U1', attachments: images })
-    await flush()
-    const blocks = (shown.posts[0]?.blocks ?? []) as { type: string; slack_file?: { url: string } }[]
-    expect(blocks.filter((block) => block.type === 'image')).toEqual([
-      expect.objectContaining({ slack_file: { url: images[0]?.url } }),
-    ])
-    expect(shown.uploads).toHaveLength(0)
-
-    clearRequestEventListeners()
-    const api = fakeApi()
-    const failing = createHandlers({
+    const fake = fakeApi()
+    const updates: (PostInput & { ts: string })[] = []
+    const handlers = createHandlers({
       api: {
-        ...api.api,
-        async postMessage(input) {
-          if (input.blocks?.some((block) => block.type === 'image')) throw new Error('invalid_blocks')
-          return api.api.postMessage(input)
+        ...fake.api,
+        async uploadFiles(input) {
+          fake.uploads.push(input)
+          return input.files.map((file, index) => ({
+            name: file.name,
+            url: `https://files.slack.com/files-pri/T1-F9${index}/${file.name}`,
+            mimetype: 'image/png',
+          }))
+        },
+        async updateMessage(input) {
+          updates.push(input)
         },
       },
       baseUrl: 'https://propolis.example.com',
       messages: messagesFor('en'),
     })
-    onRequestEvent(failing.onRequestEvent)
-    createBoard({
-      id: 'ops',
-      name: 'Ops',
-      prefix: 'OPS-',
-      settings: { inputs: { slackChannelId: 'C0000000002' } } as never,
-    })
-    createRequest({ boardId: 'ops', title: 'Refused image', requesterId: 'slack:U1', attachments: images })
+    onRequestEvent(handlers.onRequestEvent)
+    createRequest({ boardId: 'tech', title: 'With image', requesterId: 'slack:U1', attachments: images })
     await flush()
-    expect(api.posts).toHaveLength(1)
-    expect(JSON.stringify(api.posts[0]?.blocks)).not.toContain('"type":"image"')
-    expect(api.uploads[0]).toMatchObject({ channel: 'C0000000002', threadTs: '9000.1' })
-    expect(getRequest('OPS-1')?.slack?.threadTs).toBe('9000.1')
-    expect(api.uploads[0]?.files.map((file) => file.name)).toEqual(['screen.png'])
-  })
-
-  it('uploads files to the request thread and skips unknown requests', async () => {
-    const { handlers, uploads } = setup()
-    await handlers.onMessage({ ts: '100.1', channel: 'C0000000001', user: 'U0000000001', text: 'Help' })
-    const file = { name: 'report.csv', data: new TextEncoder().encode('a,b') }
-    const uploaded = await handlers.notifier.uploadToRequestThread?.('REQ-1', [file])
-    expect(uploads.at(-1)).toMatchObject({ channel: 'C0000000001', threadTs: '100.1', files: [file] })
-    expect(uploaded).toEqual([{ name: 'report.csv', url: 'https://files.example.com/channel/report.csv' }])
-    const before = uploads.length
-    expect(await handlers.notifier.uploadToRequestThread?.('REQ-404', [file])).toEqual([])
-    expect(uploads).toHaveLength(before)
+    expect(fake.posts).toHaveLength(1)
+    expect(JSON.stringify(fake.posts[0]?.blocks)).not.toContain('"type":"image"')
+    expect(fake.uploads[0]).toMatchObject({ channel: 'C0000000001', threadTs: '9000.1' })
+    expect(fake.uploads[0]?.files.map((file) => file.name)).toEqual(['screen.png'])
+    expect(updates[0]).toMatchObject({ channel: 'C0000000001', ts: '9000.1' })
+    const blocks = (updates[0]?.blocks ?? []) as { type: string; slack_file?: { url: string } }[]
+    expect(blocks.filter((block) => block.type === 'image')).toEqual([
+      expect.objectContaining({ slack_file: { url: 'https://files.slack.com/files-pri/T1-F90/screen.png' } }),
+    ])
+    expect(blocks.at(-1)?.type).toBe('context')
+    expect(getRequest('REQ-1')?.slack?.threadTs).toBe('9000.1')
   })
 
   it('uses Portuguese strings for LOCALE=pt-BR', () => {

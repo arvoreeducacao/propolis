@@ -56,6 +56,7 @@ export interface SlackApi {
   permalink(channel: string, ts: string): Promise<string | undefined>
   downloadFile(url: string, maxBytes: number, token?: string): Promise<Uint8Array | undefined>
   uploadFiles(input: UploadInput): Promise<UploadedFile[]>
+  updateMessage?(input: PostInput & { ts: string }): Promise<void>
   openView?(triggerId: string, view: SlackView): Promise<void>
   updateView?(viewId: string, view: SlackView, hash?: string): Promise<void>
 }
@@ -111,6 +112,15 @@ export function createBoltApi(client: App['client']): SlackApi {
       if (length > maxBytes) return undefined
       const data = new Uint8Array(await response.arrayBuffer())
       return data.byteLength > maxBytes ? undefined : data
+    },
+    async updateMessage(input) {
+      await client.chat.update({
+        ...(input.token ? { token: input.token } : {}),
+        channel: input.channel,
+        ts: input.ts,
+        text: input.text,
+        ...(input.blocks ? { blocks: input.blocks as never } : {}),
+      })
     },
     async uploadFiles(input) {
       if (input.files.length === 0) return []
