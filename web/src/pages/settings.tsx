@@ -224,6 +224,7 @@ export function SettingsPage({ boardId }: { boardId: string }) {
               <div>
                 <div className="row-title">{t('settings.form.title')}</div>
                 <div className="row-sub">{t('settings.form.hint')}</div>
+                {settings.inputs.form !== false ? <FormLink boardId={boardId} /> : null}
               </div>
               <Toggle
                 checked={settings.inputs.form !== false}
@@ -453,6 +454,33 @@ export function SettingsPage({ boardId }: { boardId: string }) {
         <TokensSheet boardId={boardId} onClose={() => setTokensOpen(false)} onChange={tokens.reload} />
       ) : null}
     </>
+  )
+}
+
+function FormLink({ boardId }: { boardId: string }) {
+  const { t } = useI18n()
+  const [copied, setCopied] = useState(false)
+  const link = `${window.location.origin}/b/${encodeURIComponent(boardId)}/new`
+  return (
+    <div className="share-link">
+      <Icon name="link" size={13} />
+      <a className="share-link-url" href={link} target="_blank" rel="noreferrer">
+        {link.replace(/^https?:\/\//, '')}
+      </a>
+      <button
+        type="button"
+        className="button tiny"
+        aria-label={t('settings.form.copyLink')}
+        onClick={async () => {
+          await navigator.clipboard.writeText(link)
+          setCopied(true)
+          setTimeout(() => setCopied(false), 1800)
+        }}
+      >
+        <Icon name={copied ? 'check' : 'copy'} size={13} />
+        {copied ? t('common.copied') : t('common.copy')}
+      </button>
+    </div>
   )
 }
 

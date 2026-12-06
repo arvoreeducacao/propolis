@@ -7,6 +7,17 @@ interface Providers {
   google: boolean
 }
 
+export const NEXT_PAGE_KEY = 'propolis-next'
+
+function rememberPage() {
+  const page = `${window.location.pathname}${window.location.search}`
+  try {
+    if (page !== '/') sessionStorage.setItem(NEXT_PAGE_KEY, page)
+  } catch {
+    return
+  }
+}
+
 export function SignInPage() {
   const { t } = useI18n()
   const [providers, setProviders] = useState<Providers | undefined>()
@@ -36,13 +47,13 @@ export function SignInPage() {
           <p className="lede">{slackOnly ? t('signin.lede') : t('signin.googleLede')}</p>
         </div>
         {providers.google && (
-          <a className="signin-button" href="/auth/google/start">
+          <a className="signin-button" href="/auth/google/start" onClick={rememberPage}>
             <Icon name="google" size={19} />
             {t('signin.googleButton')}
           </a>
         )}
         {providers.slack && (
-          <a className="signin-button" href="/auth/slack/start">
+          <a className="signin-button" href="/auth/slack/start" onClick={rememberPage}>
             <Icon name="slack" size={19} />
             {t('signin.button')}
           </a>

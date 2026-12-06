@@ -6,7 +6,19 @@ import { createBoltApi } from './api.js'
 import { createDirectory, setSlackDirectory } from './directory.js'
 import { createHandlers } from './handlers.js'
 import { messagesFor } from './messages.js'
+import {
+  BOARD_ACTION,
+  createShortcuts,
+  GLOBAL_SHORTCUT,
+  MESSAGE_SHORTCUT,
+  MODAL_CALLBACK,
+  type SubmittedView,
+} from './shortcuts.js'
 import type { SlackMessageEvent } from './text.js'
+
+function logShortcutError(error: unknown): void {
+  console.error('slack shortcut failed', error instanceof Error ? error.message : error)
+}
 
 export async function startSlack(config: Config): Promise<void> {
   const { botToken, appToken } = config.slack
@@ -17,14 +29,65 @@ export async function startSlack(config: Config): Promise<void> {
   const app = new App({ token: botToken, appToken, socketMode: true })
   const api = createBoltApi(app.client)
   const identity = await app.client.auth.test()
+  const messages = messagesFor(process.env.LOCALE)
   const handlers = createHandlers({
     api,
     baseUrl: config.baseUrl,
     botUserId: identity.user_id,
-    messages: messagesFor(process.env.LOCALE),
+    messages,
+  })
+  const shortcuts = createShortcuts({
+    api,
+    baseUrl: config.baseUrl,
+    messages,
+    ensurePerson: handlers.ensurePerson,
+    plainText: handlers.plainText,
   })
   app.event('message', async ({ event }) => {
     await handlers.onMessage(event as unknown as SlackMessageEvent)
+  })
+  app.shortcut(GLOBAL_SHORTCUT, async ({ ack, shortcut }) => {
+    await ack()
+    await shortcuts.openGlobal({ triggerId: shortcut.trigger_id }).catch(logShortcutError)
+  })
+  app.shortcut(MESSAGE_SHORTCUT, async ({ ack, shortcut }) => {
+    await ack()
+    if (shortcut.type !== 'message_action') return
+    const message = shortcut.message as { ts: string; thread_ts?: string; text?: string; user?: string; bot_id?: string }
+    await shortcuts
+      .openFromMessage({
+        triggerId: shortcut.trigger_id,
+        message: {
+          channel: shortcut.channel.id,
+          ts: message.ts,
+          threadTs: message.thread_ts,
+          text: message.text,
+          user: message.user,
+          botId: message.bot_id,
+        },
+      })
+      .catch(logShortcutError)
+  })
+  app.action(BOARD_ACTION, async ({ ack, body, action }) => {
+    await ack()
+    if (body.type !== 'block_actions' || !body.view || action.type !== 'static_select') return
+    const boardId = action.selected_option?.value
+    if (!boardId) return
+    await shortcuts
+      .changeBoard({ viewId: body.view.id, hash: body.view.hash, view: body.view as SubmittedView, boardId })
+      .catch(logShortcutError)
+  })
+  app.view(MODAL_CALLBACK, async ({ ack, body, view }) => {
+    const result = await shortcuts.submit({ userId: body.user.id, view: view as SubmittedView }).catch((error) => {
+      logShortcutError(error)
+      return undefined
+    })
+    if (result?.errors) {
+      await ack({ response_action: 'errors', errors: result.errors })
+      return
+    }
+    await ack()
+    await result?.after?.()
   })
   onRequestEvent(handlers.onRequestEvent)
   setNotifier(handlers.notifier)

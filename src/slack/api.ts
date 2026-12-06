@@ -38,6 +38,8 @@ export interface UploadedFile {
   url: string
 }
 
+export type SlackView = Record<string, unknown>
+
 export interface SlackApi {
   postMessage(input: PostInput): Promise<string | undefined>
   openDirectMessage(slackUserId: string): Promise<string | undefined>
@@ -47,6 +49,8 @@ export interface SlackApi {
   permalink(channel: string, ts: string): Promise<string | undefined>
   downloadFile(url: string, maxBytes: number): Promise<Uint8Array | undefined>
   uploadFiles(input: UploadInput): Promise<UploadedFile[]>
+  openView?(triggerId: string, view: SlackView): Promise<void>
+  updateView?(viewId: string, view: SlackView, hash?: string): Promise<void>
 }
 
 function isSlackFileUrl(value: string): boolean {
@@ -156,6 +160,12 @@ export function createBoltApi(client: App['client']): SlackApi {
         if (!cursor) break
       }
       return members
+    },
+    async openView(triggerId, view) {
+      await client.views.open({ trigger_id: triggerId, view: view as never })
+    },
+    async updateView(viewId, view, hash) {
+      await client.views.update({ view_id: viewId, hash, view: view as never })
     },
   }
 }
