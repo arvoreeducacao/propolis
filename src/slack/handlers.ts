@@ -50,9 +50,18 @@ export interface HandlerDeps {
   messages: Messages
 }
 
-function tokenFor(boardId: string): { token?: string } {
+export interface BoardSender {
+  token?: string
+  username?: string
+  iconUrl?: string
+}
+
+export function senderFor(boardId: string): BoardSender {
   const token = boardBotToken(boardId)
-  return token ? { token } : {}
+  if (token) return { token }
+  const agent = getBoard(boardId)?.settings.agent
+  if (!agent?.enabled || !agent.slackUsername) return {}
+  return { username: agent.slackUsername, ...(agent.slackIconUrl ? { iconUrl: agent.slackIconUrl } : {}) }
 }
 
 export const RESOLVE_ACTION = 'propolis_resolve'
@@ -167,9 +176,14 @@ export function createHandlers(deps: HandlerDeps) {
     return [...files, ...blockImages(event.blocks)]
   }
 
-  async function confirm(channel: string, threadTs: string, text: string, token?: string): Promise<void> {
+  async function confirm(
+    channel: string,
+    threadTs: string,
+    text: string,
+    sender: BoardSender = {},
+  ): Promise<void> {
     try {
-      await api.postMessage({ channel, threadTs, text, ...(token ? { token } : {}) })
+      await api.postMessage({ channel, threadTs, text, ...sender })
     } catch (error) {
       console.error('could not post confirmation', errorText(error))
     }
@@ -219,7 +233,7 @@ export function createHandlers(deps: HandlerDeps) {
       event.channel,
       event.ts,
       messages.requestCreated(request.id, `${baseUrl}/r/${request.id}`),
-      token,
+      source === 'dm' ? (token ? { token } : {}) : senderFor(boardId),
     )
   }
 
@@ -287,6 +301,7 @@ export function createHandlers(deps: HandlerDeps) {
             event.user as string,
             quoteForSlack(slackText.trim() || messages.attachmentsOnly),
           ),
+          ...senderFor(boardId),
         })
       } catch (error) {
         console.error('could not open the direct message in the board channel', errorText(error))
@@ -312,7 +327,12 @@ export function createHandlers(deps: HandlerDeps) {
         externalReference: reference,
       })
       if (!created) return
-      await confirm(channel, rootTs, messages.requestCreated(request.id, `${baseUrl}/r/${request.id}`))
+      await confirm(
+        channel,
+        rootTs,
+        messages.requestCreated(request.id, `${baseUrl}/r/${request.id}`),
+        senderFor(boardId),
+      )
       const threadUrl = await api.permalink(channel, rootTs).catch(() => undefined)
       await confirm(event.channel, event.ts, messages.directMessageMoved(request.id, channel, threadUrl))
     } finally {
@@ -429,7 +449,7 @@ export function createHandlers(deps: HandlerDeps) {
       channel: request.slack.channel,
       threadTs: request.slack.threadTs,
       text: messages.requestClosed(request.resolution, actor?.name),
-      ...tokenFor(request.boardId),
+      ...senderFor(request.boardId),
     })
   }
 
@@ -458,11 +478,11 @@ export function createHandlers(deps: HandlerDeps) {
         channel: request.slack.channel,
         threadTs: request.slack.threadTs,
         text,
-        ...tokenFor(request.boardId),
+        ...senderFor(request.boardId),
       })
     },
     async postToChannel({ channel, text, threadTs, boardId }) {
-      const ts = await api.postMessage({ channel, text, threadTs, ...(boardId ? tokenFor(boardId) : {}) })
+      const ts = await api.postMessage({ channel, text, threadTs, ...(boardId ? senderFor(boardId) : {}) })
       if (!ts) throw new Error('slack did not return a message timestamp')
       return ts
     },
