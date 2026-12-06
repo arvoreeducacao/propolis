@@ -1,7 +1,15 @@
 export type Locale = 'en' | 'pt-BR'
 
 interface Messages {
-  nudge(count: number, days: number, lines: string[]): string
+  nudge(count: number, days: number): string
+  escalation(count: number, days: number): string
+  resolveButton: string
+  passButton: string
+  actionResult(
+    result: 'resolved' | 'passed' | 'not_allowed' | 'closed' | 'nobody',
+    requestId: string,
+    ownerName?: string,
+  ): string
   replyNotice(requestId: string, title: string, text: string): string
   autoCloseWarning(): string
   autoCloseNote(days: number): string
@@ -12,8 +20,20 @@ interface Messages {
 }
 
 const en: Messages = {
-  nudge: (count, days, lines) =>
-    `You have ${count} open ${count === 1 ? 'request' : 'requests'} with no movement for ${days}+ days:\n${lines.join('\n')}`,
+  nudge: (count, days) =>
+    `You have ${count} open ${count === 1 ? 'request' : 'requests'} with no movement for ${days}+ days:`,
+  escalation: (count, days) =>
+    `${count} ${count === 1 ? 'request has' : 'requests have'} had no movement for ${days}+ days:`,
+  resolveButton: 'Resolve',
+  passButton: 'Pass',
+  actionResult: (result, requestId, ownerName) =>
+    ({
+      resolved: `${requestId} resolved.`,
+      passed: `${requestId} passed to ${ownerName ?? 'the next person'}.`,
+      not_allowed: `Only the owner of ${requestId} or an operator can do that.`,
+      closed: `${requestId} is already closed.`,
+      nobody: `Nobody else in the rotation can take ${requestId} now.`,
+    })[result],
   nudgeLine: (requestId, title, stage, idleDays) => `- ${requestId} ${title} (${stage}, ${idleDays}d idle)`,
   replyNotice: (requestId, title, text) => `The requester replied on ${requestId} "${title}":\n${text}`,
   autoCloseWarning: () =>
@@ -26,8 +46,20 @@ const en: Messages = {
 }
 
 const ptBR: Messages = {
-  nudge: (count, days, lines) =>
-    `Você tem ${count} ${count === 1 ? 'pedido aberto parado' : 'pedidos abertos parados'} há ${days}+ dias:\n${lines.join('\n')}`,
+  nudge: (count, days) =>
+    `Você tem ${count} ${count === 1 ? 'pedido aberto parado' : 'pedidos abertos parados'} há ${days}+ dias:`,
+  escalation: (count, days) =>
+    `${count} ${count === 1 ? 'pedido está parado' : 'pedidos estão parados'} há ${days}+ dias:`,
+  resolveButton: 'Resolver',
+  passButton: 'Passar',
+  actionResult: (result, requestId, ownerName) =>
+    ({
+      resolved: `${requestId} resolvido.`,
+      passed: `${requestId} passou para ${ownerName ?? 'a próxima pessoa'}.`,
+      not_allowed: `Só quem cuida de ${requestId} ou um operador pode fazer isso.`,
+      closed: `${requestId} já está encerrado.`,
+      nobody: `Ninguém mais do rodízio pode pegar ${requestId} agora.`,
+    })[result],
   nudgeLine: (requestId, title, stage, idleDays) => `- ${requestId} ${title} (${stage}, ${idleDays}d parado)`,
   replyNotice: (requestId, title, text) => `Quem pediu respondeu em ${requestId} "${title}":\n${text}`,
   autoCloseWarning: () =>

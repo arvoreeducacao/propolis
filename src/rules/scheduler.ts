@@ -3,13 +3,16 @@ import { listBoards } from '../domain/boards.js'
 import { onRequestEvent } from '../domain/events.js'
 import { addInternalNote, changeStage, listRequests } from '../domain/requests.js'
 import type { Board, Request, RequestEvent } from '../domain/types.js'
-import { notifier } from '../notify.js'
+import { type NudgeItem, notifier, sendNudge } from '../notify.js'
 import {
   autoCloseDecision,
   inWorkWindow,
   needsStillNeededQuestion,
+  nudgeHourReached,
   shouldNotifyReply,
   stalledByOwner,
+  stalledForOperators,
+  workWindowOf,
 } from './decisions.js'
 import { messages } from './i18n.js'
 import { addMark, latestMark } from './marks.js'
@@ -28,23 +31,42 @@ async function postNotice(request: Request, text: string): Promise<void> {
   addInternalNote(request.id, messages().noticeRecord(text))
 }
 
+const MAX_NUDGE_ITEMS = 15
+
+function onceToday(markKey: string, rule: string, now: Date, timeZone: string): boolean {
+  const last = latestMark(markKey, rule)
+  const today = localParts(now, timeZone).dateKey
+  if (last && localParts(new Date(last), timeZone).dateKey === today) return false
+  addMark(markKey, rule, now)
+  return true
+}
+
+function nudgeItems(board: Board, entries: { request: Request; idleDays: number }[]): NudgeItem[] {
+  const text = messages()
+  return entries.slice(0, MAX_NUDGE_ITEMS).map(({ request, idleDays }) => ({
+    requestId: request.id,
+    line: text.nudgeLine(request.id, request.title, request.stage, idleDays),
+    canPass: board.settings.rotation.length > 1,
+  }))
+}
+
 async function runNudges(board: Board, now: Date): Promise<void> {
-  const { nudgeAtHour, nudgeAfterDays } = board.settings.rules
+  const { nudgeAtHour, nudgeAfterDays, escalateAfterDays, operators } = board.settings.rules
   if (nudgeAtHour === undefined || !nudgeAfterDays) return
-  if (!inWorkWindow(now, timeZoneOf(board), nudgeAtHour)) return
-  const today = localParts(now, timeZoneOf(board)).dateKey
+  const timeZone = timeZoneOf(board)
+  if (!nudgeHourReached(now, timeZone, nudgeAtHour, workWindowOf(board.settings.rules).end)) return
   const text = messages()
   const grouped = stalledByOwner(listRequests({ boardId: board.id, open: true }), now, nudgeAfterDays)
   for (const [ownerId, entries] of grouped) {
-    const markKey = `owner:${ownerId}`
-    const rule = `nudge:${board.id}`
-    const last = latestMark(markKey, rule)
-    if (last && localParts(new Date(last), timeZoneOf(board)).dateKey === today) continue
-    addMark(markKey, rule, now)
-    const lines = entries.map(({ request, idleDays }) =>
-      text.nudgeLine(request.id, request.title, request.stage, idleDays),
-    )
-    await notifier().sendDirectMessage(ownerId, text.nudge(entries.length, nudgeAfterDays, lines))
+    if (!onceToday(`owner:${ownerId}`, `nudge:${board.id}`, now, timeZone)) continue
+    await sendNudge(ownerId, text.nudge(entries.length, nudgeAfterDays), nudgeItems(board, entries))
+  }
+  if (!escalateAfterDays || !operators?.length) return
+  const late = stalledForOperators(grouped, escalateAfterDays)
+  if (late.length === 0) return
+  for (const operatorId of operators) {
+    if (!onceToday(`operator:${operatorId}`, `escalate:${board.id}`, now, timeZone)) continue
+    await sendNudge(operatorId, text.escalation(late.length, escalateAfterDays), nudgeItems(board, late))
   }
 }
 
@@ -95,9 +117,8 @@ async function runStillNeeded(board: Board, now: Date): Promise<void> {
 
 export async function runRulesTick(now: Date = new Date()): Promise<void> {
   for (const board of listBoards()) {
-    const timeZone = timeZoneOf(board)
-    const hour = board.settings.rules.nudgeAtHour ?? 9
-    if (!inWorkWindow(now, timeZone, hour)) continue
+    const window = workWindowOf(board.settings.rules)
+    if (!inWorkWindow(now, timeZoneOf(board), window.start, window.end)) continue
     for (const run of [runNudges, runAutoClose, runStillNeeded]) {
       try {
         await run(board, now)

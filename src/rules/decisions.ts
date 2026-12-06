@@ -4,10 +4,23 @@ import { businessDaysBetween, elapsedDays, localParts } from './time.js'
 export const WORK_WINDOW_HOURS = 4
 export const REPLY_DEBOUNCE_MS = 10 * 60_000
 
-export function inWorkWindow(now: Date, timeZone: string, startHour: number): boolean {
+export function inWorkWindow(now: Date, timeZone: string, startHour: number, endHour?: number): boolean {
   const parts = localParts(now, timeZone)
   if (parts.weekday === 0 || parts.weekday === 6) return false
-  return parts.hour >= startHour && parts.hour < startHour + WORK_WINDOW_HOURS
+  return parts.hour >= startHour && parts.hour < (endHour ?? startHour + WORK_WINDOW_HOURS)
+}
+
+export function workWindowOf(rules: { nudgeAtHour?: number; workHours?: { start: number; end: number } }): {
+  start: number
+  end: number
+} {
+  if (rules.workHours) return rules.workHours
+  const start = rules.nudgeAtHour ?? 9
+  return { start, end: start + WORK_WINDOW_HOURS }
+}
+
+export function nudgeHourReached(now: Date, timeZone: string, nudgeAtHour: number, endHour: number): boolean {
+  return inWorkWindow(now, timeZone, nudgeAtHour, Math.max(endHour, nudgeAtHour + 1))
 }
 
 export function stalledByOwner(
@@ -63,6 +76,13 @@ export function needsStillNeededQuestion(input: {
 
 export function shouldNotifyReply(lastNotifiedAt: number | undefined, nowMs: number): boolean {
   return lastNotifiedAt === undefined || nowMs - lastNotifiedAt >= REPLY_DEBOUNCE_MS
+}
+
+export function stalledForOperators(
+  grouped: Map<string, { request: Request; idleDays: number }[]>,
+  afterDays: number,
+): { request: Request; idleDays: number }[] {
+  return [...grouped.values()].flat().filter((entry) => entry.idleDays >= afterDays)
 }
 
 export function pickNextMember(

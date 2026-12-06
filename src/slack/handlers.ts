@@ -22,11 +22,12 @@ import {
   setActivitySlackTs,
 } from '../domain/requests.js'
 import type { Activity, Request, RequestEvent } from '../domain/types.js'
-import type { Notifier } from '../notify.js'
+import type { Notifier, NudgeItem } from '../notify.js'
+import { messages as ruleMessages } from '../rules/i18n.js'
 import type { SlackApi } from './api.js'
+import { boardBotToken } from './board-app.js'
 import type { Messages } from './messages.js'
 import {
-  type SlackMessageEvent,
   blockImages,
   blocksText,
   convertMentions,
@@ -36,6 +37,7 @@ import {
   isAcceptedBotPost,
   isThreadReply,
   quoteForSlack,
+  type SlackMessageEvent,
   slackToPlain,
   titleFromText,
   voiceFor,
@@ -46,6 +48,46 @@ export interface HandlerDeps {
   baseUrl: string
   botUserId?: string
   messages: Messages
+}
+
+function tokenFor(boardId: string): { token?: string } {
+  const token = boardBotToken(boardId)
+  return token ? { token } : {}
+}
+
+export const RESOLVE_ACTION = 'propolis_resolve'
+export const PASS_ACTION = 'propolis_pass'
+
+function nudgeButton(
+  text: string,
+  actionId: string,
+  value: string,
+  primary = false,
+): Record<string, unknown> {
+  return {
+    type: 'button',
+    action_id: actionId,
+    text: { type: 'plain_text', text },
+    value,
+    ...(primary ? { style: 'primary' } : {}),
+  }
+}
+
+export function nudgeBlocks(text: string, items: NudgeItem[]): Record<string, unknown>[] {
+  const labels = ruleMessages()
+  const blocks: Record<string, unknown>[] = [{ type: 'section', text: { type: 'mrkdwn', text } }]
+  for (const item of items) {
+    blocks.push({ type: 'section', text: { type: 'mrkdwn', text: item.line } })
+    blocks.push({
+      type: 'actions',
+      block_id: `nudge:${item.requestId}`,
+      elements: [
+        nudgeButton(labels.resolveButton, RESOLVE_ACTION, item.requestId, true),
+        ...(item.canPass ? [nudgeButton(labels.passButton, PASS_ACTION, item.requestId)] : []),
+      ],
+    })
+  }
+  return blocks
 }
 
 const MIRRORED_ORIGINS = new Set<Activity['origin']>(['board', 'agent', 'api'])
@@ -125,9 +167,9 @@ export function createHandlers(deps: HandlerDeps) {
     return [...files, ...blockImages(event.blocks)]
   }
 
-  async function confirm(channel: string, threadTs: string, text: string): Promise<void> {
+  async function confirm(channel: string, threadTs: string, text: string, token?: string): Promise<void> {
     try {
-      await api.postMessage({ channel, threadTs, text })
+      await api.postMessage({ channel, threadTs, text, ...(token ? { token } : {}) })
     } catch (error) {
       console.error('could not post confirmation', errorText(error))
     }
@@ -157,6 +199,7 @@ export function createHandlers(deps: HandlerDeps) {
   }
 
   async function intake(event: SlackMessageEvent, boardId: string, source: 'channel' | 'dm'): Promise<void> {
+    const token = boardBotToken(boardId)
     const requesterId = await ensurePerson(event.user as string)
     const text = await plainText(blocksText(event.blocks) || event.text || '')
     const files = attachmentsOf(event)
@@ -172,7 +215,12 @@ export function createHandlers(deps: HandlerDeps) {
       slack: { channel: event.channel, threadTs: event.ts, source },
       origin: 'slack',
     })
-    await confirm(event.channel, event.ts, messages.requestCreated(request.id, `${baseUrl}/r/${request.id}`))
+    await confirm(
+      event.channel,
+      event.ts,
+      messages.requestCreated(request.id, `${baseUrl}/r/${request.id}`),
+      token,
+    )
   }
 
   async function forwardFiles(event: SlackMessageEvent, channel: string, threadTs: string) {
@@ -279,7 +327,7 @@ export function createHandlers(deps: HandlerDeps) {
   }
 
   async function handleDirect(event: SlackMessageEvent): Promise<void> {
-    const board = boardsWithDirectMessages()[0]
+    const board = boardsWithDirectMessages().find((candidate) => !candidate.settings.inputs.slackApp)
     if (!board) {
       await confirm(event.channel, event.ts, messages.directMessagesDisabled)
       return
@@ -305,6 +353,20 @@ export function createHandlers(deps: HandlerDeps) {
     }
   }
 
+  async function onRelayedMessage(boardId: string, event: SlackMessageEvent): Promise<void> {
+    if (ignoreReason(event, undefined)) return
+    try {
+      if (isThreadReply(event)) {
+        const request = findRequestBySlackThread(event.channel, event.thread_ts as string)
+        if (request?.boardId === boardId) await handleReply(event)
+        return
+      }
+      await intake(event, boardId, 'dm')
+    } catch (error) {
+      console.error('relayed slack message failed', errorText(error))
+    }
+  }
+
   async function mirrorComment(event: RequestEvent, forced?: { withAttachments: boolean }): Promise<void> {
     const { request, activity } = event
     if (activity?.kind !== 'message' || activity.slackTs) return
@@ -326,10 +388,11 @@ export function createHandlers(deps: HandlerDeps) {
     const asBot =
       activity.voice === 'agent' || isDirectMessageChannel(slack.channel) || !actor?.slackUserToken
     const agent = activity.voice === 'agent' ? getBoard(request.boardId)?.settings.agent : undefined
+    const boardToken = boardBotToken(request.boardId)
 
     const work = (async () => {
       let ts: string | undefined
-      if (!asBot && actor?.slackUserToken) {
+      if (!asBot && !boardToken && actor?.slackUserToken) {
         try {
           ts = await api.postMessage({
             channel: slack.channel,
@@ -346,6 +409,7 @@ export function createHandlers(deps: HandlerDeps) {
           channel: slack.channel,
           threadTs: slack.threadTs,
           text,
+          ...(boardToken ? { token: boardToken } : {}),
           username: activity.voice === 'agent' ? agent?.slackUsername : actor?.name,
           iconUrl: activity.voice === 'agent' ? agent?.slackIconUrl : actor?.avatarUrl,
         })
@@ -365,6 +429,7 @@ export function createHandlers(deps: HandlerDeps) {
       channel: request.slack.channel,
       threadTs: request.slack.threadTs,
       text: messages.requestClosed(request.resolution, actor?.name),
+      ...tokenFor(request.boardId),
     })
   }
 
@@ -380,12 +445,23 @@ export function createHandlers(deps: HandlerDeps) {
       const channel = await api.openDirectMessage(person.slackUserId)
       if (channel) await api.postMessage({ channel, text })
     },
+    async sendNudge(personId, text, items) {
+      const person = getPerson(personId)
+      if (!person?.slackUserId) return
+      const channel = await api.openDirectMessage(person.slackUserId)
+      if (channel) await api.postMessage({ channel, text, blocks: nudgeBlocks(text, items) })
+    },
     async postToRequestThread(requestId, text) {
       const request = getRequest(requestId)
       if (!request?.slack) return
-      await api.postMessage({ channel: request.slack.channel, threadTs: request.slack.threadTs, text })
+      await api.postMessage({
+        channel: request.slack.channel,
+        threadTs: request.slack.threadTs,
+        text,
+        ...tokenFor(request.boardId),
+      })
     },
   }
 
-  return { onMessage, onRequestEvent, notifier, ensurePerson, plainText }
+  return { onMessage, onRelayedMessage, onRequestEvent, notifier, ensurePerson, plainText }
 }
