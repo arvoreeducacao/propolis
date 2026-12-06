@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { issueApiToken } from '../domain/api-tokens.js'
 import { openDatabase, setDatabase } from '../db/database.js'
+import { issueApiToken } from '../domain/api-tokens.js'
 import { createBoard, defaultSettings } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
 import { createRequest, getRequestOrThrow, listActivities } from '../domain/requests.js'
@@ -8,11 +8,17 @@ import { mcpRoutes } from './routes.js'
 
 let nextId = 1
 
-async function call(token: string | undefined, method: string, params: Record<string, unknown> = {}) {
+async function call(
+  token: string | undefined,
+  method: string,
+  params: Record<string, unknown> = {},
+  extra: Record<string, string> = {},
+) {
   const app = mcpRoutes({} as never)
   const headers: Record<string, string> = {
     'content-type': 'application/json',
     accept: 'application/json, text/event-stream',
+    ...extra,
   }
   if (token) headers.authorization = `Bearer ${token}`
   const response = await app.request('/', {
@@ -23,8 +29,13 @@ async function call(token: string | undefined, method: string, params: Record<st
   return response
 }
 
-async function tool(token: string, name: string, args: Record<string, unknown>) {
-  const response = await call(token, 'tools/call', { name, arguments: args })
+async function tool(
+  token: string,
+  name: string,
+  args: Record<string, unknown>,
+  extra: Record<string, string> = {},
+) {
+  const response = await call(token, 'tools/call', { name, arguments: args }, extra)
   const body = (await response.json()) as {
     result?: { content: { text: string }[]; isError?: boolean }
     error?: { message: string }
@@ -74,11 +85,16 @@ describe('mcp server', () => {
     const body = (await response.json()) as { result: { tools: { name: string }[] } }
     expect(body.result.tools.map((item) => item.name).sort()).toEqual([
       'assign_request',
+      'close_request',
       'comment_request',
       'create_request',
       'get_request',
       'handoff_request',
+      'link_pull_request',
       'list_requests',
+      'mark_duplicate',
+      'send_for_validation',
+      'start_work',
       'update_request_status',
     ])
   })
@@ -162,5 +178,83 @@ describe('mcp server', () => {
       resolution: 'resolved',
     })
     expect(result.isError).toBe(true)
+  })
+
+  describe('service tokens and work tools', () => {
+    const service = 'service-token-for-tests'
+    const as = { 'x-propolis-actor-email': 'ana@example.com' }
+
+    beforeEach(() => {
+      process.env.MCP_SERVICE_TOKENS = `other, ${service}`
+    })
+
+    function newRequest(title = 'Report is blank') {
+      return createRequest({ boardId: 'tech', title, requesterId: 'slack:U1', origin: 'api' })
+    }
+
+    it('accepts a service token and keeps rejecting unknown ones', async () => {
+      expect((await call(service, 'tools/list')).status).toBe(200)
+      expect((await call('not-listed', 'tools/list')).status).toBe(401)
+    })
+
+    it('starts work as the actor and refuses a request owned by someone else', async () => {
+      const request = newRequest()
+      const started = await tool(service, 'start_work', { id: request.id }, as)
+      expect(started.isError).toBe(false)
+      const after = getRequestOrThrow(request.id)
+      expect(after.ownerId).toBe('email:ana@example.com')
+      expect(after.stage).toBe('doing')
+      const other = await tool(
+        service,
+        'start_work',
+        { id: request.id },
+        { 'x-pedidos-actor-email': 'bia@example.com' },
+      )
+      expect(other.isError).toBe(true)
+    })
+
+    it('needs an actor to start work', async () => {
+      const result = await tool(service, 'start_work', { id: newRequest().id })
+      expect(result.isError).toBe(true)
+    })
+
+    it('links a pull request once and tells the requester on the first link', async () => {
+      const request = newRequest()
+      const url = 'https://github.com/acme/app/pull/7'
+      expect((await tool(service, 'link_pull_request', { id: request.id, url }, as)).isError).toBe(false)
+      await tool(service, 'link_pull_request', { id: request.id, url }, as)
+      const activities = listActivities(request.id)
+      expect(activities.filter((item) => item.kind === 'pull_request')).toHaveLength(1)
+      const messages = activities.filter((item) => item.kind === 'message')
+      expect(messages).toHaveLength(1)
+      expect(messages[0]?.voice).toBe('team')
+      expect(getRequestOrThrow(request.id).stage).toBe('doing')
+      expect(
+        (await tool(service, 'link_pull_request', { id: request.id, url: 'https://example.com/x' }, as))
+          .isError,
+      ).toBe(true)
+    })
+
+    it('sends for validation and closes', async () => {
+      const request = newRequest()
+      await tool(service, 'send_for_validation', { id: request.id }, as)
+      expect(getRequestOrThrow(request.id).stage).toBe('waiting_requester')
+      await tool(service, 'close_request', { id: request.id }, as)
+      const closed = getRequestOrThrow(request.id)
+      expect(closed.stage).toBe('done')
+      expect(closed.resolution).toBe('resolved')
+    })
+
+    it('marks a newer request as duplicate of an older open one', async () => {
+      const older = newRequest('Login fails')
+      const newer = newRequest('Cannot sign in')
+      expect(
+        (await tool(service, 'mark_duplicate', { id: older.id, canonical_id: newer.id }, as)).isError,
+      ).toBe(true)
+      expect(
+        (await tool(service, 'mark_duplicate', { id: newer.id, canonical_id: older.id }, as)).isError,
+      ).toBe(false)
+      expect(getRequestOrThrow(newer.id).resolution).toBe('duplicate')
+    })
   })
 })

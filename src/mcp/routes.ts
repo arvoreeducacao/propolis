@@ -1,17 +1,25 @@
+import { timingSafeEqual } from 'node:crypto'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { Config } from '../config.js'
 import { type ApiToken, verifyApiToken } from '../domain/api-tokens.js'
+import { findPersonByEmail, upsertEmailPerson } from '../domain/people.js'
 import {
-  ToolError,
+  type Actor,
   assignRequestTool,
+  closeRequestTool,
   commentRequestTool,
   createRequestTool,
   getRequestTool,
   handoffRequestTool,
+  linkPullRequestTool,
   listRequestsTool,
+  markDuplicateTool,
+  sendForValidationTool,
+  startWorkTool,
+  ToolError,
   updateStatusTool,
 } from './tools.js'
 
@@ -30,7 +38,7 @@ function run(operation: () => Record<string, unknown>): ToolResult {
   }
 }
 
-export function createMcpServer(token: ApiToken): McpServer {
+export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
   const server = new McpServer({ name: 'propolis', version: '0.1.0' })
   server.registerTool(
     'create_request',
@@ -67,7 +75,7 @@ export function createMcpServer(token: ApiToken): McpServer {
         internal: z.boolean().optional().describe('True for a team-only note'),
       },
     },
-    (input) => run(() => commentRequestTool(token, input)),
+    (input) => run(() => commentRequestTool(token, input, actor)),
   )
   server.registerTool(
     'update_request_status',
@@ -121,7 +129,100 @@ export function createMcpServer(token: ApiToken): McpServer {
     },
     (input) => run(() => assignRequestTool(token, input)),
   )
+  server.registerTool(
+    'start_work',
+    {
+      description:
+        'Assign the request to the person in the actor header and move it to doing. Call it right before changing code or data. Refuses a request owned by someone else.',
+      inputSchema: { id: z.string().describe('Request id') },
+    },
+    (input) => run(() => startWorkTool(token, actor, input)),
+  )
+  server.registerTool(
+    'link_pull_request',
+    {
+      description:
+        'Link a GitHub pull request to a request. The first link moves it to doing and tells the requester in plain words that the fix went to review.',
+      inputSchema: {
+        id: z.string().describe('Request id'),
+        url: z.string().url().describe('GitHub pull request URL'),
+      },
+    },
+    (input) => run(() => linkPullRequestTool(token, actor, input)),
+  )
+  server.registerTool(
+    'send_for_validation',
+    {
+      description:
+        'Tell the requester in the Slack thread that the fix is live and move the request to waiting_requester. It does not close the request.',
+      inputSchema: { id: z.string().describe('Request id') },
+    },
+    (input) => run(() => sendForValidationTool(token, actor, input)),
+  )
+  server.registerTool(
+    'close_request',
+    {
+      description: 'Close a request. Resolution defaults to resolved.',
+      inputSchema: {
+        id: z.string().describe('Request id'),
+        resolution: z.enum(['resolved', 'canceled', 'unanswered']).optional().describe('Why it closed'),
+      },
+    },
+    (input) => run(() => closeRequestTool(token, actor, input)),
+  )
+  server.registerTool(
+    'mark_duplicate',
+    {
+      description:
+        'Close a new request as a duplicate of an older open one and tell the requester in the Slack thread.',
+      inputSchema: {
+        id: z.string().describe('The new request to close'),
+        canonical_id: z.string().describe('The older open request that stays'),
+        reason: z.string().max(2000).optional().describe('One sentence for the requester'),
+      },
+    },
+    (input) => run(() => markDuplicateTool(token, actor, input)),
+  )
   return server
+}
+
+const ACTOR_HEADERS = ['x-propolis-actor-email', 'x-pedidos-actor-email']
+
+function serviceTokenMatches(raw: string): boolean {
+  const received = Buffer.from(raw)
+  return (process.env.MCP_SERVICE_TOKENS ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0)
+    .some((value) => {
+      const expected = Buffer.from(value)
+      return expected.length === received.length && timingSafeEqual(expected, received)
+    })
+}
+
+function actorFrom(headers: Headers): Actor | undefined {
+  const email = ACTOR_HEADERS.map((name) => headers.get(name)?.trim().toLowerCase()).find(
+    (value) => value && /^[^@\s]+@[^@\s]+$/.test(value),
+  )
+  if (!email) return undefined
+  const person = findPersonByEmail(email) ?? upsertEmailPerson({ email, name: email.split('@')[0] as string })
+  return { personId: person.id, name: person.name }
+}
+
+export function authenticate(
+  authorization: string | undefined,
+  headers: Headers,
+): { token: ApiToken; actor?: Actor } | undefined {
+  const raw = bearer(authorization)
+  if (!raw) return undefined
+  if (serviceTokenMatches(raw)) {
+    return {
+      token: { id: 'service', name: 'service', createdAt: new Date(0).toISOString() },
+      actor: actorFrom(headers),
+    }
+  }
+  const token = verifyApiToken(raw)
+  return token ? { token } : undefined
 }
 
 function bearer(header: string | undefined): string | undefined {
@@ -132,14 +233,13 @@ function bearer(header: string | undefined): string | undefined {
 export function mcpRoutes(_config: Config): Hono {
   const app = new Hono()
   app.all('*', async (c) => {
-    const raw = bearer(c.req.header('authorization'))
-    const token = raw ? verifyApiToken(raw) : undefined
-    if (!token) {
+    const auth = authenticate(c.req.header('authorization'), c.req.raw.headers)
+    if (!auth) {
       return c.json({ jsonrpc: '2.0', error: { code: -32001, message: 'Unauthorized' }, id: null }, 401, {
         'www-authenticate': 'Bearer',
       })
     }
-    const server = createMcpServer(token)
+    const server = createMcpServer(auth.token, auth.actor)
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
