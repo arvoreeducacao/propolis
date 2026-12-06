@@ -627,7 +627,7 @@ describe('slack handlers', () => {
     expect(posts[0]).toMatchObject({ username: 'Product agent', iconUrl: 'https://example.com/agent.png' })
   })
 
-  it('copies the request images to the thread and then shows them in the card', async () => {
+  it('copies the request images to the thread and then shows them in the card, retrying while Slack processes them', async () => {
     const images = [
       {
         name: 'screen.png',
@@ -642,6 +642,7 @@ describe('slack handlers', () => {
     ]
     const fake = fakeApi()
     const updates: (PostInput & { ts: string })[] = []
+    let attempts = 0
     const handlers = createHandlers({
       api: {
         ...fake.api,
@@ -654,11 +655,14 @@ describe('slack handlers', () => {
           }))
         },
         async updateMessage(input) {
+          attempts += 1
+          if (attempts === 1) throw new Error('invalid_blocks')
           updates.push(input)
         },
       },
       baseUrl: 'https://propolis.example.com',
       messages: messagesFor('en'),
+      cardImageWaits: [0, 0, 0],
     })
     onRequestEvent(handlers.onRequestEvent)
     createRequest({ boardId: 'tech', title: 'With image', requesterId: 'slack:U1', attachments: images })
@@ -667,6 +671,7 @@ describe('slack handlers', () => {
     expect(JSON.stringify(fake.posts[0]?.blocks)).not.toContain('"type":"image"')
     expect(fake.uploads[0]).toMatchObject({ channel: 'C0000000001', threadTs: '9000.1' })
     expect(fake.uploads[0]?.files.map((file) => file.name)).toEqual(['screen.png'])
+    expect(attempts).toBe(2)
     expect(updates[0]).toMatchObject({ channel: 'C0000000001', ts: '9000.1' })
     const blocks = (updates[0]?.blocks ?? []) as { type: string; slack_file?: { url: string } }[]
     expect(blocks.filter((block) => block.type === 'image')).toEqual([
