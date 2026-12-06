@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useId, useMemo, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useState } from 'react'
 import { Icon } from './icons.js'
 import { Skeleton } from './ui.js'
 
@@ -44,6 +44,10 @@ export function SearchList({
     return items.filter((item) => !needle || normalize(item.text).includes(needle)).slice(0, LIMIT)
   }, [items, query])
   const current = Math.min(active, Math.max(shown.length - 1, 0))
+
+  useEffect(() => {
+    document.getElementById(`${id}-${current}`)?.scrollIntoView({ block: 'nearest' })
+  }, [id, current])
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'ArrowDown') {

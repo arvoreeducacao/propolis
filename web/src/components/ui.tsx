@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { PublicPerson } from '../api.js'
 import { initials, type StageName } from '../format.js'
 import { useI18n } from '../i18n.js'
@@ -34,10 +34,24 @@ export function Avatar({
   )
 }
 
-export function AgentAvatar({ name }: { name: string }) {
+const AGENT_GLYPH = { sm: 11, md: 13, lg: 15, xl: 18 } as const
+
+export function AgentAvatar({
+  imageUrl,
+  size = 'md',
+}: {
+  imageUrl?: string
+  size?: keyof typeof AGENT_GLYPH
+}) {
+  const [broken, setBroken] = useState<string | undefined>(undefined)
+  const showImage = Boolean(imageUrl) && broken !== imageUrl
   return (
-    <span className="avatar agent-avatar" aria-hidden="true">
-      {initials(name).charAt(0)}
+    <span className={`avatar agent-avatar ${size === 'md' ? '' : size}`} aria-hidden="true">
+      {showImage ? (
+        <img src={imageUrl} alt="" referrerPolicy="no-referrer" onError={() => setBroken(imageUrl)} />
+      ) : (
+        <Icon name="sparkle" size={AGENT_GLYPH[size]} />
+      )}
     </span>
   )
 }
