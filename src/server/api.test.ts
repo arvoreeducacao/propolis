@@ -7,6 +7,7 @@ import { createSession, upsertSlackPerson } from '../domain/people.js'
 import { createRequest, getRequest, listActivities } from '../domain/requests.js'
 import type { BoardSettings } from '../domain/types.js'
 import { createDirectory, setSlackDirectory } from '../slack/directory.js'
+import { type SlackFileStore, setSlackFileStore } from '../slack/files.js'
 import type { SlackApi } from '../slack/api.js'
 import { apiRoutes } from './api.js'
 
@@ -50,6 +51,7 @@ function call(path: string, init: { method?: string; body?: unknown; as?: string
 describe('api', () => {
   beforeEach(() => {
     setSlackDirectory(undefined)
+    setSlackFileStore(undefined)
     openTestDatabase()
     clearRequestEventListeners()
     me = upsertSlackPerson({ slackUserId: 'U1', name: 'Ana Silva', slackUserToken: 'xoxp-secret' })
@@ -146,6 +148,65 @@ describe('api', () => {
       body: { boardId: 'tech', title: 'a', fields: { product: 'desktop' } },
     })
     expect(badOption.status).toBe(400)
+  })
+
+  it('stores form images privately in Slack and serves them only to signed-in people', async () => {
+    const stored: { boardId: string; names: string[] }[] = []
+    const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3])
+    const store: SlackFileStore = {
+      async upload(boardId, files) {
+        stored.push({ boardId, names: files.map((file) => file.name) })
+        return files.map((file, index) => ({
+          name: file.name,
+          url: `https://files.slack.com/files-pri/T1-F${index}/${file.name}`,
+          mimetype: 'image/png',
+          size: file.data.byteLength,
+        }))
+      },
+      async download(_boardId, url) {
+        return url.endsWith('.png') ? png : undefined
+      },
+    }
+    const form = () => {
+      const data = new FormData()
+      data.set(
+        'request',
+        JSON.stringify({ boardId: 'tech', title: 'Broken chart', fields: { product: 'web' } }),
+      )
+      data.append('images', new File([png], 'chart.png', { type: 'image/png' }))
+      return data
+    }
+    const send = (body: FormData, as = cookie) =>
+      api().request('/requests', { method: 'POST', headers: { cookie: `propolis_session=${as}` }, body })
+
+    expect((await send(form())).status).toBe(400)
+
+    setSlackFileStore(store)
+    expect(await (await call('/config', { as: '' })).json()).toMatchObject({ imageUploads: true })
+    const created = await send(form())
+    expect(created.status).toBe(201)
+    const request = (await created.json()) as { id: string }
+    expect(stored).toEqual([{ boardId: 'tech', names: ['chart.png'] }])
+    expect(getRequest(request.id)?.attachments?.[0]).toMatchObject({
+      name: 'chart.png',
+      url: 'https://files.slack.com/files-pri/T1-F0/chart.png',
+    })
+
+    const image = await call(`/requests/${request.id}/attachments/0`)
+    expect(image.status).toBe(200)
+    expect(image.headers.get('content-type')).toBe('image/png')
+    expect(image.headers.get('cache-control')).toContain('private')
+    expect(new Uint8Array(await image.arrayBuffer())).toEqual(png)
+    expect((await call(`/requests/${request.id}/attachments/0`, { as: '' })).status).toBe(401)
+    expect((await call(`/requests/${request.id}/attachments/5`)).status).toBe(404)
+
+    const svg = form()
+    svg.set('images', new File(['<svg/>'], 'x.svg', { type: 'image/svg+xml' }))
+    expect((await send(svg)).status).toBe(400)
+    const many = form()
+    for (let index = 0; index < 5; index++)
+      many.append('images', new File([png], `p${index}.png`, { type: 'image/png' }))
+    expect((await send(many)).status).toBe(400)
   })
 
   it('filters requests', async () => {

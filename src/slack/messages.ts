@@ -11,6 +11,15 @@ export interface Messages {
   attachmentsForwarded: string
   attachmentsOnly: string
   form: FormMessages
+  card: CardMessages
+}
+
+export interface CardMessages {
+  requester: string
+  type: string
+  open: string
+  replyHint: string
+  imagesInThread: string
 }
 
 export interface FormMessages {
@@ -69,6 +78,13 @@ const english: Messages = {
     boardGone: 'This board no longer takes requests from the form.',
     fromMessage: (url) => `From this Slack message: ${url}`,
   },
+  card: {
+    requester: 'Requested by',
+    type: 'Type',
+    open: 'Open in Propolis',
+    replyHint: 'Reply in this thread to comment on the request.',
+    imagesInThread: 'Images attached to the request',
+  },
 }
 
 const portuguese: Messages = {
@@ -93,9 +109,17 @@ const portuguese: Messages = {
     description: 'Descrição',
     choose: 'Escolha',
     required: 'Preencha este campo.',
-    noBoards: 'Nenhum quadro aceita pedido por formulário ainda. Ligue Formulário nas configurações do quadro.',
+    noBoards:
+      'Nenhum quadro aceita pedido por formulário ainda. Ligue Formulário nas configurações do quadro.',
     boardGone: 'Este quadro não aceita mais pedido por formulário.',
     fromMessage: (url) => `Veio desta mensagem do Slack: ${url}`,
+  },
+  card: {
+    requester: 'Pedido por',
+    type: 'Tipo',
+    open: 'Abrir no Própolis',
+    replyHint: 'Responda nesta thread para comentar no pedido.',
+    imagesInThread: 'Imagens anexadas ao pedido',
   },
 }
 

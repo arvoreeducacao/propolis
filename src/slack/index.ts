@@ -8,9 +8,11 @@ import { passFromNudge, resolveFromNudge } from '../rules/rotation.js'
 import { createBoltApi } from './api.js'
 import { type HostedBoardApp, hostedBoardApps } from './board-app.js'
 import { createDirectory, setSlackDirectory } from './directory.js'
+import { createSlackFileStore, setSlackFileStore } from './files.js'
 import {
   createHandlers,
   createPendingWork,
+  OPEN_REQUEST_ACTION,
   PASS_ACTION,
   type PendingWork,
   RESOLVE_ACTION,
@@ -42,7 +44,10 @@ function logShortcutError(error: unknown): void {
   console.error('slack shortcut failed', errorText(error))
 }
 
-function registerNudgeActions(app: SlackApp): void {
+function registerRequestActions(app: SlackApp): void {
+  app.action(OPEN_REQUEST_ACTION, async ({ ack }) => {
+    await ack()
+  })
   for (const actionId of [RESOLVE_ACTION, PASS_ACTION]) {
     app.action(actionId, async ({ ack, body, action, respond }) => {
       await ack()
@@ -91,7 +96,7 @@ async function connectBoardApp(hosted: HostedBoardApp, shared: SharedContext): P
   app.event('message', async ({ event }) => {
     await handlers.onMessage(event as unknown as SlackMessageEvent)
   })
-  registerNudgeActions(app)
+  registerRequestActions(app)
   await app.start()
   console.log(`slack connected in socket mode for board ${hosted.boardId}`)
 }
@@ -183,12 +188,13 @@ export async function startSlack(config: Config, createApp: SlackAppFactory = so
     await ack()
     await result?.after?.()
   })
-  registerNudgeActions(app)
+  registerRequestActions(app)
   setRelayedMessageHandler(handlers.onRelayedMessage)
   onRequestEvent(handlers.onRequestEvent)
   setNotifier(handlers.notifier)
   const directory = createDirectory(api)
   setSlackDirectory(directory)
+  setSlackFileStore(createSlackFileStore(api))
   const shared: SharedContext = { baseUrl: config.baseUrl, messages, pending, createApp }
   for (const hosted of hostedBoardApps()) {
     try {

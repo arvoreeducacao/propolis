@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode, useEffect, useState } from 'react'
 import { type Inline, parseMarkdown } from '../../../src/domain/markdown.js'
 import { agentPicture, isBotPerson } from '../agent.js'
-import { type Activity, api, type PublicPerson, type RequestDetail } from '../api.js'
+import { type Activity, api, type PublicPerson, type Request, type RequestDetail } from '../api.js'
 import { Icon } from '../components/icons.js'
 import { PriorityGlyph, PropertyRow, PropertySelect, PropertyText, TypeDot } from '../components/property.js'
 import { AgentAvatar, AgentTag, Avatar, Empty, RequestSkeleton, StageGlyph } from '../components/ui.js'
@@ -134,6 +134,61 @@ function MarkdownText({ value, people }: { value: string; people: PublicPerson[]
         )
       })}
     </div>
+  )
+}
+
+const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+const IMAGE_EXTENSIONS: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+}
+const SLACK_FILE_LINE = /^<https:\/\/files\.slack\.com\/[^|>]+\|[^>]*>$/
+
+function isImage(file: { name: string; mimetype?: string }): boolean {
+  const declared = file.mimetype?.split(';')[0]?.trim().toLowerCase()
+  if (declared && declared !== 'application/octet-stream') return IMAGE_TYPES.has(declared)
+  return Boolean(IMAGE_EXTENSIONS[file.name.split('.').pop()?.toLowerCase() ?? ''])
+}
+
+function RequestDescription({ request, people }: { request: Request; people: PublicPerson[] }) {
+  const { t } = useI18n()
+  const body = request.description
+    .split('\n')
+    .filter((line) => !SLACK_FILE_LINE.test(line.trim()))
+    .join('\n')
+    .trim()
+  const files = (request.attachments ?? []).map((file, index) => ({ ...file, index }))
+  const images = files.filter(isImage)
+  const others = files.filter((file) => !isImage(file))
+  if (!body && files.length === 0) return null
+  const base = `/api/requests/${encodeURIComponent(request.id)}/attachments`
+  return (
+    <section className="description" aria-label={t('req.description')}>
+      <div className="label">{t('req.description')}</div>
+      {body ? (
+        <div className="description-text">
+          <Mentions value={body} people={people} />
+        </div>
+      ) : null}
+      {images.length > 0 ? (
+        <div className="description-images">
+          {images.map((image) => (
+            <a key={image.index} href={`${base}/${image.index}`} target="_blank" rel="noreferrer">
+              <img src={`${base}/${image.index}`} alt={image.name} loading="lazy" />
+            </a>
+          ))}
+        </div>
+      ) : null}
+      {others.map((file) => (
+        <a key={file.index} className="attachment" href={file.url} target="_blank" rel="noreferrer">
+          <Icon name="file" size={13} />
+          {file.name}
+        </a>
+      ))}
+    </section>
   )
 }
 
@@ -430,6 +485,8 @@ export function RequestPage({ requestId }: { requestId: string }) {
               ) : null}
             </section>
           ) : null}
+
+          <RequestDescription request={request} people={people} />
 
           <div className="activity-head">
             {t('activity.title')}

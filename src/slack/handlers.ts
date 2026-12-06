@@ -13,6 +13,7 @@ import {
 } from '../domain/people.js'
 import {
   addMessage,
+  bindSlackThread,
   createRequest,
   createRequestOnce,
   type ExternalReference,
@@ -26,6 +27,7 @@ import type { Notifier, NudgeItem } from '../notify.js'
 import { messages as ruleMessages } from '../rules/i18n.js'
 import { SLACK_MARKDOWN_LIMIT, type SlackApi } from './api.js'
 import { boardBotToken } from './board-app.js'
+import { requestCard } from './card.js'
 import type { Messages } from './messages.js'
 import {
   blockImages,
@@ -94,6 +96,7 @@ export function senderFor(boardId: string): BoardSender {
 
 export const RESOLVE_ACTION = 'propolis_resolve'
 export const PASS_ACTION = 'propolis_pass'
+export const OPEN_REQUEST_ACTION = 'propolis_open_request'
 
 function nudgeButton(
   text: string,
@@ -413,10 +416,18 @@ export function createHandlers(deps: HandlerDeps) {
     }
   }
 
+  async function currentThread(request: Request): Promise<Request> {
+    if (request.slack) return request
+    await pending.wait(request.id)
+    return getRequest(request.id) ?? request
+  }
+
   async function mirrorComment(event: RequestEvent, forced?: { withAttachments: boolean }): Promise<void> {
-    const { request, activity } = event
+    const { activity } = event
     if (activity?.kind !== 'message' || activity.slackTs) return
-    if ((!forced && !MIRRORED_ORIGINS.has(activity.origin)) || !request.slack) return
+    if (!forced && !MIRRORED_ORIGINS.has(activity.origin)) return
+    const request = await currentThread(event.request)
+    if (!request.slack) return
     const slack = request.slack
     const actor = activity.actorId ? getPerson(activity.actorId) : undefined
     const rawText = typeof activity.data.text === 'string' ? activity.data.text : ''
@@ -479,7 +490,7 @@ export function createHandlers(deps: HandlerDeps) {
   }
 
   async function mirrorClosed(event: RequestEvent): Promise<void> {
-    const { request } = event
+    const request = await currentThread(event.request)
     if (!request.slack) return
     if (getBoard(request.boardId)?.settings.rules?.closeNoticeInThread === false) return
     const actor = event.actorId ? getPerson(event.actorId) : undefined
@@ -491,8 +502,84 @@ export function createHandlers(deps: HandlerDeps) {
     })
   }
 
+  async function copyImagesToThread(
+    request: Request,
+    images: Attachment[],
+    channel: string,
+    threadTs: string,
+  ) {
+    const token = boardBotToken(request.boardId)
+    const files: { name: string; data: Uint8Array }[] = []
+    for (const image of images) {
+      const data = await api
+        .downloadFile(image.url, MAX_FORWARDED_FILE_BYTES, token)
+        .catch((error) => console.error('could not download a request image', errorText(error)))
+      if (data) files.push({ name: image.name, data })
+    }
+    if (files.length === 0) return
+    await api
+      .uploadFiles({
+        channel,
+        threadTs,
+        comment: messages.card.imagesInThread,
+        files,
+        ...(token ? { token } : {}),
+      })
+      .catch((error) => console.error('could not copy the request images to the thread', errorText(error)))
+  }
+
+  async function postCard(created: Request): Promise<void> {
+    if (created.slack) return
+    const board = getBoard(created.boardId)
+    const channel = board?.settings.inputs.slackChannelId
+    if (!board || !channel) return
+    const card = (withImages: boolean) =>
+      requestCard(
+        {
+          request: created,
+          board,
+          messages: messages.card,
+          baseUrl,
+          people: listPeople(),
+          personById: getPerson,
+        },
+        { withImages },
+      )
+    const sender = senderFor(board.id)
+    const full = card(true)
+    let threadTs: string | undefined
+    let imagesShown = full.images.length > 0
+    try {
+      threadTs = await api.postMessage({ channel, text: full.text, blocks: full.blocks, ...sender })
+    } catch (error) {
+      if (full.images.length === 0) throw error
+      console.error(
+        'could not show the request images in the card, posting them in the thread',
+        errorText(error),
+      )
+      const plain = card(false)
+      threadTs = await api.postMessage({ channel, text: plain.text, blocks: plain.blocks, ...sender })
+      imagesShown = false
+    }
+    if (!threadTs) return
+    const bound = bindSlackThread(created.id, { channel, threadTs, source: 'board' })
+    if (bound && full.images.length > 0 && !imagesShown) {
+      await copyImagesToThread(bound, full.images, channel, threadTs)
+    }
+  }
+
+  async function announceCreated(event: RequestEvent): Promise<void> {
+    if (event.request.slack) return
+    const work = postCard(event.request).catch((error) =>
+      console.error('could not post the request card in the board channel', errorText(error)),
+    )
+    pending.track(event.request.id, work)
+    await work
+  }
+
   async function onRequestEvent(event: RequestEvent): Promise<void> {
-    if (event.name === 'request.commented') await mirrorComment(event)
+    if (event.name === 'request.created') await announceCreated(event)
+    else if (event.name === 'request.commented') await mirrorComment(event)
     else if (event.name === 'request.closed') await mirrorClosed(event)
   }
 

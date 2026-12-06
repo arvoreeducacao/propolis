@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react'
+import { type ClipboardEvent, type FormEvent, useEffect, useRef, useState } from 'react'
 import { ApiError, api, type Request } from '../api.js'
 import { Icon } from '../components/icons.js'
 import { FormSkeleton } from '../components/ui.js'
@@ -7,10 +7,18 @@ import { useI18n } from '../i18n.js'
 import { useRouter } from '../router.js'
 
 const PRIORITIES = ['high', 'medium', 'low'] as const
+const MAX_IMAGES = 5
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
+
+interface PickedImage {
+  file: File
+  preview: string
+}
 
 export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {}) {
   const { t } = useI18n()
-  const { boards, people, reloadBoards } = useAppData()
+  const { boards, people, reloadBoards, config } = useAppData()
   const { navigate, search } = useRouter()
   const requested = fixedBoard ?? search.get('board')
   const [boardId, setBoardId] = useState(requested ?? '')
@@ -21,6 +29,45 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
   const [fields, setFields] = useState<Record<string, string>>({})
   const [issues, setIssues] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  const [images, setImages] = useState<PickedImage[]>([])
+  const [rejected, setRejected] = useState(false)
+
+  const previews = useRef<string[]>([])
+  previews.current = images.map((image) => image.preview)
+
+  useEffect(
+    () => () => {
+      for (const preview of previews.current) URL.revokeObjectURL(preview)
+    },
+    [],
+  )
+
+  const addImages = (files: File[]) => {
+    const accepted = files.filter((file) => IMAGE_TYPES.includes(file.type) && file.size <= MAX_IMAGE_BYTES)
+    const room = Math.max(0, MAX_IMAGES - images.length)
+    const kept = accepted.slice(0, room)
+    setRejected(kept.length < files.length)
+    if (kept.length === 0) return
+    setImages([...images, ...kept.map((file) => ({ file, preview: URL.createObjectURL(file) }))])
+  }
+
+  const removeImage = (preview: string) => {
+    URL.revokeObjectURL(preview)
+    setImages(images.filter((image) => image.preview !== preview))
+    setRejected(false)
+  }
+
+  const pasteImages = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!config.imageUploads) return
+    const files = Array.from(event.clipboardData.files)
+    if (files.length === 0) return
+    event.preventDefault()
+    addImages(
+      files.map((file, index) =>
+        file.name ? file : new File([file], `image-${index + 1}.png`, { type: file.type }),
+      ),
+    )
+  }
 
   const list = boards?.boards ?? []
   const board = list.find((candidate) => candidate.id === boardId) ?? list[0]
@@ -32,17 +79,22 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
     setBusy(true)
     setIssues([])
     try {
-      const created = await api<Request>('/requests', {
-        method: 'POST',
-        body: {
-          boardId: board.id,
-          title: title.trim(),
-          description: description.trim() || undefined,
-          type: type || undefined,
-          priority,
-          fields: Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== '')),
-        },
-      })
+      const payload = {
+        boardId: board.id,
+        title: title.trim(),
+        description: description.trim() || undefined,
+        type: type || undefined,
+        priority,
+        fields: Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== '')),
+      }
+      let body: unknown = payload
+      if (images.length > 0) {
+        const form = new FormData()
+        form.set('request', JSON.stringify(payload))
+        for (const image of images) form.append('images', image.file, image.file.name)
+        body = form
+      }
+      const created = await api<Request>('/requests', { method: 'POST', body })
       await reloadBoards()
       navigate(`/r/${encodeURIComponent(created.id)}`)
     } catch (error) {
@@ -104,8 +156,51 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
             rows={5}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
+            onPaste={pasteImages}
           />
         </div>
+        {config.imageUploads ? (
+          <div className="field-group">
+            <span className="label">{t('new.images')}</span>
+            {images.length > 0 ? (
+              <div className="image-picks">
+                {images.map((image) => (
+                  <div className="image-pick" key={image.preview}>
+                    <img src={image.preview} alt={image.file.name} />
+                    <button
+                      type="button"
+                      className="button tiny"
+                      aria-label={t('new.removeImage', { name: image.file.name })}
+                      onClick={() => removeImage(image.preview)}
+                    >
+                      <Icon name="x" size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {images.length < MAX_IMAGES ? (
+              <label className="button small image-add">
+                <Icon name="image" size={14} />
+                {t('new.addImages')}
+                <input
+                  type="file"
+                  accept={IMAGE_TYPES.join(',')}
+                  multiple
+                  onChange={(event) => {
+                    addImages(Array.from(event.target.files ?? []))
+                    event.target.value = ''
+                  }}
+                />
+              </label>
+            ) : null}
+            <p className={rejected ? 'form-hint warn' : 'form-hint'}>
+              {rejected
+                ? t('new.imagesRejected', { max: MAX_IMAGES })
+                : t('new.imagesHint', { max: MAX_IMAGES })}
+            </p>
+          </div>
+        ) : null}
         <div className="two-cols">
           <div className="field-group">
             <label className="label" htmlFor="new-type">

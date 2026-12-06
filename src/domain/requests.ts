@@ -501,6 +501,14 @@ export function moveToBoard(input: {
   return moved
 }
 
+export function bindSlackThread(requestId: string, slack: SlackThread): Request | undefined {
+  const current = getRequest(requestId)
+  if (!current || current.slack) return undefined
+  const next: Request = { ...current, slack }
+  save(next)
+  return next
+}
+
 export function setActivitySlackTs(activityId: number, slackTs: string): boolean {
   try {
     const result = database()

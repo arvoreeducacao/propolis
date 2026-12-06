@@ -7,6 +7,7 @@ import { issueApiToken, listApiTokens, revokeApiToken } from '../domain/api-toke
 import { getBoard, listBoards, updateBoard } from '../domain/boards.js'
 import { getPerson, listPeople } from '../domain/people.js'
 import { slackDirectory, slackErrorCode } from '../slack/directory.js'
+import { slackFileStore, type UploadedImage } from '../slack/files.js'
 import {
   addInternalNote,
   addMessage,
@@ -19,6 +20,8 @@ import {
   moveToBoard,
   updateDetails,
 } from '../domain/requests.js'
+import { mediaType } from '../agents/attachments.js'
+import { MAX_CARD_IMAGES } from '../slack/card.js'
 import type { Board, Person, Request, Stage } from '../domain/types.js'
 import { initiativeRoutes } from './initiatives-api.js'
 import { STAGES } from '../domain/types.js'
@@ -108,6 +111,59 @@ async function readJson(c: { req: { json: () => Promise<unknown> } }): Promise<u
   return c.req.json().catch(() => undefined)
 }
 
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024
+const MAX_UPLOAD_BODY_BYTES = MAX_CARD_IMAGES * MAX_IMAGE_BYTES + 1024 * 1024
+const MAX_SERVED_IMAGE_BYTES = 25 * 1024 * 1024
+const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+
+interface CreateBody {
+  body: unknown
+  images: File[]
+  issues: string[]
+}
+
+function imageName(file: File, index: number): string {
+  const base = file.name.split(/[\\/]/).pop()?.trim() ?? ''
+  return Array.from(base || `image-${index + 1}`)
+    .slice(0, 120)
+    .join('')
+}
+
+async function readCreateBody(c: {
+  req: {
+    header(name: string): string | undefined
+    json(): Promise<unknown>
+    parseBody(options: { all: true }): Promise<Record<string, unknown>>
+  }
+}): Promise<CreateBody> {
+  const contentType = c.req.header('content-type') ?? ''
+  if (!contentType.startsWith('multipart/form-data'))
+    return { body: await readJson(c), images: [], issues: [] }
+  if (Number(c.req.header('content-length') ?? 0) > MAX_UPLOAD_BODY_BYTES) {
+    return { body: undefined, images: [], issues: ['images: too large'] }
+  }
+  const form = await c.req.parseBody({ all: true }).catch(() => undefined)
+  if (!form) return { body: undefined, images: [], issues: ['body: invalid form'] }
+  let body: unknown
+  try {
+    body = typeof form.request === 'string' ? JSON.parse(form.request) : undefined
+  } catch {
+    body = undefined
+  }
+  const raw = form.images
+  const images = (Array.isArray(raw) ? raw : raw === undefined ? [] : [raw]).filter(
+    (item): item is File => item instanceof File,
+  )
+  const issues: string[] = []
+  if (images.length > MAX_CARD_IMAGES) issues.push(`images: at most ${MAX_CARD_IMAGES} images`)
+  for (const image of images) {
+    if (!IMAGE_TYPES.has(image.type))
+      issues.push(`images: ${imageName(image, 0)} is not a PNG, JPEG, GIF or WebP image`)
+    else if (image.size > MAX_IMAGE_BYTES) issues.push(`images: ${imageName(image, 0)} is larger than 10 MB`)
+  }
+  return { body, images, issues }
+}
+
 export function apiRoutes(config: Config): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
 
@@ -115,6 +171,7 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
     c.json({
       locale: process.env.LOCALE === 'pt-BR' ? 'pt-BR' : 'en',
       mcpUrl: `${config.baseUrl.replace(/\/$/, '')}/mcp`,
+      imageUploads: Boolean(slackFileStore()),
     }),
   )
 
@@ -227,14 +284,50 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
 
   api.post('/requests', async (c) => {
     const person = c.get('person')
-    const parsed = parse(createRequestSchema, await readJson(c))
+    const input = await readCreateBody(c)
+    if (input.issues.length) return c.json({ error: 'invalid_request', issues: input.issues }, 400)
+    const parsed = parse(createRequestSchema, input.body)
     if (!parsed.ok) return c.json({ error: 'invalid_request', issues: parsed.issues }, 400)
     const board = getBoard(parsed.data.boardId)
     if (!board) return c.json({ error: 'board_not_found' }, 404)
     const issues = validateFields(board, parsed.data.type, parsed.data.fields, true)
     if (issues.length) return c.json({ error: 'invalid_request', issues }, 400)
-    const request = createRequest({ ...parsed.data, requesterId: person.id, origin: 'board' })
+    const store = slackFileStore()
+    if (input.images.length > 0 && !store) return c.json({ error: 'image_uploads_unavailable' }, 400)
+    let attachments: Request['attachments']
+    if (store && input.images.length > 0) {
+      const files: UploadedImage[] = await Promise.all(
+        input.images.map(async (image, index) => ({
+          name: imageName(image, index),
+          data: new Uint8Array(await image.arrayBuffer()),
+        })),
+      )
+      try {
+        attachments = await store.upload(board.id, files)
+      } catch (error) {
+        console.error('could not store the request images', error instanceof Error ? error.message : error)
+        return c.json({ error: 'image_upload_failed' }, 502)
+      }
+    }
+    const request = createRequest({ ...parsed.data, attachments, requesterId: person.id, origin: 'board' })
     return c.json(request, 201)
+  })
+
+  api.get('/requests/:id/attachments/:index', async (c) => {
+    const request = getRequest(c.req.param('id'))
+    const attachment = request?.attachments?.[Number(c.req.param('index'))]
+    const store = slackFileStore()
+    if (!request || !attachment || !store) return c.json({ error: 'attachment_not_found' }, 404)
+    const type = mediaType(attachment)
+    if (!IMAGE_TYPES.has(type)) return c.json({ error: 'not_an_image' }, 415)
+    const data = await store.download(request.boardId, attachment.url, MAX_SERVED_IMAGE_BYTES)
+    if (!data) return c.json({ error: 'attachment_unavailable' }, 502)
+    return c.body(data, 200, {
+      'content-type': type,
+      'cache-control': 'private, max-age=3600',
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'",
+    })
   })
 
   api.post('/requests/:id/messages', async (c) => {
