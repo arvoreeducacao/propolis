@@ -57,6 +57,7 @@ Bot scopes for this: `files:read` and `files:write`, on top of the scopes in the
 Two Slack shortcuts open the board form in a modal: title, type, the board's fields and description. Boards with `inputs.form` set to `false` do not show up; with more than one board the modal starts with a board choice and redraws for the chosen board. File fields stay on the web form.
 
 - Global shortcut, callback ID `propolis_new_request`: opens an empty form.
+- Slash command `/pedido`: opens the form of the board whose channel it was typed in (the first board elsewhere), with the command text as title. Declare it on the main app only.
 - Message shortcut, callback ID `propolis_new_request_from_message`: fills the title and description from the message and adds its link. The message author becomes the requester.
 
 After the request opens, the person who used the shortcut gets a direct message with the link. With the message shortcut, the same note goes to the message thread when the bot is in that channel.

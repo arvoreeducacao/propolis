@@ -23,11 +23,12 @@ import {
   GLOBAL_SHORTCUT,
   MESSAGE_SHORTCUT,
   MODAL_CALLBACK,
+  SLASH_COMMAND,
   type SubmittedView,
 } from './shortcuts.js'
 import type { SlackMessageEvent } from './text.js'
 
-export type SlackApp = Pick<App, 'client' | 'event' | 'shortcut' | 'action' | 'view' | 'start'>
+export type SlackApp = Pick<App, 'client' | 'event' | 'shortcut' | 'command' | 'action' | 'view' | 'start'>
 
 export type SlackAppFactory = (options: { token: string; appToken: string }) => SlackApp
 
@@ -128,6 +129,12 @@ export async function startSlack(config: Config, createApp: SlackAppFactory = so
   app.shortcut(GLOBAL_SHORTCUT, async ({ ack, shortcut }) => {
     await ack()
     await shortcuts.openGlobal({ triggerId: shortcut.trigger_id }).catch(logShortcutError)
+  })
+  app.command(SLASH_COMMAND, async ({ ack, command }) => {
+    await ack()
+    await shortcuts
+      .openGlobal({ triggerId: command.trigger_id, channel: command.channel_id, text: command.text })
+      .catch(logShortcutError)
   })
   app.shortcut(MESSAGE_SHORTCUT, async ({ ack, shortcut }) => {
     await ack()

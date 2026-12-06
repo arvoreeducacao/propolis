@@ -9,6 +9,7 @@ export const GLOBAL_SHORTCUT = 'propolis_new_request'
 export const MESSAGE_SHORTCUT = 'propolis_new_request_from_message'
 export const MODAL_CALLBACK = 'propolis_new_request_modal'
 export const BOARD_ACTION = 'propolis_board'
+export const SLASH_COMMAND = '/pedido'
 
 const VALUE = 'value'
 const MAX_OPTIONS = 100
@@ -138,9 +139,7 @@ export function buildModal(input: {
         type: 'static_select',
         action_id: VALUE,
         placeholder: plain(messages.form.choose, 150),
-        options: board.settings.types
-          .slice(0, MAX_OPTIONS)
-          .map((type) => option(type.key, type.label)),
+        options: board.settings.types.slice(0, MAX_OPTIONS).map((type) => option(type.key, type.label)),
       },
     })
   }
@@ -214,10 +213,13 @@ export function createShortcuts(deps: ShortcutDeps) {
     return boards.find((board) => channel && board.settings.inputs.slackChannelId === channel) ?? boards[0]
   }
 
-  async function openGlobal(input: { triggerId: string }): Promise<void> {
+  async function openGlobal(input: { triggerId: string; channel?: string; text?: string }): Promise<void> {
     const boards = formBoards()
-    const board = pickBoard(boards)
-    const view = board ? buildModal({ boards, board, messages, context: { boardId: board.id } }) : emptyModal(messages)
+    const board = pickBoard(boards, input.channel)
+    const title = input.text?.trim() ? titleFromText(input.text.trim(), '') : undefined
+    const view = board
+      ? buildModal({ boards, board, messages, title, context: { boardId: board.id } })
+      : emptyModal(messages)
     await api.openView?.(input.triggerId, view)
   }
 
@@ -293,7 +295,8 @@ export function createShortcuts(deps: ShortcutDeps) {
       const value = read(values, blockId)
       let stored = ''
       if (field.kind === 'select') stored = value?.selected_option?.value ?? ''
-      else if (field.kind === 'person' && value?.selected_user) stored = await deps.ensurePerson(value.selected_user)
+      else if (field.kind === 'person' && value?.selected_user)
+        stored = await deps.ensurePerson(value.selected_user)
       else if (field.kind === 'text') stored = textOf(value)
       if (stored) fields[field.key] = stored
       else if (field.required && field.kind !== 'file') errors[blockId] = messages.form.required
@@ -317,7 +320,10 @@ export function createShortcuts(deps: ShortcutDeps) {
         const channel = await api.openDirectMessage(input.userId)
         if (channel) await api.postMessage({ channel, text: confirmation })
       } catch (error) {
-        console.error('could not confirm the shortcut request', error instanceof Error ? error.message : error)
+        console.error(
+          'could not confirm the shortcut request',
+          error instanceof Error ? error.message : error,
+        )
       }
       if (context.channel && context.ts) {
         try {
