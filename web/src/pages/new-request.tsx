@@ -110,98 +110,113 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
           <b>{t('new.title')}</b>
         </div>
       </div>
-      <form className="page form-page" onSubmit={submit}>
-        <h1 className="page-title">{t('new.title')}</h1>
-        <div className="field-group">
-          <label className="label" htmlFor="new-board">
-            {t('new.board')}
-          </label>
-          <select
-            id="new-board"
-            className="input"
-            value={board.id}
-            onChange={(event) => {
-              setBoardId(event.target.value)
-              setType('')
-              setFields({})
-            }}
-          >
-            {list.map((candidate) => (
-              <option key={candidate.id} value={candidate.id}>
-                {candidate.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field-group">
-          <label className="label" htmlFor="new-title">
-            {t('new.requestTitle')}
-          </label>
-          <input
-            id="new-title"
-            className="input"
-            required
-            maxLength={200}
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-          />
-        </div>
-        <div className="field-group">
-          <label className="label" htmlFor="new-description">
-            {t('new.description')}
-          </label>
-          <textarea
-            id="new-description"
-            className="textarea"
-            rows={5}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            onPaste={pasteImages}
-          />
-        </div>
-        {config.imageUploads ? (
+      <form className="page form-page new-request" onSubmit={submit}>
+        <div className="new-request-main">
+          <h1 className="page-title">{t('new.title')}</h1>
           <div className="field-group">
-            <span className="label">{t('new.images')}</span>
-            {images.length > 0 ? (
-              <div className="image-picks">
-                {images.map((image) => (
-                  <div className="image-pick" key={image.preview}>
-                    <img src={image.preview} alt={image.file.name} />
-                    <button
-                      type="button"
-                      className="button tiny"
-                      aria-label={t('new.removeImage', { name: image.file.name })}
-                      onClick={() => removeImage(image.preview)}
-                    >
-                      <Icon name="x" size={12} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-            {images.length < MAX_IMAGES ? (
-              <label className="button small image-add">
-                <Icon name="image" size={14} />
-                {t('new.addImages')}
-                <input
-                  type="file"
-                  accept={IMAGE_TYPES.join(',')}
-                  multiple
-                  onChange={(event) => {
-                    addImages(Array.from(event.target.files ?? []))
-                    event.target.value = ''
-                  }}
-                />
-              </label>
-            ) : null}
-            <p className={rejected ? 'form-hint warn' : 'form-hint'}>
-              {rejected
-                ? t('new.imagesRejected', { max: MAX_IMAGES })
-                : t('new.imagesHint', { max: MAX_IMAGES })}
-            </p>
+            <label className="label" htmlFor="new-title">
+              {t('new.requestTitle')}
+            </label>
+            <input
+              id="new-title"
+              className="input"
+              required
+              maxLength={200}
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+            />
           </div>
-        ) : null}
-        <div className="two-cols">
+          <div className="field-group">
+            <label className="label" htmlFor="new-description">
+              {t('new.description')}
+            </label>
+            <textarea
+              id="new-description"
+              className="textarea"
+              rows={5}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              onPaste={pasteImages}
+            />
+          </div>
+          {config.imageUploads ? (
+            <div className="field-group">
+              <span className="label">{t('new.images')}</span>
+              {images.length > 0 ? (
+                <div className="image-picks">
+                  {images.map((image) => (
+                    <div className="image-pick" key={image.preview}>
+                      <img src={image.preview} alt={image.file.name} />
+                      <button
+                        type="button"
+                        className="button tiny"
+                        aria-label={t('new.removeImage', { name: image.file.name })}
+                        onClick={() => removeImage(image.preview)}
+                      >
+                        <Icon name="x" size={12} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {images.length < MAX_IMAGES ? (
+                <label className="button small image-add">
+                  <Icon name="image" size={14} />
+                  {t('new.addImages')}
+                  <input
+                    type="file"
+                    accept={IMAGE_TYPES.join(',')}
+                    multiple
+                    onChange={(event) => {
+                      addImages(Array.from(event.target.files ?? []))
+                      event.target.value = ''
+                    }}
+                  />
+                </label>
+              ) : null}
+              <p className={rejected ? 'form-hint warn' : 'form-hint'}>
+                {rejected
+                  ? t('new.imagesRejected', { max: MAX_IMAGES })
+                  : t('new.imagesHint', { max: MAX_IMAGES })}
+              </p>
+            </div>
+          ) : null}
+          {issues.length > 0 ? (
+            <div className="error" role="alert">
+              {issues.map((issue) => (
+                <div key={issue}>{issue}</div>
+              ))}
+            </div>
+          ) : null}
+          <div>
+            <button type="submit" className="button primary" disabled={busy || !title.trim()}>
+              <Icon name="plus" size={15} />
+              {t('new.create')}
+            </button>
+          </div>
+        </div>
+        <aside className="new-request-side" aria-label={t('new.details')}>
+          <div className="field-group">
+            <label className="label" htmlFor="new-board">
+              {t('new.board')}
+            </label>
+            <select
+              id="new-board"
+              className="input"
+              value={board.id}
+              onChange={(event) => {
+                setBoardId(event.target.value)
+                setType('')
+                setFields({})
+              }}
+            >
+              {list.map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>
+                  {candidate.name}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="field-group">
             <label className="label" htmlFor="new-type">
               {t('new.type')}
@@ -237,61 +252,48 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
               ))}
             </select>
           </div>
-        </div>
-        {board.settings.fields.map((field) => {
-          const id = `new-field-${field.key}`
-          const value = fields[field.key] ?? ''
-          const set = (next: string) => setFields({ ...fields, [field.key]: next })
-          const options =
-            field.kind === 'select'
-              ? (field.options ?? [])
-              : people.map((person) => ({ value: person.id, label: person.name }))
-          return (
-            <div className="field-group" key={field.key}>
-              <label className="label" htmlFor={id}>
-                {field.label}
-                {field.required ? ' *' : ''}
-              </label>
-              {field.kind === 'select' || field.kind === 'person' ? (
-                <select
-                  id={id}
-                  className="input"
-                  required={field.required}
-                  value={value}
-                  onChange={(event) => set(event.target.value)}
-                >
-                  <option value="">{t('new.choose')}</option>
-                  {options.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  id={id}
-                  className="input"
-                  required={field.required}
-                  value={value}
-                  onChange={(event) => set(event.target.value)}
-                />
-              )}
-            </div>
-          )
-        })}
-        {issues.length > 0 ? (
-          <div className="error" role="alert">
-            {issues.map((issue) => (
-              <div key={issue}>{issue}</div>
-            ))}
-          </div>
-        ) : null}
-        <div>
-          <button type="submit" className="button primary" disabled={busy || !title.trim()}>
-            <Icon name="plus" size={15} />
-            {t('new.create')}
-          </button>
-        </div>
+          {board.settings.fields.map((field) => {
+            const id = `new-field-${field.key}`
+            const value = fields[field.key] ?? ''
+            const set = (next: string) => setFields({ ...fields, [field.key]: next })
+            const options =
+              field.kind === 'select'
+                ? (field.options ?? [])
+                : people.map((person) => ({ value: person.id, label: person.name }))
+            return (
+              <div className="field-group" key={field.key}>
+                <label className="label" htmlFor={id}>
+                  {field.label}
+                  {field.required ? ' *' : ''}
+                </label>
+                {field.kind === 'select' || field.kind === 'person' ? (
+                  <select
+                    id={id}
+                    className="input"
+                    required={field.required}
+                    value={value}
+                    onChange={(event) => set(event.target.value)}
+                  >
+                    <option value="">{t('new.choose')}</option>
+                    {options.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    id={id}
+                    className="input"
+                    required={field.required}
+                    value={value}
+                    onChange={(event) => set(event.target.value)}
+                  />
+                )}
+              </div>
+            )
+          })}
+        </aside>
       </form>
     </>
   )
