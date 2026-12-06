@@ -41,3 +41,9 @@ When a request closes, Própolis tells the Slack thread. Set `rules.closeNoticeI
 The board settings list the Slack channels the bot can see (`conversations.list`, cached for five minutes) and search people from the workspace (`users.list`, cached for ten minutes). Names and photos of people the board only knows by Slack id are fetched with `users.info` and stored, at start and whenever the settings show someone without a name.
 
 Bot scopes for this: `channels:read`, `groups:read` for private channels and `users:read`. Without `channels:read` the settings fall back to typing the channel ID.
+
+## Direct messages
+
+With `inputs.slackDirectMessages` on, a direct message to the app becomes a request. When the board also has `inputs.slackChannelId`, the request opens in that channel: Própolis posts the message there with the person's mention, re-uploads the files to the thread, tells the person in the direct message where the request went, and the conversation continues in the channel thread. A reply in the direct message thread goes to the channel thread too. Set `inputs.slackDirectMessagesInChannel` to `false` to keep the request in the direct message. If the app cannot post in the channel, the request stays in the direct message.
+
+Bot scopes for this: `files:read` and `files:write`, on top of the scopes in the app manifest.

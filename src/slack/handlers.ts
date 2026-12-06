@@ -1,4 +1,9 @@
-import { boardsWithDirectMessages, findBoardBySlackChannel, getBoard } from '../domain/boards.js'
+import {
+  boardsWithDirectMessages,
+  directMessageChannel,
+  findBoardBySlackChannel,
+  getBoard,
+} from '../domain/boards.js'
 import {
   findPersonBySlackId,
   getPerson,
@@ -9,11 +14,14 @@ import {
 import {
   addMessage,
   createRequest,
+  createRequestOnce,
+  type ExternalReference,
+  findRequestByExternalReference,
   findRequestBySlackThread,
   getRequest,
   setActivitySlackTs,
 } from '../domain/requests.js'
-import type { Activity, RequestEvent } from '../domain/types.js'
+import type { Activity, Request, RequestEvent } from '../domain/types.js'
 import type { Notifier } from '../notify.js'
 import type { SlackApi } from './api.js'
 import type { Messages } from './messages.js'
@@ -27,6 +35,7 @@ import {
   ignoreReason,
   isAcceptedBotPost,
   isThreadReply,
+  quoteForSlack,
   slackToPlain,
   titleFromText,
   voiceFor,
@@ -40,6 +49,16 @@ export interface HandlerDeps {
 }
 
 const MIRRORED_ORIGINS = new Set<Activity['origin']>(['board', 'agent', 'api'])
+const DIRECT_MESSAGE_ORIGIN = 'slack-dm'
+const MAX_FORWARDED_FILE_BYTES = 50 * 1024 * 1024
+
+function directMessageReference(channel: string, ts: string): ExternalReference {
+  return { origin: DIRECT_MESSAGE_ORIGIN, reference: `${channel}:${ts}` }
+}
+
+function isDirectMessageChannel(channel: string): boolean {
+  return channel.startsWith('D')
+}
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : 'unknown error'
@@ -49,6 +68,7 @@ export function createHandlers(deps: HandlerDeps) {
   const { api, messages } = deps
   const baseUrl = deps.baseUrl.endsWith('/') ? deps.baseUrl.slice(0, -1) : deps.baseUrl
   const pending = new Map<string, Set<Promise<unknown>>>()
+  const redirecting = new Set<string>()
 
   function track(requestId: string, work: Promise<unknown>): void {
     const set = pending.get(requestId) ?? new Set()
@@ -115,7 +135,13 @@ export function createHandlers(deps: HandlerDeps) {
 
   async function handleReply(event: SlackMessageEvent): Promise<void> {
     const request = findRequestBySlackThread(event.channel, event.thread_ts as string)
-    if (!request) return
+    if (!request) {
+      const redirected = findRequestByExternalReference(
+        directMessageReference(event.channel, event.thread_ts as string),
+      )
+      if (redirected) await forwardDirectReply(event, redirected)
+      return
+    }
     await waitForPending(request.id)
     const authorId = await ensurePerson(event.user as string)
     const text = await plainText(event.text ?? '')
@@ -149,6 +175,103 @@ export function createHandlers(deps: HandlerDeps) {
     await confirm(event.channel, event.ts, messages.requestCreated(request.id, `${baseUrl}/r/${request.id}`))
   }
 
+  async function forwardFiles(event: SlackMessageEvent, channel: string, threadTs: string) {
+    const files = (event.files ?? []).filter(
+      (file) => file.url_private && (file.size ?? 0) <= MAX_FORWARDED_FILE_BYTES,
+    )
+    if (files.length === 0) return []
+    const downloaded: { name: string; data: Uint8Array }[] = []
+    for (const file of files) {
+      const data = await api
+        .downloadFile(file.url_private as string, MAX_FORWARDED_FILE_BYTES)
+        .catch((error) => console.error('could not download a direct message file', errorText(error)))
+      if (data) downloaded.push({ name: file.name ?? 'file', data })
+    }
+    if (downloaded.length === 0) return []
+    try {
+      return await api.uploadFiles({
+        channel,
+        threadTs,
+        comment: messages.attachmentsForwarded,
+        files: downloaded,
+      })
+    } catch (error) {
+      console.error('could not forward direct message files', errorText(error))
+      return []
+    }
+  }
+
+  async function forwardDirectReply(event: SlackMessageEvent, request: Request): Promise<void> {
+    if (!request.slack) return
+    await waitForPending(request.id)
+    const authorId = await ensurePerson(event.user as string)
+    const text = await plainText(event.text ?? '')
+    const forwarded = await forwardFiles(event, request.slack.channel, request.slack.threadTs)
+    const activity = addMessage({
+      requestId: request.id,
+      text,
+      voice: voiceFor(authorId, request),
+      actorId: authorId,
+      origin: 'slack',
+      attachments: forwarded.length > 0 ? forwarded : attachmentsOf(event),
+    })
+    const current = getRequest(request.id)
+    if (activity && current && text.length > 0) {
+      await mirrorComment(
+        { name: 'request.commented', request: current, activity },
+        { withAttachments: false },
+      )
+    }
+  }
+
+  async function redirectDirect(event: SlackMessageEvent, boardId: string, channel: string): Promise<void> {
+    const reference = directMessageReference(event.channel, event.ts)
+    const key = `${reference.origin}:${reference.reference}`
+    if (redirecting.has(key) || findRequestByExternalReference(reference)) return
+    redirecting.add(key)
+    try {
+      const slackText = blocksText(event.blocks) || event.text || ''
+      let rootTs: string | undefined
+      try {
+        rootTs = await api.postMessage({
+          channel,
+          text: messages.directMessageRoot(
+            event.user as string,
+            quoteForSlack(slackText.trim() || messages.attachmentsOnly),
+          ),
+        })
+      } catch (error) {
+        console.error('could not open the direct message in the board channel', errorText(error))
+      }
+      if (!rootTs) {
+        await intake(event, boardId, 'dm')
+        return
+      }
+      const requesterId = await ensurePerson(event.user as string)
+      const text = await plainText(slackText)
+      const forwarded = await forwardFiles(event, channel, rootTs)
+      const files = forwarded.length > 0 ? [...forwarded, ...blockImages(event.blocks)] : attachmentsOf(event)
+      const description = [text, ...files.map((file) => messages.attachmentLine(file.name, file.url))]
+        .filter((part) => part.length > 0)
+        .join('\n\n')
+      const { request, created } = createRequestOnce({
+        boardId,
+        title: titleFromText(text, messages.untitled),
+        description,
+        requesterId,
+        slack: { channel, threadTs: rootTs, source: 'dm' },
+        origin: 'slack',
+        externalReference: reference,
+      })
+      if (!created) return
+      await confirm(channel, rootTs, messages.requestCreated(request.id, `${baseUrl}/r/${request.id}`))
+      const threadUrl = await api.permalink(channel, rootTs).catch(() => undefined)
+      await confirm(event.channel, event.ts, messages.directMessageMoved(request.id, channel, threadUrl))
+    } finally {
+      redirecting.delete(key)
+    }
+  }
+
   async function handleChannel(event: SlackMessageEvent): Promise<void> {
     const board = findBoardBySlackChannel(event.channel)
     if (!board) return
@@ -161,7 +284,9 @@ export function createHandlers(deps: HandlerDeps) {
       await confirm(event.channel, event.ts, messages.directMessagesDisabled)
       return
     }
-    await intake(event, board.id, 'dm')
+    const channel = directMessageChannel(board)
+    if (channel) await redirectDirect(event, board.id, channel)
+    else await intake(event, board.id, 'dm')
   }
 
   function acceptsBotPost(event: SlackMessageEvent): boolean {
@@ -180,16 +305,17 @@ export function createHandlers(deps: HandlerDeps) {
     }
   }
 
-  async function mirrorComment(event: RequestEvent): Promise<void> {
+  async function mirrorComment(event: RequestEvent, forced?: { withAttachments: boolean }): Promise<void> {
     const { request, activity } = event
     if (activity?.kind !== 'message' || activity.slackTs) return
-    if (!MIRRORED_ORIGINS.has(activity.origin) || !request.slack) return
+    if ((!forced && !MIRRORED_ORIGINS.has(activity.origin)) || !request.slack) return
     const slack = request.slack
     const actor = activity.actorId ? getPerson(activity.actorId) : undefined
     const rawText = typeof activity.data.text === 'string' ? activity.data.text : ''
-    const attachments = Array.isArray(activity.data.attachments)
-      ? (activity.data.attachments as { name?: string; url?: string }[])
-      : []
+    const attachments =
+      forced?.withAttachments !== false && Array.isArray(activity.data.attachments)
+        ? (activity.data.attachments as { name?: string; url?: string }[])
+        : []
     const links = attachments
       .filter((item) => item.url)
       .map((item) => messages.attachmentLine(item.name ?? 'file', item.url as string))
@@ -197,7 +323,8 @@ export function createHandlers(deps: HandlerDeps) {
       .filter((part) => part.trim().length > 0)
       .join('\n')
     if (text.length === 0) return
-    const asBot = activity.voice === 'agent' || slack.source === 'dm' || !actor?.slackUserToken
+    const asBot =
+      activity.voice === 'agent' || isDirectMessageChannel(slack.channel) || !actor?.slackUserToken
     const agent = activity.voice === 'agent' ? getBoard(request.boardId)?.settings.agent : undefined
 
     const work = (async () => {

@@ -109,7 +109,39 @@ export interface CreateRequestInput {
   ownerId?: string
   slack?: SlackThread
   origin?: Activity['origin']
+  externalReference?: ExternalReference
   now?: string
+}
+
+export interface ExternalReference {
+  origin: string
+  reference: string
+}
+
+export function findRequestByExternalReference(reference: ExternalReference): Request | undefined {
+  const row = database()
+    .prepare(
+      `SELECT requests.id, requests.data FROM external_references
+       JOIN requests ON requests.id = external_references.request_id
+       WHERE external_references.origin = ? AND external_references.reference = ?`,
+    )
+    .get(reference.origin, reference.reference) as RequestRow | undefined
+  return row ? (JSON.parse(row.data) as Request) : undefined
+}
+
+export function createRequestOnce(input: CreateRequestInput & { externalReference: ExternalReference }): {
+  request: Request
+  created: boolean
+} {
+  const existing = findRequestByExternalReference(input.externalReference)
+  if (existing) return { request: existing, created: false }
+  try {
+    return { request: createRequest(input), created: true }
+  } catch (error) {
+    const raced = findRequestByExternalReference(input.externalReference)
+    if (raced) return { request: raced, created: false }
+    throw error
+  }
 }
 
 export function createRequest(input: CreateRequestInput): Request {
@@ -138,6 +170,13 @@ export function createRequest(input: CreateRequestInput): Request {
       updatedAt: at,
     }
     save(created)
+    if (input.externalReference) {
+      database()
+        .prepare(
+          'INSERT INTO external_references (origin, reference, request_id, created_at) VALUES (?, ?, ?, ?)',
+        )
+        .run(input.externalReference.origin, input.externalReference.reference, created.id, at)
+    }
     insertActivity({
       requestId: created.id,
       kind: 'created',

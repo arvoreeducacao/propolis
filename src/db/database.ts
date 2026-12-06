@@ -86,6 +86,16 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (request_id, rule, at)
   );
   `,
+  `
+  CREATE TABLE external_references (
+    origin TEXT NOT NULL,
+    reference TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (origin, reference)
+  );
+  CREATE INDEX external_references_request ON external_references (request_id);
+  `,
 ]
 
 let current: DatabaseSync | undefined
