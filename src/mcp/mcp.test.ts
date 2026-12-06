@@ -85,6 +85,7 @@ describe('mcp server', () => {
     const body = (await response.json()) as { result: { tools: { name: string }[] } }
     expect(body.result.tools.map((item) => item.name).sort()).toEqual([
       'assign_request',
+      'classify_request',
       'close_request',
       'comment_request',
       'create_request',
@@ -148,6 +149,31 @@ describe('mcp server', () => {
       fields: { product: 'desktop' },
     })
     expect(badField.isError).toBe(true)
+  })
+
+  it('classifies a request with board values only', async () => {
+    const created = await tool(token, 'create_request', { board: 'tech', title: 'Export fails' })
+    const id = JSON.parse(created.text).id as string
+    const classified = await tool(token, 'classify_request', {
+      id,
+      type: 'feedback',
+      priority: 'high',
+      fields: { product: 'web' },
+    })
+    expect(classified.isError).toBeFalsy()
+    expect(JSON.parse(classified.text)).toMatchObject({
+      type: 'feedback',
+      priority: 'high',
+      fields: { product: 'web' },
+    })
+    const again = await tool(token, 'classify_request', { id, fields: {} })
+    expect(again.isError).toBe(true)
+    const badType = await tool(token, 'classify_request', { id, type: 'nope' })
+    expect(badType.text).toContain('Allowed')
+    const badField = await tool(token, 'classify_request', { id, fields: { product: 'desktop' } })
+    expect(badField.isError).toBe(true)
+    const activities = (await tool(token, 'get_request', { id })).text
+    expect(activities).toContain('fields_changed')
   })
 
   it('limits a board token to its board', async () => {

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  blockImages,
+  blocksText,
   convertMentions,
   escapeSlackText,
   extractMentionIds,
   ignoreReason,
+  isAcceptedBotPost,
   isThreadReply,
   slackToPlain,
   titleFromText,
@@ -13,6 +16,11 @@ import {
 describe('titleFromText', () => {
   it('uses the first non-empty line', () => {
     expect(titleFromText('\n  Login fails  \nmore details', 'Untitled')).toBe('Login fails')
+  })
+
+  it('drops the bold markers around a heading line', () => {
+    expect(titleFromText('*Export fails*\n\n*Name*\nAna', 'Untitled')).toBe('Export fails')
+    expect(titleFromText('*urgent* export fails', 'Untitled')).toBe('*urgent* export fails')
   })
 
   it('falls back when the text is empty', () => {
@@ -101,9 +109,54 @@ describe('ignore rules', () => {
     expect(ignoreReason({ ...base, text: '  ' }, undefined)).toBe('empty')
   })
 
+  it('accepts a bot only when asked, including the bot_message subtype', () => {
+    const bot = { ...base, user: 'U0000000005', bot_id: 'B0000000005' }
+    expect(ignoreReason(bot, 'U0000000009')).toBe('bot')
+    expect(ignoreReason(bot, 'U0000000009', { acceptBot: true })).toBeUndefined()
+    expect(ignoreReason({ ...bot, subtype: 'bot_message' }, undefined, { acceptBot: true })).toBeUndefined()
+    expect(ignoreReason({ ...base, subtype: 'bot_message' }, undefined)).toBe('subtype')
+    expect(ignoreReason({ ...bot, text: '', blocks: [] }, undefined, { acceptBot: true })).toBe('empty')
+  })
+
   it('detects thread replies', () => {
     expect(isThreadReply({ ts: '2.2', thread_ts: '1.1' })).toBe(true)
     expect(isThreadReply({ ts: '1.1', thread_ts: '1.1' })).toBe(false)
     expect(isThreadReply({ ts: '1.1' })).toBe(false)
+  })
+})
+
+describe('bot posts', () => {
+  const post = { ts: '1.1', channel: 'C0000000001', user: 'U0000000005', bot_id: 'B0000000005', text: 'x' }
+
+  it('accepts top-level posts from a listed bot user or bot id', () => {
+    expect(isAcceptedBotPost(post, ['U0000000005'])).toBe(true)
+    expect(isAcceptedBotPost(post, ['B0000000005'])).toBe(true)
+    expect(isAcceptedBotPost(post, ['U0000000006'])).toBe(false)
+    expect(isAcceptedBotPost({ ...post, thread_ts: '0.9' }, ['U0000000005'])).toBe(false)
+    expect(isAcceptedBotPost({ ...post, bot_id: undefined }, ['U0000000005'])).toBe(false)
+  })
+
+  it('reads sections, fields, context and link buttons from blocks', () => {
+    const blocks = [
+      { type: 'section', text: { type: 'mrkdwn', text: '*Export fails*' } },
+      { type: 'section', text: { type: 'mrkdwn', text: '*Name*\nAna' } },
+      { type: 'section', fields: [{ type: 'mrkdwn', text: '*Severity*\nhigh' }] },
+      { type: 'image', image_url: 'https://files.example.com/a.png', alt_text: 'a.png' },
+      { type: 'rich_text' },
+      { type: 'context', elements: [{ type: 'mrkdwn', text: 'Reply in the thread' }] },
+      {
+        type: 'actions',
+        elements: [
+          { type: 'button', text: { type: 'plain_text', text: 'Open' }, url: 'https://forms.example.com/1' },
+          { type: 'button', text: { type: 'plain_text', text: 'No link' } },
+        ],
+      },
+    ]
+    expect(blocksText(blocks)).toBe(
+      '*Export fails*\n\n*Name*\nAna\n\n*Severity*\nhigh\n\nReply in the thread\n\n<https://forms.example.com/1|Open>',
+    )
+    expect(blockImages(blocks)).toEqual([{ name: 'a.png', url: 'https://files.example.com/a.png' }])
+    expect(blocksText(undefined)).toBe('')
+    expect(blocksText([{ type: 'rich_text' }])).toBe('')
   })
 })

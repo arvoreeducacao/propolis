@@ -12,8 +12,9 @@ import {
   listActivities,
   listRequests,
   recordHandoff,
+  updateDetails,
 } from '../domain/requests.js'
-import type { Board, Request, Stage } from '../domain/types.js'
+import type { Board, Priority, Request, Stage } from '../domain/types.js'
 
 export class ToolError extends Error {}
 
@@ -100,6 +101,29 @@ export function createRequestTool(
     origin: 'api',
   })
   return summarize(created)
+}
+
+export function classifyRequestTool(
+  token: ApiToken,
+  input: { id: string; type?: string; priority?: Priority; fields?: Record<string, string> },
+  actor?: Actor,
+): Record<string, unknown> {
+  const request = requireRequest(token, input.id)
+  const board = listBoards().find((candidate) => candidate.id === request.boardId) as Board
+  if (!input.type && !input.priority && Object.keys(input.fields ?? {}).length === 0) {
+    throw new ToolError('nothing to change: send type, priority or fields')
+  }
+  validateInput(board, input)
+  return summarize(
+    updateDetails({
+      requestId: request.id,
+      type: input.type,
+      priority: input.priority,
+      fields: input.fields,
+      actorId: actor?.personId,
+      origin: 'api',
+    }),
+  )
 }
 
 export function getRequestTool(token: ApiToken, input: { id: string }): Record<string, unknown> {
