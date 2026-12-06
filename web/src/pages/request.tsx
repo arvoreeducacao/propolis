@@ -1,7 +1,8 @@
 import { Fragment, type ReactNode, useEffect, useState } from 'react'
-import { type Activity, api, type Board, type PublicPerson, type RequestDetail } from '../api.js'
+import { type Activity, api, type PublicPerson, type RequestDetail } from '../api.js'
 import { Icon } from '../components/icons.js'
 import { agentPicture, isBotPerson } from '../agent.js'
+import { PriorityGlyph, PropertyRow, PropertySelect, PropertyText, TypeDot } from '../components/property.js'
 import { AgentAvatar, AgentTag, Avatar, Empty, RequestSkeleton, StageGlyph } from '../components/ui.js'
 import { useAppData } from '../data.js'
 import { ago, clock, dateTime, STAGES, type StageName, slackLink } from '../format.js'
@@ -83,7 +84,6 @@ export function RequestPage({ requestId }: { requestId: string }) {
   }
 
   const requester = personById(request.requesterId)
-  const owner = personById(request.ownerId)
   const agentName = board?.settings.agent?.name || t('agent.tag')
   const picture = agentPicture(board)
   const hasThread = Boolean(request.slack)
@@ -506,118 +506,115 @@ export function RequestPage({ requestId }: { requestId: string }) {
         </div>
 
         <aside className="side" aria-label={t('side.details')}>
-          <div className="side-group">
-            <label className="prop">
-              <StageGlyph stage={request.stage} />
-              <span className="visually-hidden">{t('side.stage')}</span>
-              <select
-                value={request.stage}
-                onChange={(event) =>
-                  mutate('/stage', 'POST', {
-                    stage: event.target.value,
-                    resolution: event.target.value === 'done' ? 'resolved' : undefined,
-                  })
-                }
-              >
-                {STAGES.map((stage) => (
-                  <option key={stage} value={stage}>
-                    {t(`stage.${stage}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
+          <div className="side-group props">
+            <PropertySelect
+              label={t('side.stage')}
+              value={request.stage}
+              options={STAGES.map((stage) => ({
+                key: stage,
+                text: t(`stage.${stage}`),
+                glyph: <StageGlyph stage={stage} />,
+              }))}
+              onChange={(stage) =>
+                mutate('/stage', 'POST', { stage, resolution: stage === 'done' ? 'resolved' : undefined })
+              }
+            />
             {done ? (
-              <label className="prop">
-                <Icon name="check-circle" size={15} />
-                <span className="visually-hidden">{t('side.resolution')}</span>
-                <select
-                  value={request.resolution ?? 'resolved'}
-                  onChange={(event) =>
-                    mutate('/stage', 'POST', { stage: 'done', resolution: event.target.value })
-                  }
-                >
-                  {RESOLUTIONS.map((resolution) => (
-                    <option key={resolution} value={resolution}>
-                      {t(`resolution.${resolution}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-            <label className="prop">
-              <Icon name="rows" size={15} />
-              <span className="visually-hidden">{t('side.priority')}</span>
-              <select
-                value={request.priority}
-                onChange={(event) => mutate('', 'PATCH', { priority: event.target.value })}
-              >
-                {PRIORITIES.map((priority) => (
-                  <option key={priority} value={priority}>
-                    {t(`priority.${priority}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="prop">
-              {owner ? <Avatar person={owner} /> : <Icon name="user" size={15} />}
-              <span className="visually-hidden">{t('side.owner')}</span>
-              <select
-                value={request.ownerId ?? ''}
-                onChange={(event) => mutate('/owner', 'POST', { ownerId: event.target.value || null })}
-              >
-                <option value="">{t('common.unassigned')}</option>
-                {people.map((person) => (
-                  <option key={person.id} value={person.id}>
-                    {person.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <hr />
-          <div className="side-group">
-            <div className="label">{t('side.requester')}</div>
-            <div className="prop static">
-              {isBotPerson(board, requester) ? (
-                <AgentAvatar imageUrl={requester?.avatarUrl} />
-              ) : (
-                <Avatar person={requester ?? { name: '?' }} />
-              )}
-              {requester?.name ?? request.requesterId}
-              {isBotPerson(board, requester) ? <AgentTag /> : null}
-            </div>
-          </div>
-          <hr />
-          <div className="side-group">
-            <div className="label">{t('side.classification')}</div>
-            {board ? (
-              <label className="field-row">
-                <span>{t('side.type')}</span>
-                <select
-                  value={request.type ?? ''}
-                  onChange={(event) => mutate('', 'PATCH', { type: event.target.value })}
-                >
-                  {request.type ? null : <option value="">{t('common.none')}</option>}
-                  {board.settings.types.map((option) => (
-                    <option key={option.key} value={option.key}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-            {board?.settings.fields.map((field) => (
-              <FieldEditor
-                key={field.key}
-                field={field}
-                value={request.fields[field.key] ?? ''}
-                people={people}
-                onSave={(value) => mutate('', 'PATCH', { fields: { [field.key]: value } })}
+              <PropertySelect
+                label={t('side.resolution')}
+                value={request.resolution ?? 'resolved'}
+                options={RESOLUTIONS.map((resolution) => ({
+                  key: resolution,
+                  text: t(`resolution.${resolution}`),
+                  glyph: <Icon name="check-circle" size={14} />,
+                }))}
+                onChange={(resolution) => mutate('/stage', 'POST', { stage: 'done', resolution })}
               />
-            ))}
+            ) : null}
+            <PropertySelect
+              label={t('side.priority')}
+              value={request.priority}
+              options={PRIORITIES.map((priority) => ({
+                key: priority,
+                text: t(`priority.${priority}`),
+                glyph: <PriorityGlyph level={priority} />,
+              }))}
+              onChange={(priority) => mutate('', 'PATCH', { priority })}
+            />
+            <PropertySelect
+              label={t('side.owner')}
+              value={request.ownerId ?? undefined}
+              placeholder={t('common.unassigned')}
+              clearText={t('common.unassigned')}
+              options={people.map((person) => ({
+                key: person.id,
+                text: person.name,
+                glyph: <Avatar person={person} size="sm" />,
+              }))}
+              onChange={(ownerId) => mutate('/owner', 'POST', { ownerId: ownerId || null })}
+            />
+            <PropertyRow label={t('side.requester')}>
+              <div className="prop-static">
+                {isBotPerson(board, requester) ? (
+                  <AgentAvatar imageUrl={requester?.avatarUrl} size="sm" />
+                ) : (
+                  <Avatar person={requester ?? { name: '?' }} size="sm" />
+                )}
+                <span className="option-name">{requester?.name ?? request.requesterId}</span>
+                {isBotPerson(board, requester) ? <AgentTag /> : null}
+              </div>
+            </PropertyRow>
           </div>
+          {board && (board.settings.types.length > 0 || board.settings.fields.length > 0) ? (
+            <>
+              <hr />
+              <div className="side-group props">
+                <div className="label">{t('side.classification')}</div>
+                {board.settings.types.length > 0 ? (
+                  <PropertySelect
+                    label={t('side.type')}
+                    value={request.type ?? undefined}
+                    options={board.settings.types.map((option) => ({
+                      key: option.key,
+                      text: option.label,
+                      glyph: <TypeDot color={option.color} />,
+                    }))}
+                    onChange={(type) => mutate('', 'PATCH', { type })}
+                  />
+                ) : null}
+                {board.settings.fields.map((field) =>
+                  field.kind === 'select' || field.kind === 'person' ? (
+                    <PropertySelect
+                      key={field.key}
+                      label={field.label}
+                      value={request.fields[field.key] || undefined}
+                      clearText={t('common.none')}
+                      options={
+                        field.kind === 'select'
+                          ? (field.options ?? []).map((option) => ({ key: option.value, text: option.label }))
+                          : people.map((person) => ({
+                              key: person.id,
+                              text: person.name,
+                              glyph: <Avatar person={person} size="sm" />,
+                            }))
+                      }
+                      onChange={(value) => mutate('', 'PATCH', { fields: { [field.key]: value } })}
+                    />
+                  ) : (
+                    <PropertyText
+                      key={field.key}
+                      label={field.label}
+                      value={request.fields[field.key] ?? ''}
+                      placeholder={t('prop.empty')}
+                      onSave={(value) => mutate('', 'PATCH', { fields: { [field.key]: value } })}
+                    />
+                  ),
+                )}
+              </div>
+            </>
+          ) : null}
           <hr />
-          <div className="side-group">
+          <div className="side-group props">
             <div className="label">{t('side.details')}</div>
             <div className="kv">
               {t('side.origin')}
@@ -635,7 +632,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
           {movedFrom || movedTo.length > 0 || pullRequest ? (
             <>
               <hr />
-              <div className="side-group">
+              <div className="side-group props">
                 <div className="label">{t('side.linked')}</div>
                 {movedFrom ? (
                   <div className="kv">
@@ -668,56 +665,5 @@ export function RequestPage({ requestId }: { requestId: string }) {
       </div>
       {moving ? <MoveSheet request={request} onClose={() => setMoving(false)} /> : null}
     </>
-  )
-}
-
-function FieldEditor({
-  field,
-  value,
-  people,
-  onSave,
-}: {
-  field: Board['settings']['fields'][number]
-  value: string
-  people: PublicPerson[]
-  onSave: (value: string) => Promise<void>
-}) {
-  const { t } = useI18n()
-  const [draft, setDraft] = useState(value)
-  useEffect(() => setDraft(value), [value])
-
-  if (field.kind === 'select' || field.kind === 'person') {
-    const options =
-      field.kind === 'select'
-        ? (field.options ?? [])
-        : people.map((person) => ({ value: person.id, label: person.name }))
-    return (
-      <label className="field-row">
-        <span>{field.label}</span>
-        <select value={value} onChange={(event) => onSave(event.target.value)}>
-          <option value="">{t('common.none')}</option>
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
-    )
-  }
-  return (
-    <label className="field-row">
-      <span>{field.label}</span>
-      <input
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={() => {
-          if (draft !== value) void onSave(draft)
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') event.currentTarget.blur()
-        }}
-      />
-    </label>
   )
 }
