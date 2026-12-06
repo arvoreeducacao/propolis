@@ -42,6 +42,10 @@ function Gate({ config }: { config: AppConfig }) {
   const { t } = useI18n()
 
   useEffect(() => {
+    document.title = t('app.name')
+  }, [t])
+
+  useEffect(() => {
     api<Me>('/me')
       .then((me) => setSession({ state: 'ready', me }))
       .catch((error: unknown) =>
