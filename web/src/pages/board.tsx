@@ -438,12 +438,6 @@ function Card({ request }: { request: Request }) {
       <div className="card-top">
         <span className="code">{request.id}</span>
         {type ? <TypeTag color={type.color} label={type.label} /> : null}
-        <span className="spacer" />
-        {owner ? (
-          <span className="card-owner" title={owner.name}>
-            <Avatar person={owner} size="sm" />
-          </span>
-        ) : null}
       </div>
       <div className="card-title">{request.title}</div>
       {signal}
@@ -451,6 +445,11 @@ function Card({ request }: { request: Request }) {
         {origin}
         <span className="spacer" />
         {ago(request.updatedAt)}
+        {owner ? (
+          <span className="card-owner" title={owner.name}>
+            <Avatar person={owner} size="sm" />
+          </span>
+        ) : null}
       </div>
     </Link>
   )
