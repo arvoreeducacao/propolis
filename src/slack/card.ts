@@ -25,7 +25,6 @@ export interface CardInput {
 export interface RequestCard {
   text: string
   blocks: Block[]
-  images: Attachment[]
 }
 
 function cut(text: string, max: number): string {
@@ -66,7 +65,7 @@ function chunk<T>(items: T[], size: number): T[][] {
   return groups
 }
 
-export function requestCard(input: CardInput, options: { withImages: boolean }): RequestCard {
+export function requestCard(input: CardInput, options: { images: Attachment[] }): RequestCard {
   const { request, board, messages } = input
   const baseUrl = input.baseUrl.endsWith('/') ? input.baseUrl.slice(0, -1) : input.baseUrl
   const url = `${baseUrl}/r/${encodeURIComponent(request.id)}`
@@ -94,15 +93,12 @@ export function requestCard(input: CardInput, options: { withImages: boolean }):
       },
     })
   }
-  const images = cardImages(request)
-  if (options.withImages) {
-    for (const image of images) {
-      blocks.push({
-        type: 'image',
-        slack_file: { url: image.url },
-        alt_text: cut(image.name, HEADER_LIMIT),
-      })
-    }
+  for (const image of options.images) {
+    blocks.push({
+      type: 'image',
+      slack_file: { url: image.url },
+      alt_text: cut(image.name, HEADER_LIMIT),
+    })
   }
   blocks.push(
     {
@@ -119,5 +115,5 @@ export function requestCard(input: CardInput, options: { withImages: boolean }):
     },
     { type: 'context', elements: [{ type: 'mrkdwn', text: messages.replyHint }] },
   )
-  return { text: escapeSlackText(heading), blocks, images }
+  return { text: escapeSlackText(heading), blocks }
 }
