@@ -105,6 +105,19 @@ export function upsertEmailPerson(input: { email: string; name: string; avatarUr
   return getPerson(id) as Person
 }
 
+const SLACK_USER_ID = /^[UW][A-Z0-9]{6,}$/
+
+export function slackUserIdOf(personId: string): string | undefined {
+  const candidate = personId.startsWith('slack:') ? personId.slice('slack:'.length) : undefined
+  return candidate && SLACK_USER_ID.test(candidate) ? candidate : undefined
+}
+
+export function needsProfile(person: Person | undefined): boolean {
+  if (!person) return true
+  const name = person.name.trim()
+  return name.length === 0 || name === person.slackUserId || name === person.id || SLACK_USER_ID.test(name)
+}
+
 export function personIdForSlackUser(slackUserId: string): string {
   return findPersonBySlackId(slackUserId)?.id ?? `slack:${slackUserId}`
 }

@@ -22,6 +22,7 @@ const paths: Record<string, ReactNode> = {
   ),
   google: <path d="M20 12a8 8 0 1 1-2.6-5.9M20 12h-8" />,
   slack: <path d="M9.5 4 7.5 20M16.5 4l-2 16M4 9h16M3.5 15h16" />,
+  hash: <path d="M9.5 4 7.5 20M16.5 4l-2 16M4 9h16M3.5 15h16" />,
   'caret-right': <path d="m9 6 6 6-6 6" />,
   'caret-down': <path d="m6 9 6 6 6-6" />,
   'caret-up': <path d="m6 15 6-6 6 6" />,

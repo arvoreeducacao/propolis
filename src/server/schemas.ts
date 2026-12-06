@@ -150,3 +150,7 @@ export const tokenSchema = z.object({
   name: z.string().trim().min(1).max(80),
   boardId: z.string().min(1).optional(),
 })
+
+export const resolvePeopleSchema = z.object({
+  ids: z.array(z.string().min(1).max(120)).min(1).max(100),
+})

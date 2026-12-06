@@ -35,3 +35,9 @@ Agent answers go to the thread through the bot. Set `agent.slackUsername` and `a
 ## Close note in the thread
 
 When a request closes, Própolis tells the Slack thread. Set `rules.closeNoticeInThread` to `false` on a board where the agent already says what happened, so the thread does not get a second message.
+
+## Channels and people in the settings
+
+The board settings list the Slack channels the bot can see (`conversations.list`, cached for five minutes) and search people from the workspace (`users.list`, cached for ten minutes). Names and photos of people the board only knows by Slack id are fetched with `users.info` and stored, at start and whenever the settings show someone without a name.
+
+Bot scopes for this: `channels:read`, `groups:read` for private channels and `users:read`. Without `channels:read` the settings fall back to typing the channel ID.

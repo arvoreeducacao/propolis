@@ -1,5 +1,11 @@
 import { boardsWithDirectMessages, findBoardBySlackChannel, getBoard } from '../domain/boards.js'
-import { findPersonBySlackId, getPerson, listPeople, upsertSlackPerson } from '../domain/people.js'
+import {
+  findPersonBySlackId,
+  getPerson,
+  listPeople,
+  needsProfile,
+  upsertSlackPerson,
+} from '../domain/people.js'
 import {
   addMessage,
   createRequest,
@@ -62,13 +68,14 @@ export function createHandlers(deps: HandlerDeps) {
 
   async function ensurePerson(slackUserId: string): Promise<string> {
     const existing = findPersonBySlackId(slackUserId)
-    if (existing) return existing.id
+    if (existing && !needsProfile(existing)) return existing.id
     let profile: Awaited<ReturnType<SlackApi['fetchProfile']>>
     try {
       profile = await api.fetchProfile(slackUserId)
     } catch (error) {
       console.error('could not fetch slack profile', errorText(error))
     }
+    if (existing && !profile) return existing.id
     return upsertSlackPerson({
       slackUserId,
       name: profile?.name ?? slackUserId,

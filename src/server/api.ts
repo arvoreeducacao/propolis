@@ -5,6 +5,7 @@ import type { Config } from '../config.js'
 import { issueApiToken, listApiTokens, revokeApiToken } from '../domain/api-tokens.js'
 import { getBoard, listBoards, updateBoard } from '../domain/boards.js'
 import { getPerson, listPeople } from '../domain/people.js'
+import { slackDirectory, slackErrorCode } from '../slack/directory.js'
 import {
   addInternalNote,
   addMessage,
@@ -27,6 +28,7 @@ import {
   moveSchema,
   ownerSchema,
   patchRequestSchema,
+  resolvePeopleSchema,
   stageSchema,
   tokenSchema,
 } from './schemas.js'
@@ -317,6 +319,44 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
   })
 
   api.get('/people', (c) => c.json(listPeople().map(publicPerson)))
+
+  api.post('/people/resolve', async (c) => {
+    const parsed = parse(resolvePeopleSchema, await readJson(c))
+    if (!parsed.ok) return c.json({ error: 'invalid_people', issues: parsed.issues }, 400)
+    const directory = slackDirectory()
+    const people = directory
+      ? await directory.resolve(parsed.data.ids)
+      : parsed.data.ids.map((id) => getPerson(id)).filter((person): person is Person => Boolean(person))
+    return c.json(people.map(publicPerson))
+  })
+
+  api.get('/slack/channels', async (c) => {
+    const directory = slackDirectory()
+    if (!directory) return c.json({ available: false, reason: 'slack_disabled', channels: [] })
+    try {
+      return c.json({ available: true, channels: await directory.channels() })
+    } catch (error) {
+      return c.json({ available: false, reason: slackErrorCode(error), channels: [] })
+    }
+  })
+
+  api.get('/slack/members', async (c) => {
+    const directory = slackDirectory()
+    if (!directory) return c.json({ available: false, reason: 'slack_disabled', members: [] })
+    try {
+      const members = await directory.members()
+      return c.json({
+        available: true,
+        members: members.map((member) => ({
+          slackUserId: member.slackUserId,
+          name: member.name,
+          avatarUrl: member.avatarUrl,
+        })),
+      })
+    } catch (error) {
+      return c.json({ available: false, reason: slackErrorCode(error), members: [] })
+    }
+  })
 
   api.get('/tokens', (c) => c.json(listApiTokens()))
 
