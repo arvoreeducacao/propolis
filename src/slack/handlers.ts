@@ -387,5 +387,5 @@ export function createHandlers(deps: HandlerDeps) {
     },
   }
 
-  return { onMessage, onRequestEvent, notifier }
+  return { onMessage, onRequestEvent, notifier, ensurePerson, plainText }
 }

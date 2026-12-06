@@ -8,11 +8,11 @@ import { useRouter } from '../router.js'
 
 const PRIORITIES = ['high', 'medium', 'low'] as const
 
-export function NewRequestPage() {
+export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {}) {
   const { t } = useI18n()
   const { boards, people, reloadBoards } = useAppData()
   const { navigate, search } = useRouter()
-  const requested = search.get('board')
+  const requested = fixedBoard ?? search.get('board')
   const [boardId, setBoardId] = useState(requested ?? '')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')

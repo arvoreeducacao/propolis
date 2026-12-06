@@ -10,6 +10,22 @@ export interface Messages {
   directMessageMoved(id: string, channelId: string, threadUrl: string | undefined): string
   attachmentsForwarded: string
   attachmentsOnly: string
+  form: FormMessages
+}
+
+export interface FormMessages {
+  modalTitle: string
+  submit: string
+  close: string
+  board: string
+  title: string
+  type: string
+  description: string
+  choose: string
+  required: string
+  noBoards: string
+  boardGone: string
+  fromMessage(url: string): string
 }
 
 const resolutionEn: Record<Resolution, string> = {
@@ -39,6 +55,20 @@ const english: Messages = {
     `I opened your request ${id} in <#${channelId}> so the team can follow it. Let's continue in the thread${threadUrl ? `: <${threadUrl}|open the thread>` : ' there.'}`,
   attachmentsForwarded: 'Attachments sent by direct message',
   attachmentsOnly: '(attachments only)',
+  form: {
+    modalTitle: 'New request',
+    submit: 'Open request',
+    close: 'Cancel',
+    board: 'Board',
+    title: 'Title',
+    type: 'Type',
+    description: 'Description',
+    choose: 'Choose',
+    required: 'Fill in this field.',
+    noBoards: 'No board takes requests from the form yet. Turn on Form in the board settings.',
+    boardGone: 'This board no longer takes requests from the form.',
+    fromMessage: (url) => `From this Slack message: ${url}`,
+  },
 }
 
 const portuguese: Messages = {
@@ -53,6 +83,20 @@ const portuguese: Messages = {
     `Abri seu pedido ${id} no <#${channelId}> para o time acompanhar. Seguimos pela thread${threadUrl ? `: <${threadUrl}|abrir a thread>` : ' de lá.'}`,
   attachmentsForwarded: 'Anexos enviados na mensagem direta',
   attachmentsOnly: '(só anexos)',
+  form: {
+    modalTitle: 'Novo pedido',
+    submit: 'Abrir pedido',
+    close: 'Cancelar',
+    board: 'Quadro',
+    title: 'Título',
+    type: 'Tipo',
+    description: 'Descrição',
+    choose: 'Escolha',
+    required: 'Preencha este campo.',
+    noBoards: 'Nenhum quadro aceita pedido por formulário ainda. Ligue Formulário nas configurações do quadro.',
+    boardGone: 'Este quadro não aceita mais pedido por formulário.',
+    fromMessage: (url) => `Veio desta mensagem do Slack: ${url}`,
+  },
 }
 
 export function messagesFor(locale: string | undefined): Messages {

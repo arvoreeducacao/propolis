@@ -174,6 +174,7 @@ const paths: Record<string, ReactNode> = {
   ),
   dots: <path d="M6 12v.01M12 12v.01M18 12v.01" strokeWidth="2.6" />,
   sparkle: <path d="M12 4c.7 5 3 7.3 8 8-5 .7-7.3 3-8 8-.7-5-3-7.3-8-8 5-.7 7.3-3 8-8z" />,
+  link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
   globe: (
     <>
       <circle cx="12" cy="12" r="8.5" />

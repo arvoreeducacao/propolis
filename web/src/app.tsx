@@ -9,7 +9,7 @@ import { ArchivePage, MinePage } from './pages/lists.js'
 import { NewRequestPage } from './pages/new-request.js'
 import { RequestPage } from './pages/request.js'
 import { SettingsPage } from './pages/settings.js'
-import { SignInPage } from './pages/signin.js'
+import { NEXT_PAGE_KEY, SignInPage } from './pages/signin.js'
 import { Router, useRouter } from './router.js'
 import { ThemeProvider } from './theme.js'
 
@@ -119,10 +119,22 @@ function Routes() {
       navigate(`/b/${encodeURIComponent(boards.boards[0].id)}`, { replace: true })
   }, [segments.length, boards, navigate])
 
+  useEffect(() => {
+    let next: string | null = null
+    try {
+      next = sessionStorage.getItem(NEXT_PAGE_KEY)
+      sessionStorage.removeItem(NEXT_PAGE_KEY)
+    } catch {
+      next = null
+    }
+    if (next?.startsWith('/') && !next.startsWith('//')) navigate(next, { replace: true })
+  }, [navigate])
+
   const [first, second, third] = segments
   if (first === 'b' && second && third === 'settings') return <SettingsPage key={second} boardId={second} />
   if (first === 'b' && second && !third) return <BoardPage key={second} boardId={second} />
   if (first === 'r' && second && !third) return <RequestPage key={second} requestId={second} />
+  if (first === 'b' && second && third === 'new') return <NewRequestPage key={second} boardId={second} />
   if (first === 'new' && !second) return <NewRequestPage />
   if (first === 'mine' && !second) return <MinePage />
   if (first === 'archive' && !second) return <ArchivePage />

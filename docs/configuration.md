@@ -47,3 +47,18 @@ Bot scopes for this: `channels:read`, `groups:read` for private channels and `us
 With `inputs.slackDirectMessages` on, a direct message to the app becomes a request. When the board also has `inputs.slackChannelId`, the request opens in that channel: Própolis posts the message there with the person's mention, re-uploads the files to the thread, tells the person in the direct message where the request went, and the conversation continues in the channel thread. A reply in the direct message thread goes to the channel thread too. Set `inputs.slackDirectMessagesInChannel` to `false` to keep the request in the direct message. If the app cannot post in the channel, the request stays in the direct message.
 
 Bot scopes for this: `files:read` and `files:write`, on top of the scopes in the app manifest.
+
+## New request from Slack
+
+Two Slack shortcuts open the board form in a modal: title, type, the board's fields and description. Boards with `inputs.form` set to `false` do not show up; with more than one board the modal starts with a board choice and redraws for the chosen board. File fields stay on the web form.
+
+- Global shortcut, callback ID `propolis_new_request`: opens an empty form.
+- Message shortcut, callback ID `propolis_new_request_from_message`: fills the title and description from the message and adds its link. The message author becomes the requester.
+
+After the request opens, the person who used the shortcut gets a direct message with the link. With the message shortcut, the same note goes to the message thread when the bot is in that channel.
+
+To turn them on, open the Slack app settings, enable Interactivity (Socket Mode delivers it, no request URL needed), and add both shortcuts with the callback IDs above. Bot scope `commands` is required for shortcuts.
+
+## Form link of a board
+
+`<BASE_URL>/b/<board>/new` opens the web form with that board chosen. The board settings show it next to Form, with a copy button. Someone who is signed out goes back to the same link after signing in.
