@@ -20,6 +20,7 @@ import {
   updateDetails,
 } from '../domain/requests.js'
 import type { Board, Person, Request, Stage } from '../domain/types.js'
+import { initiativeRoutes } from './initiatives-api.js'
 import { STAGES } from '../domain/types.js'
 import {
   boardPatchSchema,
@@ -372,6 +373,8 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
     revokeApiToken(id)
     return c.body(null, 204)
   })
+
+  api.route('/', initiativeRoutes())
 
   api.all('*', (c) => c.json({ error: 'not_found' }, 404))
   return api

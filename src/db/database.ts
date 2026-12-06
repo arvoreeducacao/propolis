@@ -96,6 +96,88 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX external_references_request ON external_references (request_id);
   `,
+  `
+  CREATE TABLE initiatives (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    starts_on TEXT NOT NULL,
+    ends_on TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active',
+    links TEXT NOT NULL DEFAULT '[]',
+    next_number INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    archived_at TEXT
+  );
+  CREATE TABLE initiative_streams (
+    id TEXT PRIMARY KEY,
+    initiative_id TEXT NOT NULL REFERENCES initiatives(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    goal TEXT NOT NULL DEFAULT '',
+    color TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    waiting_on TEXT,
+    at_risk INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX initiative_streams_initiative ON initiative_streams (initiative_id, position);
+  CREATE TABLE initiative_tasks (
+    id TEXT PRIMARY KEY,
+    initiative_id TEXT NOT NULL REFERENCES initiatives(id) ON DELETE CASCADE,
+    number INTEGER NOT NULL,
+    stream_id TEXT REFERENCES initiative_streams(id) ON DELETE SET NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'todo',
+    owner_id TEXT,
+    week TEXT,
+    position INTEGER NOT NULL DEFAULT 0,
+    size TEXT,
+    blocked_reason TEXT,
+    depends_on TEXT NOT NULL DEFAULT '',
+    cautions TEXT NOT NULL DEFAULT '',
+    stretch INTEGER NOT NULL DEFAULT 0,
+    pull_request_url TEXT,
+    checklist TEXT NOT NULL DEFAULT '[]',
+    links TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX initiative_tasks_number ON initiative_tasks (initiative_id, number);
+  CREATE INDEX initiative_tasks_owner ON initiative_tasks (owner_id);
+  CREATE TABLE initiative_task_requests (
+    task_id TEXT NOT NULL REFERENCES initiative_tasks(id) ON DELETE CASCADE,
+    request_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (task_id, request_id)
+  );
+  CREATE INDEX initiative_task_requests_request ON initiative_task_requests (request_id);
+  CREATE TABLE initiative_task_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id TEXT NOT NULL REFERENCES initiative_tasks(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    at TEXT NOT NULL,
+    actor_id TEXT,
+    origin TEXT,
+    data TEXT NOT NULL
+  );
+  CREATE INDEX initiative_task_events_task ON initiative_task_events (task_id, id);
+  CREATE TABLE milestones (
+    id TEXT PRIMARY KEY,
+    initiative_id TEXT REFERENCES initiatives(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    goal TEXT NOT NULL DEFAULT '',
+    due_on TEXT NOT NULL,
+    owner_id TEXT,
+    status TEXT NOT NULL DEFAULT 'planned',
+    notes TEXT NOT NULL DEFAULT '',
+    url TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX milestones_due ON milestones (due_on);
+  `,
 ]
 
 let current: DatabaseSync | undefined
