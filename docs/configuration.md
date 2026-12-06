@@ -23,3 +23,11 @@ Própolis reads its configuration from environment variables.
 With `AUTH_PROVIDERS=google` and a Slack bot, a person signs in with Google and Própolis finds their Slack user by e-mail (`users.lookupByEmail`). They become the same person who writes in the Slack channel, so their requests, mentions and direct messages match. What they write on the board goes to the Slack thread through the bot, with their name and photo.
 
 Bot scopes for this: `users:read.email` and `chat:write.customize`, on top of the scopes in the app manifest.
+
+## Posts from other apps
+
+Messages from bots are ignored unless the board lists the bot. Put the bot user id (`U…`) or bot id (`B…`) of a form or another app in `inputs.slackBotUserIds`, and each top-level post it makes in the board channel opens a request. Replies of those bots in a thread stay ignored. When the post has blocks, the request text comes from its section, context and link button blocks, and image blocks become attachments.
+
+## Agent name in Slack
+
+Agent answers go to the thread through the bot. Set `agent.slackUsername` and `agent.slackIconUrl` to show them under the agent's own name and picture instead of the app's. This needs the `chat:write.customize` scope.

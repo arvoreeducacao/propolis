@@ -28,6 +28,8 @@ const agent = z.object({
   endpoint: z.string().max(500),
   tokenEnv: envName.optional(),
   secretEnv: envName.optional(),
+  slackUsername: z.string().max(80).optional(),
+  slackIconUrl: z.string().url().max(500).optional(),
 })
 
 const rules = z.object({
@@ -44,6 +46,10 @@ export const boardSettingsSchema = z
     inputs: z.object({
       slackChannelId: z.string().max(40).optional(),
       slackDirectMessages: z.boolean().optional(),
+      slackBotUserIds: z
+        .array(z.string().regex(/^[UWB][A-Z0-9]{2,}$/))
+        .max(20)
+        .optional(),
       form: z.boolean().optional(),
     }),
     types: z.array(requestType).max(30),

@@ -1,4 +1,4 @@
-import { boardsWithDirectMessages, findBoardBySlackChannel } from '../domain/boards.js'
+import { boardsWithDirectMessages, findBoardBySlackChannel, getBoard } from '../domain/boards.js'
 import { findPersonBySlackId, getPerson, listPeople, upsertSlackPerson } from '../domain/people.js'
 import {
   addMessage,
@@ -13,10 +13,13 @@ import type { SlackApi } from './api.js'
 import type { Messages } from './messages.js'
 import {
   type SlackMessageEvent,
+  blockImages,
+  blocksText,
   convertMentions,
   escapeSlackText,
   extractMentionIds,
   ignoreReason,
+  isAcceptedBotPost,
   isThreadReply,
   slackToPlain,
   titleFromText,
@@ -85,13 +88,14 @@ export function createHandlers(deps: HandlerDeps) {
   }
 
   function attachmentsOf(event: SlackMessageEvent) {
-    return (event.files ?? [])
+    const files = (event.files ?? [])
       .filter((file) => file.url_private)
       .map((file) => ({
         name: file.name ?? 'file',
         url: file.url_private as string,
         mimetype: file.mimetype,
       }))
+    return [...files, ...blockImages(event.blocks)]
   }
 
   async function confirm(channel: string, threadTs: string, text: string): Promise<void> {
@@ -121,7 +125,7 @@ export function createHandlers(deps: HandlerDeps) {
 
   async function intake(event: SlackMessageEvent, boardId: string, source: 'channel' | 'dm'): Promise<void> {
     const requesterId = await ensurePerson(event.user as string)
-    const text = await plainText(event.text ?? '')
+    const text = await plainText(blocksText(event.blocks) || event.text || '')
     const files = attachmentsOf(event)
     const description = [text, ...files.map((file) => messages.attachmentLine(file.name, file.url))]
       .filter((part) => part.length > 0)
@@ -153,8 +157,13 @@ export function createHandlers(deps: HandlerDeps) {
     await intake(event, board.id, 'dm')
   }
 
+  function acceptsBotPost(event: SlackMessageEvent): boolean {
+    const accepted = findBoardBySlackChannel(event.channel)?.settings.inputs.slackBotUserIds ?? []
+    return accepted.length > 0 && isAcceptedBotPost(event, accepted)
+  }
+
   async function onMessage(event: SlackMessageEvent): Promise<void> {
-    if (ignoreReason(event, deps.botUserId)) return
+    if (ignoreReason(event, deps.botUserId, { acceptBot: acceptsBotPost(event) })) return
     try {
       if (isThreadReply(event)) await handleReply(event)
       else if (event.channel_type === 'im') await handleDirect(event)
@@ -182,6 +191,7 @@ export function createHandlers(deps: HandlerDeps) {
       .join('\n')
     if (text.length === 0) return
     const asBot = activity.voice === 'agent' || slack.source === 'dm' || !actor?.slackUserToken
+    const agent = activity.voice === 'agent' ? getBoard(request.boardId)?.settings.agent : undefined
 
     const work = (async () => {
       let ts: string | undefined
@@ -202,8 +212,8 @@ export function createHandlers(deps: HandlerDeps) {
           channel: slack.channel,
           threadTs: slack.threadTs,
           text,
-          username: activity.voice === 'agent' ? undefined : actor?.name,
-          iconUrl: activity.voice === 'agent' ? undefined : actor?.avatarUrl,
+          username: activity.voice === 'agent' ? agent?.slackUsername : actor?.name,
+          iconUrl: activity.voice === 'agent' ? agent?.slackIconUrl : actor?.avatarUrl,
         })
       }
       if (ts) setActivitySlackTs(activity.id, ts)

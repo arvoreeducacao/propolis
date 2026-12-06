@@ -8,6 +8,26 @@ export interface SlackFile {
   mimetype?: string
 }
 
+export interface SlackBlockText {
+  type?: string
+  text?: string
+}
+
+export interface SlackBlockElement {
+  type?: string
+  text?: SlackBlockText | string
+  url?: string
+}
+
+export interface SlackBlock {
+  type?: string
+  text?: SlackBlockText
+  fields?: SlackBlockText[]
+  elements?: SlackBlockElement[]
+  image_url?: string
+  alt_text?: string
+}
+
 export interface SlackMessageEvent {
   type?: string
   subtype?: string
@@ -19,6 +39,7 @@ export interface SlackMessageEvent {
   channel: string
   channel_type?: string
   files?: SlackFile[]
+  blocks?: SlackBlock[]
 }
 
 export interface MentionCandidate {
@@ -29,7 +50,12 @@ export interface MentionCandidate {
 export function titleFromText(text: string, fallback: string, max = MAX_TITLE_LENGTH): string {
   const first = text
     .split('\n')
-    .map((line) => line.trim())
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^\*([^*]+)\*$/, '$1')
+        .trim(),
+    )
     .find((line) => line.length > 0)
   if (!first) return fallback
   const chars = Array.from(first)
@@ -95,17 +121,64 @@ export function voiceFor(authorId: string, request: Pick<Request, 'requesterId'>
   return authorId === request.requesterId ? 'requester' : 'team'
 }
 
+function elementText(value: SlackBlockText | string | undefined): string {
+  if (typeof value === 'string') return value
+  return value?.text ?? ''
+}
+
+export function blocksText(blocks: SlackBlock[] | undefined): string {
+  const parts: string[] = []
+  for (const block of blocks ?? []) {
+    if (block.type === 'section' || block.type === 'header') {
+      const text = [elementText(block.text), ...(block.fields ?? []).map((field) => field.text ?? '')]
+        .filter((part) => part.trim().length > 0)
+        .join('\n')
+      if (text.trim()) parts.push(text)
+    } else if (block.type === 'context') {
+      const text = (block.elements ?? [])
+        .map((element) => (element.type === 'image' ? '' : elementText(element.text)))
+        .filter((part) => part.trim().length > 0)
+        .join(' ')
+      if (text.trim()) parts.push(text)
+    } else if (block.type === 'actions') {
+      const links = (block.elements ?? [])
+        .filter((element) => element.url)
+        .map((element) => `<${element.url}|${elementText(element.text) || element.url}>`)
+      if (links.length > 0) parts.push(links.join('\n'))
+    }
+  }
+  return parts.join('\n\n')
+}
+
+export function blockImages(blocks: SlackBlock[] | undefined): { name: string; url: string }[] {
+  return (blocks ?? [])
+    .filter((block) => block.type === 'image' && block.image_url)
+    .map((block) => ({ name: block.alt_text || 'image', url: block.image_url as string }))
+}
+
+export function isAcceptedBotPost(event: SlackMessageEvent, acceptedBots: readonly string[]): boolean {
+  if (isThreadReply(event)) return false
+  if (!event.bot_id && event.subtype !== 'bot_message') return false
+  return [event.user, event.bot_id].some((id) => id !== undefined && acceptedBots.includes(id))
+}
+
 export type IgnoreReason = 'bot' | 'self' | 'no_user' | 'subtype' | 'empty'
 
 export function ignoreReason(
   event: SlackMessageEvent,
   botUserId: string | undefined,
+  options: { acceptBot?: boolean } = {},
 ): IgnoreReason | undefined {
-  if (event.bot_id) return 'bot'
+  const acceptBot = options.acceptBot === true
+  if (event.bot_id && !acceptBot) return 'bot'
   if (!event.user) return 'no_user'
   if (botUserId && event.user === botUserId) return 'self'
-  if (event.subtype && event.subtype !== 'file_share') return 'subtype'
-  const hasText = (event.text ?? '').trim().length > 0
+  const allowedSubtype =
+    event.subtype === undefined ||
+    event.subtype === 'file_share' ||
+    (acceptBot && event.subtype === 'bot_message')
+  if (!allowedSubtype) return 'subtype'
+  const hasText = (event.text ?? '').trim().length > 0 || blocksText(event.blocks).trim().length > 0
   if (!hasText && !(event.files && event.files.length > 0)) return 'empty'
   return undefined
 }

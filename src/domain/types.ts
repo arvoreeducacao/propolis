@@ -26,6 +26,7 @@ export interface RequestType {
 export interface BoardInputs {
   slackChannelId?: string
   slackDirectMessages?: boolean
+  slackBotUserIds?: string[]
   form?: boolean
 }
 
@@ -35,6 +36,8 @@ export interface BoardAgent {
   endpoint: string
   tokenEnv?: string
   secretEnv?: string
+  slackUsername?: string
+  slackIconUrl?: string
 }
 
 export interface BoardRules {

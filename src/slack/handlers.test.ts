@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, setDatabase } from '../db/database.js'
-import { createBoard } from '../domain/boards.js'
+import { createBoard, updateBoard } from '../domain/boards.js'
 import { clearRequestEventListeners, onRequestEvent } from '../domain/events.js'
 import { getPerson, upsertSlackPerson } from '../domain/people.js'
 import {
@@ -176,6 +176,62 @@ describe('slack handlers', () => {
     await flush()
     expect(posts[2]?.token).toBeUndefined()
     expect(posts[2]?.username).toBeUndefined()
+  })
+
+  it('posts agent answers with the agent Slack name and icon when the board sets them', async () => {
+    updateBoard('tech', {
+      settings: {
+        inputs: { slackChannelId: 'C0000000001' },
+        agent: {
+          enabled: false,
+          name: 'Product agent',
+          endpoint: 'https://agents.example.com/messages',
+          slackUsername: 'Product agent',
+          slackIconUrl: 'https://example.com/agent.png',
+        },
+      } as never,
+    })
+    const { handlers, posts } = setup()
+    await handlers.onMessage({ ts: '100.1', channel: 'C0000000001', user: 'U0000000001', text: 'Help' })
+    posts.length = 0
+    addMessage({ requestId: 'REQ-1', text: 'Answer', voice: 'agent', origin: 'agent' })
+    await flush()
+    expect(posts[0]).toMatchObject({ username: 'Product agent', iconUrl: 'https://example.com/agent.png' })
+  })
+
+  it('opens requests from top-level posts of the bots the board accepts, reading their blocks', async () => {
+    updateBoard('tech', {
+      settings: { inputs: { slackChannelId: 'C0000000001', slackBotUserIds: ['U0000000005'] } } as never,
+    })
+    const { handlers, posts } = setup()
+    const form = {
+      ts: '300.1',
+      channel: 'C0000000001',
+      user: 'U0000000005',
+      bot_id: 'B0000000005',
+      text: '*Export fails*  *Name* Ana',
+      blocks: [
+        { type: 'section', text: { type: 'mrkdwn', text: '*Export fails*' } },
+        { type: 'section', text: { type: 'mrkdwn', text: '*Name*\nAna &amp; Bia' } },
+        { type: 'image', image_url: 'https://files.example.com/a.png', alt_text: 'a.png' },
+      ],
+    }
+    await handlers.onMessage(form)
+    const request = findRequestBySlackThread('C0000000001', '300.1')
+    expect(request?.title).toBe('Export fails')
+    expect(request?.description).toContain('*Name*\nAna & Bia')
+    expect(request?.description).toContain('<https://files.example.com/a.png|a.png>')
+    expect(request?.requesterId).toBe('slack:U0000000005')
+    expect(posts[0]?.threadTs).toBe('300.1')
+
+    await handlers.onMessage({ ...form, ts: '300.2', thread_ts: '300.1', text: 'bot reply', blocks: [] })
+    await handlers.onMessage({ ...form, ts: '300.3', user: 'U0000000006', bot_id: 'B0000000006' })
+    await handlers.onMessage({ ...form, ts: '300.4', channel: 'C0000000002' })
+    expect(
+      listActivities(request?.id as string).filter((activity) => activity.kind === 'message'),
+    ).toHaveLength(0)
+    expect(findRequestBySlackThread('C0000000001', '300.3')).toBeUndefined()
+    expect(getRequest('REQ-2')).toBeUndefined()
   })
 
   it('does not mirror slack-origin messages or requests without a thread, and does not echo its own post', async () => {
