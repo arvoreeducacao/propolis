@@ -7,6 +7,7 @@ export interface PostInput {
   username?: string
   iconUrl?: string
   token?: string
+  blocks?: Record<string, unknown>[]
 }
 
 export interface SlackProfile {
@@ -76,6 +77,7 @@ export function createBoltApi(client: App['client']): SlackApi {
         ...(input.token ? { token: input.token } : {}),
         channel: input.channel,
         text: input.text,
+        ...(input.blocks ? { blocks: input.blocks as never } : {}),
         thread_ts: input.threadTs,
         username: input.username,
         icon_url: input.iconUrl,

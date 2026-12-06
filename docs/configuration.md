@@ -62,3 +62,12 @@ To turn them on, open the Slack app settings, enable Interactivity (Socket Mode 
 ## Form link of a board
 
 `<BASE_URL>/b/<board>/new` opens the web form with that board chosen. The board settings show it next to Form, with a copy button. Someone who is signed out goes back to the same link after signing in.
+## A board with its own Slack app
+
+A board can answer through a second Slack app, so people keep writing to the bot they already know. Set `inputs.slackApp` with the names of two environment variables: `botTokenEnv` (that app's bot token, used for every post in the board's threads) and `relaySecretEnv` (a shared secret). The service that holds that app's Socket Mode connection forwards each direct message to `POST /slack/relay/<board id>`, signed with `x-relay-timestamp` and `x-relay-signature: v1=<hex HMAC-SHA256 of "v1:<timestamp>:<body>">`. The body is the Slack event envelope. Requests older than five minutes are refused. Direct messages to the main app never land on a board with its own app.
+
+## Work hours, nudge buttons and operators
+
+- `rules.workHours` (`{ "start": 8, "end": 19 }`) is when the board writes to people: nudges, auto-close notices and "still needed?". Without it the window is four hours from `nudgeAtHour`.
+- The morning nudge lists each stalled request with a **Resolve** button and, when the rotation has more than one person, a **Pass** button that hands the request to the next person in the rotation. Only the owner or an operator can use them. The Slack app needs interactivity on.
+- `rules.operators` (person ids) and `rules.escalateAfterDays`: requests stalled that long also go to the operators in their morning nudge.

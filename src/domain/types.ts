@@ -23,8 +23,14 @@ export interface RequestType {
   color: string
 }
 
+export interface BoardSlackApp {
+  botTokenEnv: string
+  relaySecretEnv: string
+}
+
 export interface BoardInputs {
   slackChannelId?: string
+  slackApp?: BoardSlackApp
   slackDirectMessages?: boolean
   slackDirectMessagesInChannel?: boolean
   slackBotUserIds?: string[]
@@ -49,6 +55,9 @@ export interface BoardRules {
   stillNeededAfterDays?: number
   closeNoticeInThread?: boolean
   timeZone?: string
+  workHours?: { start: number; end: number }
+  escalateAfterDays?: number
+  operators?: string[]
 }
 
 export interface RotationMember {

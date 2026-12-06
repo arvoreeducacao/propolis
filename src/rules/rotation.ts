@@ -1,5 +1,5 @@
 import { getBoard } from '../domain/boards.js'
-import { assignOwner, getRequest } from '../domain/requests.js'
+import { assignOwner, changeStage, getRequest } from '../domain/requests.js'
 import type { RequestEvent } from '../domain/types.js'
 import { pickNextMember } from './decisions.js'
 import { addMark, latestMarkRule } from './marks.js'
@@ -21,4 +21,38 @@ export function assignFromRotation(event: RequestEvent, now: Date = new Date()):
   addMark(stateKey, `${ROTATION_PREFIX}${next}`, now)
   assignOwner({ requestId: request.id, ownerId: next, origin: 'system' })
   return next
+}
+
+export type NudgeActionResult = 'resolved' | 'passed' | 'not_allowed' | 'closed' | 'nobody'
+
+function mayAct(boardId: string, ownerId: string | undefined, actorId: string): boolean {
+  const operators = getBoard(boardId)?.settings.rules.operators ?? []
+  return actorId === ownerId || operators.includes(actorId)
+}
+
+export function resolveFromNudge(requestId: string, actorId: string): NudgeActionResult {
+  const request = getRequest(requestId)
+  if (!request || request.stage === 'done') return 'closed'
+  if (!mayAct(request.boardId, request.ownerId, actorId)) return 'not_allowed'
+  changeStage({ requestId, stage: 'done', resolution: 'resolved', actorId, origin: 'slack' })
+  return 'resolved'
+}
+
+export function passFromNudge(
+  requestId: string,
+  actorId: string,
+  now: Date = new Date(),
+): { result: NudgeActionResult; ownerId?: string } {
+  const request = getRequest(requestId)
+  if (!request || request.stage === 'done') return { result: 'closed' }
+  if (!mayAct(request.boardId, request.ownerId, actorId)) return { result: 'not_allowed' }
+  const rotation = getBoard(request.boardId)?.settings.rotation ?? []
+  const start = rotation.findIndex((member) => member.personId === (request.ownerId ?? actorId))
+  const ordered = [...rotation.slice(start + 1), ...rotation.slice(0, start + 1)].filter(
+    (member) => member.personId !== request.ownerId,
+  )
+  const next = pickNextMember(ordered, ordered.at(-1)?.personId, now)
+  if (!next) return { result: 'nobody' }
+  assignOwner({ requestId, ownerId: next, actorId, origin: 'slack' })
+  return { result: 'passed', ownerId: next }
 }

@@ -7,6 +7,7 @@ import { googleRoutes } from '../auth/google-routes.js'
 import { authRoutes } from '../auth/routes.js'
 import type { Config } from '../config.js'
 import { mcpRoutes } from '../mcp/routes.js'
+import { slackRelayRoutes } from '../slack/relay.js'
 import { apiRoutes } from './api.js'
 
 export function createApp(config: Config): Hono {
@@ -17,6 +18,7 @@ export function createApp(config: Config): Hono {
   app.route('/api', apiRoutes(config))
   app.route('/mcp', mcpRoutes(config))
   app.route('/webhooks/agents', agentWebhookRoutes(config))
+  app.route('/slack/relay', slackRelayRoutes())
   const webRoot = join(process.cwd(), 'dist/web')
   if (existsSync(webRoot)) {
     app.use('/assets/*', serveStatic({ root: 'dist/web' }))

@@ -40,6 +40,12 @@ const rules = z.object({
   stillNeededAfterDays: z.number().int().min(0).max(365).optional(),
   closeNoticeInThread: z.boolean().optional(),
   timeZone: z.string().max(64).optional(),
+  workHours: z
+    .object({ start: z.number().int().min(0).max(23), end: z.number().int().min(1).max(24) })
+    .refine((hours) => hours.end > hours.start, { message: 'end must be after start' })
+    .optional(),
+  escalateAfterDays: z.number().int().min(1).max(365).optional(),
+  operators: z.array(z.string().min(1)).max(20).optional(),
 })
 
 export const boardSettingsSchema = z
@@ -48,6 +54,7 @@ export const boardSettingsSchema = z
       slackChannelId: z.string().max(40).optional(),
       slackDirectMessages: z.boolean().optional(),
       slackDirectMessagesInChannel: z.boolean().optional(),
+      slackApp: z.object({ botTokenEnv: envName, relaySecretEnv: envName }).optional(),
       slackBotUserIds: z
         .array(z.string().regex(/^[UWB][A-Z0-9]{2,}$/))
         .max(20)

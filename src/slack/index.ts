@@ -1,11 +1,15 @@
 import { App } from '@slack/bolt'
 import type { Config } from '../config.js'
 import { onRequestEvent } from '../domain/events.js'
+import { findPersonBySlackId, getPerson } from '../domain/people.js'
 import { setNotifier } from '../notify.js'
+import { messages as ruleMessages } from '../rules/i18n.js'
+import { passFromNudge, resolveFromNudge } from '../rules/rotation.js'
 import { createBoltApi } from './api.js'
 import { createDirectory, setSlackDirectory } from './directory.js'
-import { createHandlers } from './handlers.js'
+import { createHandlers, PASS_ACTION, RESOLVE_ACTION } from './handlers.js'
 import { messagesFor } from './messages.js'
+import { setRelayedMessageHandler } from './relay.js'
 import {
   BOARD_ACTION,
   createShortcuts,
@@ -53,7 +57,13 @@ export async function startSlack(config: Config): Promise<void> {
   app.shortcut(MESSAGE_SHORTCUT, async ({ ack, shortcut }) => {
     await ack()
     if (shortcut.type !== 'message_action') return
-    const message = shortcut.message as { ts: string; thread_ts?: string; text?: string; user?: string; bot_id?: string }
+    const message = shortcut.message as {
+      ts: string
+      thread_ts?: string
+      text?: string
+      user?: string
+      bot_id?: string
+    }
     await shortcuts
       .openFromMessage({
         triggerId: shortcut.trigger_id,
@@ -78,10 +88,12 @@ export async function startSlack(config: Config): Promise<void> {
       .catch(logShortcutError)
   })
   app.view(MODAL_CALLBACK, async ({ ack, body, view }) => {
-    const result = await shortcuts.submit({ userId: body.user.id, view: view as SubmittedView }).catch((error) => {
-      logShortcutError(error)
-      return undefined
-    })
+    const result = await shortcuts
+      .submit({ userId: body.user.id, view: view as SubmittedView })
+      .catch((error) => {
+        logShortcutError(error)
+        return undefined
+      })
     if (result?.errors) {
       await ack({ response_action: 'errors', errors: result.errors })
       return
@@ -89,6 +101,32 @@ export async function startSlack(config: Config): Promise<void> {
     await ack()
     await result?.after?.()
   })
+  setRelayedMessageHandler(handlers.onRelayedMessage)
+  for (const actionId of [RESOLVE_ACTION, PASS_ACTION]) {
+    app.action(actionId, async ({ ack, body, action, respond }) => {
+      await ack()
+      const requestId = (action as { value?: string }).value
+      const actorId = findPersonBySlackId(body.user.id)?.id
+      if (!requestId || !actorId) return
+      const text = ruleMessages()
+      if (actionId === RESOLVE_ACTION) {
+        const result = resolveFromNudge(requestId, actorId)
+        await respond({
+          response_type: 'ephemeral',
+          replace_original: false,
+          text: text.actionResult(result, requestId),
+        })
+        return
+      }
+      const passed = passFromNudge(requestId, actorId)
+      const owner = passed.ownerId ? getPerson(passed.ownerId)?.name : undefined
+      await respond({
+        response_type: 'ephemeral',
+        replace_original: false,
+        text: text.actionResult(passed.result, requestId, owner),
+      })
+    })
+  }
   onRequestEvent(handlers.onRequestEvent)
   setNotifier(handlers.notifier)
   const directory = createDirectory(api)

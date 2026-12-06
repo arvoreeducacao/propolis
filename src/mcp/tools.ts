@@ -1,6 +1,6 @@
 import type { ApiToken } from '../domain/api-tokens.js'
 import { listBoards } from '../domain/boards.js'
-import { personIdForSlackUser } from '../domain/people.js'
+import { personIdForSlackUser, slackUserIdOf } from '../domain/people.js'
 import {
   addInternalNote,
   addMessage,
@@ -131,6 +131,10 @@ export function getRequestTool(token: ApiToken, input: { id: string }): Record<s
   return {
     ...summarize(request),
     description: request.description,
+    requester_slack_id: slackUserIdOf(request.requesterId) ?? null,
+    slack: request.slack
+      ? { channel: request.slack.channel, thread_ts: request.slack.threadTs, source: request.slack.source }
+      : null,
     activities: listActivities(request.id).map((activity) => ({
       kind: activity.kind,
       at: activity.at,
