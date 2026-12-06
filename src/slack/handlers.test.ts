@@ -678,6 +678,18 @@ describe('slack handlers', () => {
     expect(api.uploads[0]?.files.map((file) => file.name)).toEqual(['screen.png'])
   })
 
+  it('uploads files to the request thread and skips unknown requests', async () => {
+    const { handlers, uploads } = setup()
+    await handlers.onMessage({ ts: '100.1', channel: 'C0000000001', user: 'U0000000001', text: 'Help' })
+    const file = { name: 'report.csv', data: new TextEncoder().encode('a,b') }
+    const uploaded = await handlers.notifier.uploadToRequestThread?.('REQ-1', [file])
+    expect(uploads.at(-1)).toMatchObject({ channel: 'C0000000001', threadTs: '100.1', files: [file] })
+    expect(uploaded).toEqual([{ name: 'report.csv', url: 'https://files.example.com/channel/report.csv' }])
+    const before = uploads.length
+    expect(await handlers.notifier.uploadToRequestThread?.('REQ-404', [file])).toEqual([])
+    expect(uploads).toHaveLength(before)
+  })
+
   it('uses Portuguese strings for LOCALE=pt-BR', () => {
     expect(messagesFor('pt-BR').requestCreated('REQ-1', 'https://x')).toContain('Pedido REQ-1 criado')
     expect(messagesFor(undefined).requestCreated('REQ-1', 'https://x')).toContain('Request REQ-1 created')

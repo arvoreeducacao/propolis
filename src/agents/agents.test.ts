@@ -4,6 +4,7 @@ import { createBoard, defaultSettings, getBoard, updateBoard } from '../domain/b
 import { clearRequestEventListeners } from '../domain/events.js'
 import { addInternalNote, addMessage, createRequest, listActivities } from '../domain/requests.js'
 import type { RequestEvent } from '../domain/types.js'
+import { notifier, setNotifier, type ThreadFile } from '../notify.js'
 import { deliverEvent, responsesUrl, testAgentEndpoint } from './dispatcher.js'
 import { agentWebhookRoutes, signAgentPayload, signStandardPayload } from './webhook.js'
 
@@ -489,6 +490,20 @@ describe('agent webhook in Standard Webhooks format', () => {
     return vi.fn(async () => new Response(JSON.stringify(body), { status }))
   }
 
+  function signedStandard(event: unknown): RequestInit {
+    const raw = JSON.stringify(event)
+    const timestamp = String(Math.floor(Date.now() / 1000))
+    return {
+      method: 'POST',
+      headers: {
+        'webhook-id': 'wh_1',
+        'webhook-timestamp': timestamp,
+        'webhook-signature': `v1,${signStandardPayload(STANDARD_SECRET, 'wh_1', timestamp, raw)}`,
+      },
+      body: raw,
+    }
+  }
+
   async function post(
     event: unknown,
     fetchImpl: typeof fetch,
@@ -536,6 +551,80 @@ describe('agent webhook in Standard Webhooks format', () => {
     const again = await post(completed, agentApi())
     expect(await again.json()).toEqual({ status: 'duplicate' })
     expect(listActivities(requestId).filter((activity) => activity.kind === 'message')).toHaveLength(1)
+  })
+
+  it('downloads the files the agent cites, uploads them to the thread and attaches them', async () => {
+    const citation = (fileId: string, filename: string) => ({
+      type: 'container_file_citation',
+      container_id: 'resp_1',
+      file_id: fileId,
+      filename,
+      start_index: 0,
+      end_index: 0,
+    })
+    const body = responseBody({
+      output: [
+        {
+          type: 'message',
+          role: 'assistant',
+          content: [
+            {
+              type: 'output_text',
+              text: 'Here is the report.',
+              annotations: [
+                citation('file_a', 'report.csv'),
+                citation('file_b', 'chart.png'),
+                citation('file_a', 'report.csv'),
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const fetchImpl = vi.fn(async (url: string) => {
+      if (url.endsWith('/files/file_a/content')) return new Response('school,books\nNorth,120\n')
+      if (url.endsWith('/files/file_b/content')) return new Response('gone', { status: 404 })
+      return new Response(JSON.stringify(body))
+    })
+    const uploads: { requestId: string; files: ThreadFile[] }[] = []
+    const previous = notifier()
+    setNotifier({
+      ...previous,
+      async uploadToRequestThread(id, files) {
+        uploads.push({ requestId: id, files })
+        return files.map((file) => ({ name: file.name, url: `https://files.example.com/${file.name}` }))
+      },
+    })
+    let published: Promise<number> | undefined
+    try {
+      const response = await agentWebhookRoutes({} as never, {
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        onFilesPublished: (work) => {
+          published = work
+        },
+      }).request('/tech', signedStandard(completed))
+      expect(response.status).toBe(202)
+      expect(await published).toBe(1)
+    } finally {
+      setNotifier(previous)
+    }
+    const fileCall = fetchImpl.mock.calls.find(([url]) =>
+      url.endsWith('/files/file_a/content'),
+    ) as unknown as [string, RequestInit]
+    expect(fileCall[0]).toBe(`${RESPONSES_BASE}/responses/resp_1/files/file_a/content`)
+    expect((fileCall[1].headers as Record<string, string>).authorization).toBe('Bearer token-1')
+    expect(fileCall[1].redirect).toBe('error')
+    expect(uploads).toHaveLength(1)
+    expect(uploads[0]?.requestId).toBe(requestId)
+    expect(uploads[0]?.files.map((file) => file.name)).toEqual(['report.csv'])
+    expect(new TextDecoder().decode(uploads[0]?.files[0]?.data)).toBe('school,books\nNorth,120\n')
+    const activities = listActivities(requestId)
+    const message = activities.find((activity) => activity.kind === 'message')
+    expect(message?.data.attachments).toEqual([
+      { name: 'report.csv', url: 'https://files.example.com/report.csv' },
+    ])
+    const note = activities.find((activity) => activity.kind === 'internal_note')
+    expect(note?.data.text).toContain('chart.png')
   })
 
   it('records a failed response as an internal note', async () => {
