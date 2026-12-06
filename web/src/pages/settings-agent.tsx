@@ -108,6 +108,23 @@ export function AgentSection({
           </div>
 
           <div className="form-field">
+            <label className="form-label" htmlFor={`${id}-model`}>
+              {t('settings.agent.model')}
+            </label>
+            <input
+              id={`${id}-model`}
+              className="input mono"
+              placeholder="support-agent"
+              value={agent.model ?? ''}
+              onChange={(event) => {
+                setTest({ state: 'idle' })
+                patch({ model: event.target.value.trim() || undefined })
+              }}
+            />
+            <div className="field-hint">{t('settings.agent.modelHint')}</div>
+          </div>
+
+          <div className="form-field">
             <label className="form-label" htmlFor={`${id}-picture`}>
               {t('settings.agent.picture')}
             </label>

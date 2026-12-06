@@ -41,6 +41,7 @@ export interface BoardAgent {
   enabled: boolean
   name: string
   endpoint: string
+  model?: string
   tokenEnv?: string
   secretEnv?: string
   slackUsername?: string
