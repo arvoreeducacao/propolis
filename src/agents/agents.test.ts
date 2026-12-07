@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { openTestDatabase } from '../db/test-database.js'
 import { createBoard, defaultSettings, getBoard, updateBoard } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
+import { upsertSlackPerson } from '../domain/people.js'
 import { addInternalNote, addMessage, createRequest, listActivities } from '../domain/requests.js'
 import type { RequestEvent } from '../domain/types.js'
 import { notifier, setNotifier, type ThreadFile } from '../notify.js'
@@ -102,6 +103,38 @@ describe('agent dispatcher', () => {
     expect(body.metadata).toEqual({ requestId, event: 'request.commented' })
     expect(body.text).toContain('Any news?')
     expect(body.text).toContain('Product: web')
+  })
+
+  it('delivers an approval decision with who decided and the subject', async () => {
+    upsertSlackPerson({ slackUserId: 'U0000000010', name: 'Owner' })
+    const fetchImpl = vi.fn(async () => new Response('{}', { status: 202 }))
+    const event: RequestEvent = {
+      ...eventFor(requestId, 'request.approval_decided'),
+      activity: {
+        id: 12,
+        requestId,
+        kind: 'approval_decided',
+        at: '',
+        actorId: 'slack:U0000000010',
+        voice: 'team',
+        origin: 'slack',
+        data: {
+          approvalId: 'approval-1',
+          decision: 'approved',
+          title: 'Change one row',
+          subject: { change: 1 },
+        },
+      },
+    }
+    const record = await deliverEvent(event, { fetchImpl, sleep: noSleep })
+    expect(record?.status).toBe('delivered')
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
+    const body = JSON.parse(init.body as string)
+    expect(body.metadata).toEqual({ requestId, event: 'request.approval_decided' })
+    expect(body.text).toContain('Event: request.approval_decided (an approval was decided)')
+    expect(body.text).toContain('Approval approval-1: Change one row')
+    expect(body.text).toContain('Decision: approved by Owner')
+    expect(body.text).toContain('Subject: {"change":1}')
   })
 
   it('does not deliver the same event twice', async () => {

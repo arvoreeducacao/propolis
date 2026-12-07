@@ -14,11 +14,13 @@ import {
   closeRequestTool,
   commentRequestTool,
   createRequestTool,
+  getApprovalTool,
   getRequestTool,
   handoffRequestTool,
   linkPullRequestTool,
   listRequestsTool,
   markDuplicateTool,
+  requestApprovalTool,
   sendForValidationTool,
   startWorkTool,
   ToolError,
@@ -30,13 +32,25 @@ const resolution = z.enum(['resolved', 'canceled', 'duplicate', 'unanswered'])
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean }
 
+function failure(error: unknown): ToolResult {
+  if (error instanceof ToolError) return { content: [{ type: 'text', text: error.message }], isError: true }
+  console.error('mcp tool failed', error)
+  return { content: [{ type: 'text', text: 'internal error' }], isError: true }
+}
+
 function run(operation: () => Record<string, unknown>): ToolResult {
   try {
     return { content: [{ type: 'text', text: JSON.stringify(operation(), null, 2) }] }
   } catch (error) {
-    if (error instanceof ToolError) return { content: [{ type: 'text', text: error.message }], isError: true }
-    console.error('mcp tool failed', error)
-    return { content: [{ type: 'text', text: 'internal error' }], isError: true }
+    return failure(error)
+  }
+}
+
+async function runAsync(operation: () => Promise<Record<string, unknown>>): Promise<ToolResult> {
+  try {
+    return { content: [{ type: 'text', text: JSON.stringify(await operation(), null, 2) }] }
+  } catch (error) {
+    return failure(error)
   }
 }
 
@@ -198,6 +212,37 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
       },
     },
     (input) => run(() => markDuplicateTool(token, actor, input)),
+  )
+  server.registerTool(
+    'request_approval',
+    {
+      description:
+        'Ask the owner of a request to approve an action before you take it. The card goes only by direct message to the owner, who must be on the board team (rotation or operators); without such an owner, hand the request off first. Only the owner can decide. The decision comes back as the request.approval_decided event; read it with get_approval.',
+      inputSchema: {
+        id: z.string().describe('Request id'),
+        title: z.string().min(1).max(150).describe('What needs approval, in one line'),
+        text: z.string().min(1).max(3000).describe('What happens after approval, in plain text'),
+        link_url: z.string().url().optional().describe('An https link with the details'),
+        link_label: z.string().min(1).max(60).optional().describe('Label of the link'),
+        subject: z
+          .record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
+          .optional()
+          .describe('Flat key and value data that identifies what is approved, returned as is'),
+      },
+    },
+    (input) => runAsync(() => requestApprovalTool(token, input)),
+  )
+  server.registerTool(
+    'get_approval',
+    {
+      description:
+        'Read one approval of a request: pending, approved or declined, who asked, who decided and when.',
+      inputSchema: {
+        id: z.string().describe('Request id'),
+        approval_id: z.string().describe('The approval_id returned by request_approval'),
+      },
+    },
+    (input) => run(() => getApprovalTool(token, input)),
   )
   if (!token.boardId) registerInitiativeTools(server, actor)
   return server

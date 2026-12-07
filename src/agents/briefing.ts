@@ -10,6 +10,7 @@ const EVENT_LABELS: Record<RequestEventName, string> = {
   'request.status_changed': 'the stage changed',
   'request.handed_off': 'the request was handed off',
   'request.closed': 'the request was closed',
+  'request.approval_decided': 'an approval was decided',
 }
 
 const MAX_TEXT = 4000
@@ -37,6 +38,14 @@ function activityLines(event: RequestEvent): string[] {
   if (event.name === 'request.assigned') {
     return [
       `Owner change: ${personName(data.from as string | undefined)} -> ${personName(data.to as string | undefined)}`,
+    ]
+  }
+  if (event.name === 'request.approval_decided') {
+    const decision = data.decision === 'approved' ? 'approved' : 'declined'
+    return [
+      `Approval ${String(data.approvalId ?? '')}: ${String(data.title ?? '')}`,
+      `Decision: ${decision} by ${personName(activity.actorId)}`,
+      `Subject: ${JSON.stringify(data.subject ?? {})}`,
     ]
   }
   if (event.name === 'request.handed_off') {

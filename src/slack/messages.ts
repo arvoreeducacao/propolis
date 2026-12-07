@@ -12,6 +12,24 @@ export interface Messages {
   attachmentsOnly: string
   form: FormMessages
   card: CardMessages
+  approval: ApprovalMessages
+}
+
+export interface ApprovalMessages {
+  heading(requestId: string): string
+  approve: string
+  decline: string
+  confirmTitle: string
+  confirmText: string
+  confirmApprove: string
+  confirmCancel: string
+  open: string
+  approvedByYou(time: string): string
+  declinedByYou(time: string): string
+  alreadyDecided: string
+  onlyApprover(name: string): string
+  closed(requestId: string): string
+  notFound: string
 }
 
 export interface CardMessages {
@@ -85,6 +103,22 @@ const english: Messages = {
     replyHint: 'Reply in this thread to comment on the request.',
     imagesInThread: 'Images attached to the request',
   },
+  approval: {
+    heading: (requestId) => `${requestId} needs your approval`,
+    approve: 'Approve',
+    decline: 'Decline',
+    confirmTitle: 'Approve?',
+    confirmText: 'The agent goes ahead with what this card describes as soon as you approve.',
+    confirmApprove: 'Approve',
+    confirmCancel: 'Cancel',
+    open: 'Open the request',
+    approvedByYou: (time) => `:white_check_mark: Approved by you at ${time}`,
+    declinedByYou: (time) => `:no_entry_sign: Declined by you at ${time}`,
+    alreadyDecided: 'This approval was already decided.',
+    onlyApprover: (name) => `Only ${name} can decide this approval.`,
+    closed: (requestId) => `${requestId} is already closed.`,
+    notFound: 'This approval no longer exists.',
+  },
 }
 
 const portuguese: Messages = {
@@ -120,6 +154,22 @@ const portuguese: Messages = {
     open: 'Abrir no Própolis',
     replyHint: 'Responda nesta thread para comentar no pedido.',
     imagesInThread: 'Imagens anexadas ao pedido',
+  },
+  approval: {
+    heading: (requestId) => `${requestId} precisa da sua aprovação`,
+    approve: 'Aprovar',
+    decline: 'Recusar',
+    confirmTitle: 'Aprovar?',
+    confirmText: 'O agente segue com o que este cartão descreve assim que você aprovar.',
+    confirmApprove: 'Aprovar',
+    confirmCancel: 'Cancelar',
+    open: 'Abrir o pedido',
+    approvedByYou: (time) => `:white_check_mark: Aprovado por você às ${time}`,
+    declinedByYou: (time) => `:no_entry_sign: Recusado por você às ${time}`,
+    alreadyDecided: 'Esta aprovação já foi decidida.',
+    onlyApprover: (name) => `Só ${name} pode decidir esta aprovação.`,
+    closed: (requestId) => `${requestId} já está encerrado.`,
+    notFound: 'Esta aprovação não existe mais.',
   },
 }
 

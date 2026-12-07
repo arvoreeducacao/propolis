@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Config } from '../config.js'
 import { openTestDatabase } from '../db/test-database.js'
+import { findApproval, requestApproval } from '../domain/approvals.js'
 import { createBoard } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
-import { findRequestBySlackThread } from '../domain/requests.js'
+import { upsertSlackPerson } from '../domain/people.js'
+import { assignOwner, createRequest, findRequestBySlackThread } from '../domain/requests.js'
+import { APPROVE_ACTION, approvalButtonValue, DECLINE_ACTION } from './approval-card.js'
 import { setSlackDirectory } from './directory.js'
 import { OPEN_REQUEST_ACTION, PASS_ACTION, RESOLVE_ACTION } from './handlers.js'
 import { type SlackApp, startSlack } from './index.js'
@@ -149,7 +152,13 @@ describe('startSlack', () => {
     expect(tech).toMatchObject({ token: 'xoxb-tech', appToken: 'xapp-tech', started: true })
     expect([...(main?.shortcuts.keys() ?? [])]).toEqual([GLOBAL_SHORTCUT, MESSAGE_SHORTCUT])
     expect(tech?.shortcuts.size).toBe(0)
-    expect([...(tech?.actions.keys() ?? [])]).toEqual([OPEN_REQUEST_ACTION, RESOLVE_ACTION, PASS_ACTION])
+    expect([...(tech?.actions.keys() ?? [])]).toEqual([
+      OPEN_REQUEST_ACTION,
+      RESOLVE_ACTION,
+      PASS_ACTION,
+      APPROVE_ACTION,
+      DECLINE_ACTION,
+    ])
 
     await deliver(main, { ts: '100.1', channel: TECH_CHANNEL, user: 'U0PERSON1', text: 'Main app' })
     expect(findRequestBySlackThread(TECH_CHANNEL, '100.1')).toBeUndefined()
@@ -200,5 +209,93 @@ describe('startSlack', () => {
     expect(apps).toHaveLength(1)
     await deliver(apps[0], { ts: '100.1', channel: TECH_CHANNEL, user: 'U0PERSON1', text: 'Main app' })
     expect(findRequestBySlackThread(TECH_CHANNEL, '100.1')?.boardId).toBe('tech')
+  })
+
+  describe('approval buttons', () => {
+    const OWNER = 'slack:U0000000010'
+
+    function pendingApproval() {
+      upsertSlackPerson({ slackUserId: 'U0000000010', name: 'Owner' })
+      upsertSlackPerson({ slackUserId: 'U0000000012', name: 'Outsider' })
+      createBoard({
+        id: 'ops',
+        name: 'Ops',
+        prefix: 'OPS-',
+        settings: { rotation: [{ personId: OWNER }], rules: { timeZone: 'America/Sao_Paulo' } } as never,
+      })
+      const request = createRequest({ boardId: 'ops', title: 'Change data', requesterId: 'slack:U1' })
+      assignOwner({ requestId: request.id, ownerId: OWNER })
+      return requestApproval({
+        requestId: request.id,
+        title: 'Change one row',
+        text: 'Sets the name back on one record.',
+        requestedBy: 'helper',
+      })
+    }
+
+    async function click(app: FakeApp | undefined, actionId: string, user: string, value: string) {
+      const responses: Record<string, unknown>[] = []
+      let acked = false
+      await app?.actions.get(actionId)?.({
+        ack: async () => {
+          acked = true
+        },
+        body: { user: { id: user } },
+        action: { value },
+        respond: async (message: Record<string, unknown>) => {
+          responses.push(message)
+        },
+      })
+      return { acked, responses }
+    }
+
+    it('records the decision of the owner and replaces the buttons with who decided', async () => {
+      const apps: FakeApp[] = []
+      await startSlack(config, fakeFactory(apps))
+      const approval = pendingApproval()
+      const { acked, responses } = await click(
+        apps[0],
+        APPROVE_ACTION,
+        'U0000000010',
+        approvalButtonValue(approval),
+      )
+      expect(acked).toBe(true)
+      expect(findApproval(approval.requestId, approval.approvalId)?.status).toBe('approved')
+      expect(responses).toHaveLength(1)
+      const blocks = responses[0]?.blocks as { type: string; elements?: { text?: string }[] }[]
+      expect(responses[0]?.replace_original).toBe(true)
+      expect(blocks.some((block) => block.type === 'actions')).toBe(false)
+      expect(JSON.stringify(blocks)).toMatch(/Approved by you at \d{2}:\d{2}/)
+    })
+
+    it('answers privately and changes nothing for anyone else or a second click', async () => {
+      const apps: FakeApp[] = []
+      await startSlack(config, fakeFactory(apps))
+      const approval = pendingApproval()
+      const value = approvalButtonValue(approval)
+      const outsider = await click(apps[1], APPROVE_ACTION, 'U0000000012', value)
+      expect(outsider.responses[0]).toMatchObject({
+        response_type: 'ephemeral',
+        replace_original: false,
+        text: 'Only Owner can decide this approval.',
+      })
+      expect(findApproval(approval.requestId, approval.approvalId)?.status).toBe('pending')
+
+      await click(apps[1], DECLINE_ACTION, 'U0000000010', value)
+      const again = await click(apps[0], APPROVE_ACTION, 'U0000000010', value)
+      expect(again.responses[0]).toMatchObject({
+        response_type: 'ephemeral',
+        text: 'This approval was already decided.',
+      })
+      expect(findApproval(approval.requestId, approval.approvalId)?.status).toBe('declined')
+    })
+
+    it('ignores a click without a readable value', async () => {
+      const apps: FakeApp[] = []
+      await startSlack(config, fakeFactory(apps))
+      const { acked, responses } = await click(apps[0], APPROVE_ACTION, 'U0000000010', 'not json')
+      expect(acked).toBe(true)
+      expect(responses).toHaveLength(0)
+    })
   })
 })

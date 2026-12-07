@@ -153,6 +153,8 @@ export type ActivityKind =
   | 'pull_request'
   | 'agent_work'
   | 'created'
+  | 'approval_requested'
+  | 'approval_decided'
 
 export interface Activity {
   id: number
@@ -183,6 +185,7 @@ export type RequestEventName =
   | 'request.status_changed'
   | 'request.handed_off'
   | 'request.closed'
+  | 'request.approval_decided'
 
 export interface RequestEvent {
   name: RequestEventName

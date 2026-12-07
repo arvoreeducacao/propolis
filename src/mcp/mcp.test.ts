@@ -3,7 +3,9 @@ import { openTestDatabase } from '../db/test-database.js'
 import { issueApiToken } from '../domain/api-tokens.js'
 import { createBoard, defaultSettings } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
-import { createRequest, getRequestOrThrow, listActivities } from '../domain/requests.js'
+import { upsertSlackPerson } from '../domain/people.js'
+import { assignOwner, createRequest, getRequestOrThrow, listActivities } from '../domain/requests.js'
+import { type ApprovalNotice, setNotifier } from '../notify.js'
 import { awaitsValidation } from '../rules/marks.js'
 import { mcpRoutes } from './routes.js'
 
@@ -90,11 +92,13 @@ describe('mcp server', () => {
       'close_request',
       'comment_request',
       'create_request',
+      'get_approval',
       'get_request',
       'handoff_request',
       'link_pull_request',
       'list_requests',
       'mark_duplicate',
+      'request_approval',
       'send_for_validation',
       'start_work',
       'update_request_status',
@@ -283,6 +287,111 @@ describe('mcp server', () => {
         (await tool(service, 'mark_duplicate', { id: newer.id, canonical_id: older.id }, as)).isError,
       ).toBe(false)
       expect(getRequestOrThrow(newer.id).resolution).toBe('duplicate')
+    })
+  })
+
+  describe('approvals', () => {
+    let sent: { personId: string; notice: ApprovalNotice }[]
+
+    beforeEach(() => {
+      sent = []
+      setNotifier({
+        async sendDirectMessage() {},
+        async postToRequestThread() {},
+        async postToChannel() {
+          return undefined
+        },
+        async threadLink() {
+          return undefined
+        },
+        async sendApproval(personId, notice) {
+          sent.push({ personId, notice })
+          return true
+        },
+      })
+      upsertSlackPerson({ slackUserId: 'U0000000010', name: 'Owner' })
+      createBoard({
+        id: 'ops',
+        name: 'Ops',
+        prefix: 'OPS-',
+        settings: { ...defaultSettings(), rotation: [{ personId: 'slack:U0000000010' }] },
+      })
+    })
+
+    function opsRequest(ownerId?: string): string {
+      const request = createRequest({ boardId: 'ops', title: 'Change data', requesterId: 'slack:U1' })
+      if (ownerId) assignOwner({ requestId: request.id, ownerId })
+      return request.id
+    }
+
+    it('sends the card only to the owner and reads the approval back', async () => {
+      const id = opsRequest('slack:U0000000010')
+      const asked = await tool(token, 'request_approval', {
+        id,
+        title: 'Change one row',
+        text: 'Sets the name back on one record.',
+        link_url: 'https://example.com/change/1',
+        link_label: 'Change 1',
+        subject: { change: 1, revision: 'abc', reviewed: true },
+      })
+      expect(asked.isError).toBe(false)
+      const body = JSON.parse(asked.text) as Record<string, unknown>
+      expect(body).toMatchObject({
+        id,
+        status: 'pending',
+        approver: { name: 'Owner', slack_id: 'U0000000010' },
+        notified: true,
+      })
+      expect(sent).toHaveLength(1)
+      expect(sent[0]).toMatchObject({
+        personId: 'slack:U0000000010',
+        notice: { requestId: id, approvalId: body.approval_id, title: 'Change one row' },
+      })
+
+      const read = await tool(token, 'get_approval', { id, approval_id: body.approval_id })
+      expect(JSON.parse(read.text)).toMatchObject({
+        id,
+        approval_id: body.approval_id,
+        status: 'pending',
+        title: 'Change one row',
+        subject: { change: 1, revision: 'abc', reviewed: true },
+        requested_by: 'helper',
+        approver: { name: 'Owner', slack_id: 'U0000000010' },
+        decided_by: null,
+        decided_at: null,
+      })
+    })
+
+    it('refuses a request without an owner on the board team', async () => {
+      const result = await tool(token, 'request_approval', { id: opsRequest(), title: 't', text: 'x' })
+      expect(result.isError).toBe(true)
+      expect(result.text).toMatch(/hand it off first/)
+      expect(sent).toHaveLength(0)
+    })
+
+    it('refuses a link that is not https and a subject that is too large', async () => {
+      const id = opsRequest('slack:U0000000010')
+      const link = await tool(token, 'request_approval', {
+        id,
+        title: 't',
+        text: 'x',
+        link_url: 'http://example.com/change',
+      })
+      expect(link.isError).toBe(true)
+      const subject = await tool(token, 'request_approval', {
+        id,
+        title: 't',
+        text: 'x',
+        subject: { blob: 'x'.repeat(2100) },
+      })
+      expect(subject.isError).toBe(true)
+      expect(sent).toHaveLength(0)
+    })
+
+    it('keeps a board token on its board and reports an unknown approval', async () => {
+      const id = opsRequest('slack:U0000000010')
+      expect((await tool(scoped, 'request_approval', { id, title: 't', text: 'x' })).isError).toBe(true)
+      expect((await tool(token, 'get_approval', { id, approval_id: 'missing' })).isError).toBe(true)
     })
   })
 })

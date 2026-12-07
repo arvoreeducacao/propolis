@@ -333,6 +333,18 @@ export function RequestPage({ requestId }: { requestId: string }) {
         return t('ev.fields', { actor })
       case 'pull_request':
         return t('ev.pr')
+      case 'approval_requested': {
+        const approver = personById(text(activity, 'approverId'))
+        return t('ev.approvalRequested', {
+          owner: approver?.name ?? t('ev.someone'),
+          title: text(activity, 'title') ?? '',
+        })
+      }
+      case 'approval_decided':
+        return t(text(activity, 'decision') === 'approved' ? 'ev.approved' : 'ev.declined', {
+          actor,
+          title: text(activity, 'title') ?? '',
+        })
       default:
         return null
     }
