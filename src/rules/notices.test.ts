@@ -133,8 +133,7 @@ describe('team notices', () => {
     expect(dms).toHaveLength(1)
   })
 
-  it('announces a handoff in the team channel and to the owner', async () => {
-    updateBoard('tech', { settings: settings({ teamSlackChannelId: 'C0000000009' }) })
+  it('announces a handoff only to the owner, never in a channel', async () => {
     const request = createRequest({
       boardId: 'tech',
       title: 'Report is empty',
@@ -151,18 +150,14 @@ describe('team notices', () => {
       BASE,
     )
     expect(sent).toBe(true)
-    expect(channelPosts[0]?.channel).toBe('C0000000009')
-    expect(channelPosts[0]?.boardId).toBe(request.boardId)
-    expect(channelPosts[0]?.text).toContain(':hammer_and_wrench: REQ-1 was handed off to engineering')
-    expect(channelPosts[0]?.text).toContain(
-      'Diagnosis: The report filters by the enrollment date &lt;before&gt;',
-    )
-    expect(channelPosts[0]?.text).toContain('Owner: <@U0000000002>')
+    expect(channelPosts).toHaveLength(0)
+    expect(dms).toHaveLength(1)
+    expect(dms[0]?.text).toContain('&lt;before&gt;')
     expect(dms[0]?.personId).toBe('slack:U0000000002')
     expect(dms[0]?.text).toContain('it is with you')
   })
 
-  it('reports an agent failure once an hour, in the team channel or to the owner', async () => {
+  it('reports an agent failure once an hour, only to the owner', async () => {
     const request = createRequest({
       boardId: 'tech',
       title: 'Report is empty',
@@ -176,11 +171,11 @@ describe('team notices', () => {
     expect(await reportAgentFailure(request.id, 'timeout', BASE, new Date('2026-03-02T14:30:00Z'))).toBe(
       false,
     )
-    updateBoard('tech', { settings: settings({ teamSlackChannelId: 'C0000000009' }) })
     expect(await reportAgentFailure(request.id, 'http 500', BASE, new Date('2026-03-02T15:10:00Z'))).toBe(
       true,
     )
-    expect(channelPosts[0]?.text).toContain('Owner: <@U0000000002>. Someone needs to look at it.')
+    expect(dms[1]?.text).toContain('Someone needs to look at it.')
+    expect(channelPosts).toHaveLength(0)
     changeStage({ requestId: request.id, stage: 'done' })
     expect(await reportAgentFailure(request.id, 'late', BASE, new Date('2026-03-02T17:00:00Z'))).toBe(false)
   })
