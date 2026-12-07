@@ -54,7 +54,6 @@ export interface BoardRules {
   nudgeAfterDays?: number
   notifyOwnerOnReply?: boolean
   notifyOwnerOnAssign?: boolean
-  teamSlackChannelId?: string
   autoCloseAfterBusinessDays?: number
   stillNeededAfterDays?: number
   closeNoticeInThread?: boolean

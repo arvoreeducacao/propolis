@@ -30,22 +30,8 @@ interface Messages {
     brief?: string
     links: string
   }): string
-  handoffInChannel(input: {
-    id: string
-    title: string
-    diagnosis: string
-    owner?: string
-    links: string
-  }): string
   handoffToOwner(input: { id: string; title: string; diagnosis: string; links: string }): string
-  agentFailed(input: {
-    id: string
-    title: string
-    agent: string
-    reason: string
-    owner?: string
-    links: string
-  }): string
+  agentFailed(input: { id: string; title: string; agent: string; reason: string; links: string }): string
 }
 
 function lines(...parts: (string | undefined | false)[]): string {
@@ -89,24 +75,17 @@ const en: Messages = {
       .join(' · '),
   assignedToYou: ({ id, title, requester, brief, links }) =>
     lines(`You have ${id}: *${title}*`, requester && `Requested by ${requester}`, brief, links),
-  handoffInChannel: ({ id, title, diagnosis, owner, links }) =>
-    lines(
-      `:hammer_and_wrench: ${id} was handed off to engineering: *${title}*`,
-      diagnosis && `Diagnosis: ${diagnosis}`,
-      `Owner: ${owner ?? 'nobody yet'}`,
-      links,
-    ),
   handoffToOwner: ({ id, title, diagnosis, links }) =>
     lines(
       `${id} was handed off to engineering and it is with you: *${title}*`,
       diagnosis && `Diagnosis: ${diagnosis}`,
       links,
     ),
-  agentFailed: ({ id, title, agent, reason, owner, links }) =>
+  agentFailed: ({ id, title, agent, reason, links }) =>
     lines(
       `:warning: ${agent || 'The agent'} could not answer ${id}: *${title}*`,
       `Reason: ${reason}`,
-      owner ? `Owner: ${owner}. Someone needs to look at it.` : 'Someone needs to look at it.',
+      'Someone needs to look at it.',
       links,
     ),
 }
@@ -148,24 +127,17 @@ const ptBR: Messages = {
       .join(' · '),
   assignedToYou: ({ id, title, requester, brief, links }) =>
     lines(`Você ficou com o ${id}: *${title}*`, requester && `Quem pediu: ${requester}`, brief, links),
-  handoffInChannel: ({ id, title, diagnosis, owner, links }) =>
-    lines(
-      `:hammer_and_wrench: ${id} foi encaminhado à engenharia: *${title}*`,
-      diagnosis && `Diagnóstico: ${diagnosis}`,
-      `Com: ${owner ?? 'ninguém ainda'}`,
-      links,
-    ),
   handoffToOwner: ({ id, title, diagnosis, links }) =>
     lines(
       `O ${id} foi encaminhado à engenharia e está com você: *${title}*`,
       diagnosis && `Diagnóstico: ${diagnosis}`,
       links,
     ),
-  agentFailed: ({ id, title, agent, reason, owner, links }) =>
+  agentFailed: ({ id, title, agent, reason, links }) =>
     lines(
       `:warning: ${agent || 'O agente'} não conseguiu responder o ${id}: *${title}*`,
       `Motivo: ${reason}`,
-      owner ? `Com: ${owner}. Alguém do time precisa olhar.` : 'Alguém do time precisa olhar.',
+      'Alguém do time precisa olhar.',
       links,
     ),
 }

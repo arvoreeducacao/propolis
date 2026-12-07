@@ -70,30 +70,12 @@ export async function announceHandoff(event: RequestEvent, baseUrl: string): Pro
   const title = escapeSlackText(oneLine(String(data.title ?? request.title), 160))
   const diagnosis = slackMrkdwn(oneLine(String(data.diagnosis ?? ''), 600))
   const links = await linksOf(request, baseUrl)
-  let sent = false
-  const channel = getBoard(request.boardId)?.settings.rules.teamSlackChannelId
-  if (channel) {
-    await notifier().postToChannel({
-      channel,
-      boardId: request.boardId,
-      text: messages().handoffInChannel({
-        id: request.id,
-        title,
-        diagnosis,
-        owner: personLabel(request.ownerId, true),
-        links,
-      }),
-    })
-    sent = true
-  }
-  if (request.ownerId && request.ownerId !== event.actorId) {
-    await notifier().sendDirectMessage(
-      request.ownerId,
-      messages().handoffToOwner({ id: request.id, title, diagnosis, links }),
-    )
-    sent = true
-  }
-  return sent
+  if (!request.ownerId || request.ownerId === event.actorId) return false
+  await notifier().sendDirectMessage(
+    request.ownerId,
+    messages().handoffToOwner({ id: request.id, title, diagnosis, links }),
+  )
+  return true
 }
 
 export async function reportAgentFailure(
@@ -105,21 +87,18 @@ export async function reportAgentFailure(
   const request = getRequest(requestId)
   if (!request || request.stage === 'done') return false
   const board = getBoard(request.boardId)
-  const channel = board?.settings.rules.teamSlackChannelId
   const last = latestMark(request.id, 'agent_failure')
   if (last && now.getTime() - new Date(last).getTime() < FAILURE_REPEAT_MS) return false
   const ownerId = request.ownerId ?? takeFromRotation(request.id, now, 'agent_failure')
-  if (!channel && !ownerId) return false
+  if (!ownerId) return false
   addMark(request.id, 'agent_failure', now)
   const text = messages().agentFailed({
     id: request.id,
     title: escapeSlackText(request.title),
     agent: escapeSlackText(board?.settings.agent?.name ?? ''),
     reason: escapeSlackText(oneLine(reason, 300)),
-    owner: channel ? personLabel(ownerId, true) : undefined,
     links: await linksOf(request, baseUrl),
   })
-  if (channel) await notifier().postToChannel({ channel, text, boardId: request.boardId })
-  else if (ownerId) await notifier().sendDirectMessage(ownerId, text)
+  await notifier().sendDirectMessage(ownerId, text)
   return true
 }

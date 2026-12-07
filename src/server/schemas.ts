@@ -58,10 +58,6 @@ const rules = z.object({
   nudgeAfterDays: z.number().int().min(0).max(365).optional(),
   notifyOwnerOnReply: z.boolean().optional(),
   notifyOwnerOnAssign: z.boolean().optional(),
-  teamSlackChannelId: z
-    .string()
-    .regex(/^[CG][A-Z0-9]{2,}$/)
-    .optional(),
   autoCloseAfterBusinessDays: z.number().int().min(0).max(365).optional(),
   stillNeededAfterDays: z.number().int().min(0).max(365).optional(),
   closeNoticeInThread: z.boolean().optional(),
