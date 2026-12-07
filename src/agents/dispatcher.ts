@@ -56,7 +56,11 @@ export function idempotencyKey(event: RequestEvent): string {
   return `${event.request.id}:${event.name}:${event.activity?.id ?? 0}`
 }
 
-const EVENTS_THAT_NEED_ACTION = new Set<RequestEvent['name']>(['request.created', 'request.commented'])
+const EVENTS_THAT_NEED_ACTION = new Set<RequestEvent['name']>([
+  'request.created',
+  'request.commented',
+  'request.approval_decided',
+])
 
 export function shouldDispatch(event: RequestEvent): boolean {
   if (!EVENTS_THAT_NEED_ACTION.has(event.name)) return false

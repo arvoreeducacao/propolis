@@ -25,4 +25,23 @@ describe('events that need action', () => {
     expect(shouldDispatch({ name: 'request.handed_off', request: { ...request } })).toBe(false)
     expect(shouldDispatch({ name: 'request.closed', request: { ...request } })).toBe(false)
   })
+
+  it('sends the decision a person took on an approval', () => {
+    expect(
+      shouldDispatch({
+        name: 'request.approval_decided',
+        request: { ...request },
+        activity: {
+          id: 9,
+          requestId: 'REQ-1',
+          kind: 'approval_decided',
+          at: '2026-01-01T00:00:00.000Z',
+          actorId: 'slack:U0000000010',
+          voice: 'team',
+          origin: 'slack',
+          data: { approvalId: 'approval-1', decision: 'approved' },
+        },
+      }),
+    ).toBe(true)
+  })
 })

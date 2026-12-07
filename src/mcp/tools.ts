@@ -1,6 +1,13 @@
 import type { ApiToken } from '../domain/api-tokens.js'
+import {
+  type Approval,
+  ApprovalError,
+  type ApprovalSubject,
+  findApproval,
+  requestApproval,
+} from '../domain/approvals.js'
 import { listBoards } from '../domain/boards.js'
-import { personIdForSlackUser, slackUserIdOf } from '../domain/people.js'
+import { getPerson, personIdForSlackUser, slackUserIdOf } from '../domain/people.js'
 import {
   addInternalNote,
   addMessage,
@@ -15,6 +22,7 @@ import {
   updateDetails,
 } from '../domain/requests.js'
 import type { Board, Priority, Request, Stage } from '../domain/types.js'
+import { sendApproval } from '../notify.js'
 import { markAwaitingValidation } from '../rules/marks.js'
 
 export class ToolError extends Error {}
@@ -376,4 +384,77 @@ export function markDuplicateTool(
       reason: `duplicate of ${canonical.id}`,
     }),
   )
+}
+
+const MAX_SUBJECT_LENGTH = 2000
+
+function personSummary(personId: string | undefined): { name: string; slack_id: string | null } | null {
+  if (!personId) return null
+  return { name: getPerson(personId)?.name ?? personId, slack_id: slackUserIdOf(personId) ?? null }
+}
+
+export async function requestApprovalTool(
+  token: ApiToken,
+  input: {
+    id: string
+    title: string
+    text: string
+    link_url?: string
+    link_label?: string
+    subject?: ApprovalSubject
+  },
+): Promise<Record<string, unknown>> {
+  const request = requireRequest(token, input.id)
+  if (input.link_url && !/^https:\/\//.test(input.link_url))
+    throw new ToolError('link_url must be an https address')
+  if (input.subject && JSON.stringify(input.subject).length > MAX_SUBJECT_LENGTH) {
+    throw new ToolError(`subject must stay under ${MAX_SUBJECT_LENGTH} characters as JSON`)
+  }
+  let approval: Approval
+  try {
+    approval = requestApproval({
+      requestId: request.id,
+      title: input.title,
+      text: input.text,
+      linkUrl: input.link_url,
+      linkLabel: input.link_label,
+      subject: input.subject,
+      requestedBy: token.name,
+    })
+  } catch (error) {
+    if (error instanceof ApprovalError) throw new ToolError(error.message)
+    throw error
+  }
+  const notified = await sendApproval(approval.approverId, approval).catch((error: unknown) => {
+    console.error('could not send the approval card', error instanceof Error ? error.message : error)
+    return false
+  })
+  return {
+    id: request.id,
+    approval_id: approval.approvalId,
+    status: approval.status,
+    approver: personSummary(approval.approverId),
+    notified,
+  }
+}
+
+export function getApprovalTool(
+  token: ApiToken,
+  input: { id: string; approval_id: string },
+): Record<string, unknown> {
+  const request = requireRequest(token, input.id)
+  const approval = findApproval(request.id, input.approval_id)
+  if (!approval) throw new ToolError(`approval not found on ${request.id}: ${input.approval_id}`)
+  return {
+    id: request.id,
+    approval_id: approval.approvalId,
+    status: approval.status,
+    title: approval.title,
+    subject: approval.subject ?? null,
+    requested_by: approval.requestedBy,
+    requested_at: approval.requestedAt,
+    approver: personSummary(approval.approverId),
+    decided_by: personSummary(approval.decidedBy),
+    decided_at: approval.decidedAt ?? null,
+  }
 }

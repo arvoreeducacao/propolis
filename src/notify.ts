@@ -23,10 +23,20 @@ export interface ThreadUpload {
   size?: number
 }
 
+export interface ApprovalNotice {
+  requestId: string
+  approvalId: string
+  title: string
+  text: string
+  linkUrl?: string
+  linkLabel?: string
+}
+
 export interface Notifier {
   sendDirectMessage(personId: string, text: string): Promise<void>
   postToRequestThread(requestId: string, text: string): Promise<void>
   sendNudge?(personId: string, text: string, items: NudgeItem[]): Promise<void>
+  sendApproval?(personId: string, notice: ApprovalNotice): Promise<boolean>
   postToChannel(post: ChannelPost): Promise<string | undefined>
   threadLink(requestId: string): Promise<string | undefined>
   uploadToRequestThread?(requestId: string, files: ThreadFile[]): Promise<ThreadUpload[]>
@@ -45,6 +55,12 @@ const silent: Notifier = {
   },
   async threadLink() {
     return undefined
+  },
+  async sendApproval(personId, notice) {
+    console.log(
+      `[notify] approval ${notice.approvalId} of ${notice.requestId} to ${personId}: ${notice.title}`,
+    )
+    return false
   },
 }
 
@@ -65,4 +81,10 @@ export async function sendNudge(personId: string, text: string, items: NudgeItem
     return
   }
   await current.sendDirectMessage(personId, [text, ...items.map((item) => item.line)].join('\n'))
+}
+
+export async function sendApproval(personId: string, notice: ApprovalNotice): Promise<boolean> {
+  const current = notifier()
+  if (current.sendApproval) return current.sendApproval(personId, notice)
+  return false
 }

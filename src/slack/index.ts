@@ -1,11 +1,20 @@
 import { App } from '@slack/bolt'
 import type { Config } from '../config.js'
+import { type DecisionResult, decideApproval } from '../domain/approvals.js'
+import { getBoard } from '../domain/boards.js'
 import { onRequestEvent } from '../domain/events.js'
 import { findPersonBySlackId, getPerson } from '../domain/people.js'
 import { setNotifier } from '../notify.js'
 import { messages as ruleMessages } from '../rules/i18n.js'
 import { passFromNudge, resolveFromNudge } from '../rules/rotation.js'
 import { createBoltApi } from './api.js'
+import {
+  APPROVE_ACTION,
+  approvalCard,
+  DECLINE_ACTION,
+  decisionTime,
+  parseApprovalButtonValue,
+} from './approval-card.js'
 import { type HostedBoardApp, hostedBoardApps } from './board-app.js'
 import { createDirectory, setSlackDirectory } from './directory.js'
 import { createSlackFileStore, setSlackFileStore } from './files.js'
@@ -44,7 +53,62 @@ function logShortcutError(error: unknown): void {
   console.error('slack shortcut failed', errorText(error))
 }
 
-function registerRequestActions(app: SlackApp): void {
+interface ActionContext {
+  baseUrl: string
+  messages: Messages
+}
+
+function decisionReply(outcome: DecisionResult, messages: Messages): string {
+  if (outcome.result === 'already_decided') return messages.approval.alreadyDecided
+  if (outcome.result === 'closed') return messages.approval.closed(outcome.requestId)
+  if (outcome.result === 'not_allowed') {
+    const approver = getPerson(outcome.approval.approverId)
+    return messages.approval.onlyApprover(approver?.name ?? outcome.approval.approverId)
+  }
+  return messages.approval.notFound
+}
+
+function registerApprovalActions(app: SlackApp, context: ActionContext): void {
+  const decisions = [
+    [APPROVE_ACTION, 'approved'],
+    [DECLINE_ACTION, 'declined'],
+  ] as const
+  for (const [actionId, decision] of decisions) {
+    app.action(actionId, async ({ ack, body, action, respond }) => {
+      await ack()
+      const value = parseApprovalButtonValue((action as { value?: string }).value)
+      if (!value) return
+      try {
+        const outcome = decideApproval({
+          requestId: value.requestId,
+          approvalId: value.approvalId,
+          actorId: findPersonBySlackId(body.user.id)?.id,
+          decision,
+        })
+        if (outcome.result === 'decided') {
+          const timeZone = getBoard(outcome.request.boardId)?.settings.rules.timeZone ?? 'UTC'
+          const card = approvalCard({
+            notice: outcome.approval,
+            baseUrl: context.baseUrl,
+            messages: context.messages.approval,
+            decided: { decision, time: decisionTime(new Date(outcome.activity.at), timeZone) },
+          })
+          await respond({ replace_original: true, text: card.text, blocks: card.blocks as never })
+          return
+        }
+        await respond({
+          response_type: 'ephemeral',
+          replace_original: false,
+          text: decisionReply(outcome, context.messages),
+        })
+      } catch (error) {
+        console.error('could not answer the approval click', errorText(error))
+      }
+    })
+  }
+}
+
+function registerRequestActions(app: SlackApp, context: ActionContext): void {
   app.action(OPEN_REQUEST_ACTION, async ({ ack }) => {
     await ack()
   })
@@ -73,6 +137,7 @@ function registerRequestActions(app: SlackApp): void {
       })
     })
   }
+  registerApprovalActions(app, context)
 }
 
 interface SharedContext {
@@ -96,7 +161,7 @@ async function connectBoardApp(hosted: HostedBoardApp, shared: SharedContext): P
   app.event('message', async ({ event }) => {
     await handlers.onMessage(event as unknown as SlackMessageEvent)
   })
-  registerRequestActions(app)
+  registerRequestActions(app, { baseUrl: shared.baseUrl, messages: shared.messages })
   await app.start()
   console.log(`slack connected in socket mode for board ${hosted.boardId}`)
 }
@@ -188,7 +253,7 @@ export async function startSlack(config: Config, createApp: SlackAppFactory = so
     await ack()
     await result?.after?.()
   })
-  registerRequestActions(app)
+  registerRequestActions(app, { baseUrl: config.baseUrl, messages })
   setRelayedMessageHandler(handlers.onRelayedMessage)
   onRequestEvent(handlers.onRequestEvent)
   setNotifier(handlers.notifier)

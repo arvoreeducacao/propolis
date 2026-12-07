@@ -18,7 +18,7 @@ One Node process with a SQLite file, or a PostgreSQL database when `DATABASE_URL
 
 ## Events
 
-The domain emits `request.created`, `request.assigned`, `request.commented`, `request.status_changed`, `request.handed_off` and `request.closed`. Listeners must be idempotent: the Slack module and the agent dispatcher both listen.
+The domain emits `request.created`, `request.assigned`, `request.commented`, `request.status_changed`, `request.handed_off`, `request.closed` and `request.approval_decided`. Listeners must be idempotent: the Slack module and the agent dispatcher both listen.
 
 ## Agent protocol
 
@@ -56,4 +56,10 @@ Inbound, the agent posts to `POST /webhooks/agents/{boardId}`, signed with the b
 
 Calls older than five minutes are rejected. An empty answer means the agent chose not to answer: it is accepted and nothing is posted. Each answer is posted once, even when it arrives again.
 
-MCP tools: `create_request`, `get_request`, `comment_request`, `classify_request`, `update_request_status`, `list_requests`, `handoff_request`, `assign_request`, `start_work`, `link_pull_request`, `send_for_validation`, `close_request`, `mark_duplicate`.
+MCP tools: `create_request`, `get_request`, `comment_request`, `classify_request`, `update_request_status`, `list_requests`, `handoff_request`, `assign_request`, `start_work`, `link_pull_request`, `send_for_validation`, `close_request`, `mark_duplicate`, `request_approval`, `get_approval`.
+
+## Approvals
+
+An agent can ask a person to approve an action before it takes it. `request_approval` takes a title, a plain text, an optional https link and an optional flat `subject` that identifies what is approved, and returns an `approval_id`. The approver is the owner of the request, and the owner must be on the board team: a member of the rotation or one of the operators. Without such an owner the call fails, and the agent hands the request off first so the rotation picks one.
+
+The card goes only by direct message to the owner, never to a channel or to the request thread, with two buttons, approve and decline. Only the owner can decide, and only once; a second click, or a click from anyone else, changes nothing and gets a private reply. The decision is recorded on the request, replaces the buttons in the card, and reaches the board agent as the `request.approval_decided` event. `get_approval` reads the state of one approval: pending, approved or declined, with who asked, who decided and when.

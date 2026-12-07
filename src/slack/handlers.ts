@@ -26,6 +26,7 @@ import type { Activity, Attachment, Board, Request, RequestEvent } from '../doma
 import type { Notifier, NudgeItem } from '../notify.js'
 import { messages as ruleMessages } from '../rules/i18n.js'
 import { type PostInput, SLACK_MARKDOWN_LIMIT, type SlackApi } from './api.js'
+import { approvalCard } from './approval-card.js'
 import { boardBotToken } from './board-app.js'
 import { cardImages, requestCard } from './card.js'
 import type { Messages } from './messages.js'
@@ -601,6 +602,15 @@ export function createHandlers(deps: HandlerDeps) {
       if (!person?.slackUserId) return
       const channel = await api.openDirectMessage(person.slackUserId)
       if (channel) await api.postMessage({ channel, text })
+    },
+    async sendApproval(personId, notice) {
+      const person = getPerson(personId)
+      if (!person?.slackUserId) return false
+      const channel = await api.openDirectMessage(person.slackUserId)
+      if (!channel) return false
+      const card = approvalCard({ notice, baseUrl, messages: messages.approval })
+      const ts = await api.postMessage({ channel, text: card.text, blocks: card.blocks })
+      return Boolean(ts)
     },
     async sendNudge(personId, text, items) {
       const person = getPerson(personId)

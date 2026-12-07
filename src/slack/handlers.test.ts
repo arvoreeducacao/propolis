@@ -515,6 +515,37 @@ describe('slack handlers', () => {
     expect(getPerson('slack:U0000000004')?.name).toBe('Dora')
   })
 
+  it('sends an approval card only by direct message, with approve and decline buttons', async () => {
+    const { handlers, posts } = setup()
+    upsertSlackPerson({ slackUserId: 'U0000000004', name: 'Dora' })
+    const sent = await handlers.notifier.sendApproval?.('slack:U0000000004', {
+      requestId: 'REQ-7',
+      approvalId: 'approval-1',
+      title: 'Change *one* row',
+      text: 'Sets <b> back',
+      linkUrl: 'https://example.com/change/1',
+      linkLabel: 'Change 1',
+    })
+    expect(sent).toBe(true)
+    expect(posts).toHaveLength(1)
+    expect(posts[0]?.channel).toBe('D-U0000000004')
+    expect(posts[0]?.threadTs).toBeUndefined()
+    const blocks = JSON.stringify(posts[0]?.blocks)
+    expect(blocks).toContain('propolis_approval_approve')
+    expect(blocks).toContain('propolis_approval_decline')
+    expect(blocks).toContain('Sets &lt;b&gt; back')
+    expect(blocks).toContain('<https://example.com/change/1|Change 1>')
+    expect(blocks).toContain('/r/REQ-7')
+    expect(
+      await handlers.notifier.sendApproval?.('slack:U0000000099', {
+        requestId: 'REQ-7',
+        approvalId: 'approval-2',
+        title: 't',
+        text: 'x',
+      }),
+    ).toBe(false)
+  })
+
   it('posts a card in the board channel for a request born on the board and binds it as the thread', async () => {
     updateBoard('tech', {
       settings: {
