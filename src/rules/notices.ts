@@ -3,9 +3,10 @@ import { getPerson } from '../domain/people.js'
 import { getRequest } from '../domain/requests.js'
 import type { Request, RequestEvent } from '../domain/types.js'
 import { notifier } from '../notify.js'
-import { escapeSlackText } from '../slack/text.js'
+import { escapeSlackText, slackMrkdwn } from '../slack/text.js'
 import { messages } from './i18n.js'
 import { addMark, latestMark } from './marks.js'
+import { isRotationReason, takeFromRotation } from './rotation.js'
 
 const SUMMARY_CHARS = 280
 const FAILURE_REPEAT_MS = 60 * 60_000
@@ -35,7 +36,7 @@ function personLabel(personId: string | undefined, mention: boolean): string | u
 
 function briefOf(request: Request): string | undefined {
   const text = oneLine(request.description || request.summary, SUMMARY_CHARS)
-  return text && text !== request.title ? escapeSlackText(text) : undefined
+  return text && text !== request.title ? slackMrkdwn(text) : undefined
 }
 
 function newOwnerOf(event: RequestEvent): string | undefined {
@@ -48,6 +49,7 @@ export async function notifyOwnerOfAssignment(event: RequestEvent, baseUrl: stri
   const ownerId = newOwnerOf(event)
   const request = getRequest(event.request.id) ?? event.request
   if (!ownerId || ownerId !== request.ownerId || ownerId === event.actorId) return false
+  if (isRotationReason(event.activity?.data.reason)) return false
   if (request.stage === 'done') return false
   if (getBoard(request.boardId)?.settings.rules.notifyOwnerOnAssign === false) return false
   const text = messages().assignedToYou({
@@ -66,7 +68,7 @@ export async function announceHandoff(event: RequestEvent, baseUrl: string): Pro
   const request = getRequest(event.request.id) ?? event.request
   const data = event.activity?.data ?? {}
   const title = escapeSlackText(oneLine(String(data.title ?? request.title), 160))
-  const diagnosis = escapeSlackText(oneLine(String(data.diagnosis ?? ''), 600))
+  const diagnosis = slackMrkdwn(oneLine(String(data.diagnosis ?? ''), 600))
   const links = await linksOf(request, baseUrl)
   let sent = false
   const channel = getBoard(request.boardId)?.settings.rules.teamSlackChannelId
@@ -104,20 +106,20 @@ export async function reportAgentFailure(
   if (!request || request.stage === 'done') return false
   const board = getBoard(request.boardId)
   const channel = board?.settings.rules.teamSlackChannelId
-  const target = channel ?? request.ownerId
-  if (!target) return false
   const last = latestMark(request.id, 'agent_failure')
   if (last && now.getTime() - new Date(last).getTime() < FAILURE_REPEAT_MS) return false
+  const ownerId = request.ownerId ?? takeFromRotation(request.id, now, 'agent_failure')
+  if (!channel && !ownerId) return false
   addMark(request.id, 'agent_failure', now)
   const text = messages().agentFailed({
     id: request.id,
     title: escapeSlackText(request.title),
     agent: escapeSlackText(board?.settings.agent?.name ?? ''),
     reason: escapeSlackText(oneLine(reason, 300)),
-    owner: channel ? personLabel(request.ownerId, true) : undefined,
+    owner: channel ? personLabel(ownerId, true) : undefined,
     links: await linksOf(request, baseUrl),
   })
   if (channel) await notifier().postToChannel({ channel, text, boardId: request.boardId })
-  else if (request.ownerId) await notifier().sendDirectMessage(request.ownerId, text)
+  else if (ownerId) await notifier().sendDirectMessage(ownerId, text)
   return true
 }

@@ -72,6 +72,22 @@ export function escapeSlackText(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 }
 
+const SLACK_LINK = /<(https?:\/\/[^\s<>|]+)(?:\|([^<>]*))?>/g
+const CUT_LINK = /<https?:\/\/[^<>]*…$/
+
+export function slackMrkdwn(text: string): string {
+  const source = text.replace(CUT_LINK, '…')
+  let output = ''
+  let last = 0
+  for (const match of source.matchAll(SLACK_LINK)) {
+    const label = match[2]?.trim()
+    output += escapeSlackText(source.slice(last, match.index))
+    output += label ? `<${match[1]}|${escapeSlackText(label)}>` : `<${match[1]}>`
+    last = match.index + match[0].length
+  }
+  return output + escapeSlackText(source.slice(last))
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }

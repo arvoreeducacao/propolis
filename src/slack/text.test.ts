@@ -8,6 +8,7 @@ import {
   ignoreReason,
   isAcceptedBotPost,
   isThreadReply,
+  slackMrkdwn,
   slackToPlain,
   titleFromText,
   voiceFor,
@@ -164,5 +165,27 @@ describe('bot posts', () => {
     expect(blockImages(blocks)).toEqual([{ name: 'a.png', url: 'https://files.example.com/a.png' }])
     expect(blocksText(undefined)).toBe('')
     expect(blocksText([{ type: 'rich_text' }])).toBe('')
+  })
+})
+
+describe('slack mrkdwn', () => {
+  it('keeps Slack links as links and escapes the rest', () => {
+    const text =
+      'Report is empty & broken <script> <https://files.slack.com/files-pri/T1-F1/image.png|image.png> see <https://example.com/a?b=1&c=2>'
+    expect(slackMrkdwn(text)).toBe(
+      'Report is empty &amp; broken &lt;script&gt; <https://files.slack.com/files-pri/T1-F1/image.png|image.png> see <https://example.com/a?b=1&c=2>',
+    )
+  })
+
+  it('escapes the label and never lets a broadcast or a mention through', () => {
+    expect(slackMrkdwn('<https://example.com|a <b> & c>')).toBe(
+      '&lt;https://example.com|a &lt;b&gt; &amp; c&gt;',
+    )
+    expect(slackMrkdwn('<https://example.com|R&D>')).toBe('<https://example.com|R&amp;D>')
+    expect(slackMrkdwn('<!channel> <@U0000000001>')).toBe('&lt;!channel&gt; &lt;@U0000000001&gt;')
+  })
+
+  it('drops a link cut in half by a summary', () => {
+    expect(slackMrkdwn('Broken export <https://files.slack.com/files-pri/T1-F1/ima…')).toBe('Broken export …')
   })
 })

@@ -1,17 +1,31 @@
 import { getBoard } from '../domain/boards.js'
 import { assignOwner, changeStage, getRequest } from '../domain/requests.js'
-import type { RequestEvent } from '../domain/types.js'
+import type { Board, RequestEvent } from '../domain/types.js'
 import { pickNextMember } from './decisions.js'
 import { addMark, latestMarkRule } from './marks.js'
 
 const ROTATION_PREFIX = 'rotation:'
 
-export function assignFromRotation(event: RequestEvent, now: Date = new Date()): string | undefined {
-  if (event.name !== 'request.created') return undefined
-  const request = getRequest(event.request.id)
-  if (!request || request.ownerId) return undefined
-  const board = getBoard(request.boardId)
-  const rotation = board?.settings.rotation ?? []
+const ROTATION_REASONS = ['handoff', 'agent_failure'] as const
+
+export type RotationReason = (typeof ROTATION_REASONS)[number]
+
+export function isRotationReason(value: unknown): value is RotationReason {
+  return ROTATION_REASONS.includes(value as RotationReason)
+}
+
+function agentHandlesRequests(board: Board | undefined): boolean {
+  return board?.settings.agent?.enabled === true
+}
+
+export function takeFromRotation(
+  requestId: string,
+  now: Date = new Date(),
+  reason?: RotationReason,
+): string | undefined {
+  const request = getRequest(requestId)
+  if (!request || request.ownerId || request.stage === 'done') return undefined
+  const rotation = getBoard(request.boardId)?.settings.rotation ?? []
   if (rotation.length === 0) return undefined
   const stateKey = `board:${request.boardId}`
   const lastRule = latestMarkRule(stateKey, ROTATION_PREFIX)
@@ -19,8 +33,18 @@ export function assignFromRotation(event: RequestEvent, now: Date = new Date()):
   const next = pickNextMember(rotation, lastPersonId, now)
   if (!next) return undefined
   addMark(stateKey, `${ROTATION_PREFIX}${next}`, now)
-  assignOwner({ requestId: request.id, ownerId: next, origin: 'system' })
+  assignOwner({ requestId: request.id, ownerId: next, origin: 'system', reason })
   return next
+}
+
+export function assignFromRotation(event: RequestEvent, now: Date = new Date()): string | undefined {
+  const board = getBoard(event.request.boardId)
+  if (agentHandlesRequests(board)) {
+    return event.name === 'request.handed_off'
+      ? takeFromRotation(event.request.id, now, 'handoff')
+      : undefined
+  }
+  return event.name === 'request.created' ? takeFromRotation(event.request.id, now) : undefined
 }
 
 export type NudgeActionResult = 'resolved' | 'passed' | 'not_allowed' | 'closed' | 'nobody'
