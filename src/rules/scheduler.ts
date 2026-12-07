@@ -4,6 +4,7 @@ import { onRequestEvent } from '../domain/events.js'
 import { addInternalNote, changeStage, listRequests } from '../domain/requests.js'
 import type { Board, Request, RequestEvent } from '../domain/types.js'
 import { type NudgeItem, notifier, sendNudge } from '../notify.js'
+import { escapeSlackText, slackMrkdwn } from '../slack/text.js'
 import {
   autoCloseDecision,
   inWorkWindow,
@@ -46,7 +47,7 @@ function nudgeItems(board: Board, entries: { request: Request; idleDays: number 
   const text = messages()
   return entries.slice(0, MAX_NUDGE_ITEMS).map(({ request, idleDays }) => ({
     requestId: request.id,
-    line: text.nudgeLine(request.id, request.title, request.stage, idleDays),
+    line: text.nudgeLine(request.id, escapeSlackText(request.title), request.stage, idleDays),
     canPass: board.settings.rotation.length > 1,
   }))
 }
@@ -140,10 +141,10 @@ export async function notifyOwnerOfReply(event: RequestEvent, nowMs: number = Da
   if (!shouldNotifyReply(replyNotifiedAt.get(event.request.id), nowMs)) return false
   replyNotifiedAt.set(event.request.id, nowMs)
   const raw = String(event.activity?.data.text ?? '')
-  const snippet = raw.length > 300 ? `${raw.slice(0, 300)}...` : raw
+  const snippet = raw.length > 300 ? `${raw.slice(0, 300)}…` : raw
   await notifier().sendDirectMessage(
     ownerId,
-    messages().replyNotice(event.request.id, event.request.title, snippet),
+    messages().replyNotice(event.request.id, escapeSlackText(event.request.title), slackMrkdwn(snippet)),
   )
   return true
 }

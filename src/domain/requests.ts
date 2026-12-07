@@ -365,6 +365,7 @@ export function assignOwner(input: {
   ownerId: string | undefined
   actorId?: string
   origin?: Activity['origin']
+  reason?: string
 }): Request {
   const at = nowIso()
   const before = getRequestOrThrow(input.requestId)
@@ -380,7 +381,7 @@ export function assignOwner(input: {
     at,
     actorId: input.actorId,
     origin: input.origin ?? 'board',
-    data: { from: before.ownerId, to: input.ownerId },
+    data: { from: before.ownerId, to: input.ownerId, ...(input.reason ? { reason: input.reason } : {}) },
   })
   emit('request.assigned', request, activity, input.actorId)
   return request

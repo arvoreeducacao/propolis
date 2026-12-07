@@ -162,6 +162,7 @@ Authorization: Bearer <token>
 
 ## Notices to the team
 
+- The rotation gives a new request an owner as soon as it is created, unless the board has an enabled agent. On a board with an agent, the request stays without an owner while the agent works on it, and the rotation picks the owner only when the agent hands it to a person (`handoff_request`) or fails to answer. The person hears about it at that moment, not before.
 - When a request gets an owner (from the rotation, the board, the API or an agent), the owner gets a direct message with the title, who asked, a short summary and links to the board and the Slack thread. Nobody is told when they take a request themselves. Set `rules.notifyOwnerOnAssign` to `false` to turn it off.
-- Set `rules.teamSlackChannelId` to the channel where the team works. When a request is handed off to engineering, Própolis posts the handoff there with the diagnosis and a mention of the owner, and the owner also gets a direct message.
+- Set `rules.teamSlackChannelId` to the channel where the team works. When a request is handed off to engineering, Própolis posts the handoff there with the diagnosis and a mention of the owner, and the owner also gets a direct message. That direct message replaces the "you have" message when the rotation picked the owner because of the handoff.
 - When the board agent fails to answer (the webhook fails after its retries, or the agent reports `answer.failed`), Própolis posts it in the team channel, or tells the owner when the board has no team channel. The same request is reported at most once an hour.

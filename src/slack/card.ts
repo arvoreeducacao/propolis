@@ -1,7 +1,7 @@
 import { isSlackFileUrl, mediaType } from '../agents/attachments.js'
 import type { Attachment, Board, Person, Request } from '../domain/types.js'
 import type { CardMessages } from './messages.js'
-import { convertMentions, escapeSlackText, type MentionCandidate } from './text.js'
+import { convertMentions, escapeSlackText, type MentionCandidate, slackMrkdwn } from './text.js'
 
 export const MAX_CARD_IMAGES = 5
 
@@ -89,7 +89,7 @@ export function requestCard(input: CardInput, options: { images: Attachment[] })
       type: 'section',
       text: {
         type: 'mrkdwn',
-        text: cut(convertMentions(escapeSlackText(description), input.people), SECTION_LIMIT),
+        text: cut(convertMentions(slackMrkdwn(description), input.people), SECTION_LIMIT),
       },
     })
   }

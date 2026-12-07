@@ -27,6 +27,10 @@ function settings(rules: Partial<BoardSettings['rules']> = {}): BoardSettings {
   }
 }
 
+function settle(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0))
+}
+
 describe('team notices', () => {
   const dms: { personId: string; text: string }[] = []
   const channelPosts: { channel: string; text: string; boardId?: string }[] = []
@@ -56,23 +60,55 @@ describe('team notices', () => {
     createBoard({ id: 'tech', name: 'Tech', prefix: 'REQ-', settings: settings() })
   })
 
-  it('tells the person the rotation picked, with the request and both links', async () => {
+  it('tells the person the rotation picked on a board without an agent, with the request and both links', async () => {
+    updateBoard('tech', { settings: { ...settings(), agent: undefined } })
     const stop = startRules({ baseUrl: BASE } as never)
     createRequest({
       boardId: 'tech',
       title: 'Report is empty',
-      description: 'The class report shows no students since Monday & nobody changed the class.',
+      description:
+        'The class report shows no students since Monday & nobody changed the class.\n\n<https://files.slack.com/files-pri/T1-F1/image.png|image.png>',
       requesterId: 'slack:U0000000001',
     })
-    await new Promise((resolve) => setImmediate(resolve))
+    await settle()
     stop()
     expect(dms).toHaveLength(1)
     expect(dms[0]?.personId).toBe('slack:U0000000002')
     expect(dms[0]?.text).toContain('You have REQ-1: *Report is empty*')
     expect(dms[0]?.text).toContain('Requested by Rita Alves')
     expect(dms[0]?.text).toContain('since Monday &amp; nobody')
+    expect(dms[0]?.text).toContain('<https://files.slack.com/files-pri/T1-F1/image.png|image.png>')
+    expect(dms[0]?.text).not.toContain('&lt;https')
     expect(dms[0]?.text).toContain('<https://board.example.com/r/REQ-1|Open on the board>')
     expect(dms[0]?.text).toContain('<https://slack.example.com/thread/REQ-1|Open the thread>')
+  })
+
+  it('leaves a request without an owner while the agent works and picks one when the agent hands it off', async () => {
+    const stop = startRules({ baseUrl: BASE } as never)
+    const request = createRequest({
+      boardId: 'tech',
+      title: 'Report is empty',
+      requesterId: 'slack:U0000000001',
+    })
+    await settle()
+    expect(getRequestOrThrow(request.id).ownerId).toBeUndefined()
+    expect(dms).toHaveLength(0)
+    recordHandoff({
+      requestId: request.id,
+      title: 'Class report drops students moved mid-year',
+      diagnosis: 'The report filters by the enrollment date.',
+    })
+    await settle()
+    recordHandoff({ requestId: request.id, title: 'Again', diagnosis: 'Same cause.' })
+    await settle()
+    stop()
+    expect(getRequestOrThrow(request.id).ownerId).toBe('slack:U0000000002')
+    const owned = dms.filter((dm) => dm.personId === 'slack:U0000000002')
+    expect(owned.map((dm) => dm.text.split('\n')[0])).toEqual([
+      'REQ-1 was handed off to engineering and it is with you: *Class report drops students moved mid-year*',
+      'REQ-1 was handed off to engineering and it is with you: *Again*',
+    ])
+    expect(dms.some((dm) => dm.text.startsWith('You have'))).toBe(false)
   })
 
   it('stays quiet when people take a request themselves, when it is closed or when the board turns it off', async () => {
@@ -147,5 +183,22 @@ describe('team notices', () => {
     expect(channelPosts[0]?.text).toContain('Owner: <@U0000000002>. Someone needs to look at it.')
     changeStage({ requestId: request.id, stage: 'done' })
     expect(await reportAgentFailure(request.id, 'late', BASE, new Date('2026-03-02T17:00:00Z'))).toBe(false)
+  })
+
+  it('gives an unowned request to the rotation when the agent fails, and tells that person once', async () => {
+    const request = createRequest({
+      boardId: 'tech',
+      title: 'Export fails',
+      requesterId: 'slack:U0000000001',
+    })
+    expect(await reportAgentFailure(request.id, 'timeout', BASE, new Date('2026-03-02T14:00:00Z'))).toBe(true)
+    expect(getRequestOrThrow(request.id).ownerId).toBe('slack:U0000000002')
+    expect(listActivities(request.id).at(-1)?.data).toMatchObject({
+      to: 'slack:U0000000002',
+      reason: 'agent_failure',
+    })
+    expect(dms).toHaveLength(1)
+    expect(dms[0]?.personId).toBe('slack:U0000000002')
+    expect(dms[0]?.text).toContain(':warning: Helper could not answer REQ-1')
   })
 })
