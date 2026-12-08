@@ -3,6 +3,7 @@ import { addInternalNote, setActivityAttachments } from '../domain/requests.js'
 import type { BoardAgent } from '../domain/types.js'
 import { notifier } from '../notify.js'
 import { agentHeaders, responsesUrl } from './dispatcher.js'
+import { agentFetch } from './endpoint-guard.js'
 
 export const MAX_OUTPUT_FILES = 10
 export const MAX_OUTPUT_FILE_BYTES = 25 * 1024 * 1024
@@ -78,7 +79,7 @@ export interface PublishInput {
 
 export async function publishAgentFiles(input: PublishInput): Promise<number> {
   if (input.citations.length === 0) return 0
-  const fetchImpl = input.fetchImpl ?? fetch
+  const fetchImpl = input.fetchImpl ?? agentFetch
   const downloaded: { name: string; data: Uint8Array }[] = []
   const missing: string[] = []
   for (const citation of input.citations) {

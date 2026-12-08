@@ -30,8 +30,8 @@
           "name": "Support agent",
           "endpoint": "https://agents.example.com/v1",
           "model": "support",
-          "tokenEnv": "AGENT_TECH_TOKEN",
-          "secretEnv": "AGENT_TECH_SECRET"
+          "tokenEnv": "PROPOLIS_AGENT_TECH_TOKEN",
+          "secretEnv": "PROPOLIS_AGENT_TECH_SECRET"
         },
         "rotation": [{ "personId": "slack:U0000000001" }, { "personId": "slack:U0000000002" }],
         "rules": {

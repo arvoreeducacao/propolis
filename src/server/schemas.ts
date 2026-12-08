@@ -1,7 +1,12 @@
 import { z } from 'zod'
+import { agentEndpointIssue } from '../agents/endpoint-guard.js'
 import { STAGES } from '../domain/types.js'
+import { isSecretEnvName, SECRET_ENV_PREFIXES, type SecretEnvKind } from '../secret-env.js'
 
-const envName = z.string().regex(/^[A-Z][A-Z0-9_]*$/)
+const envName = (kind: SecretEnvKind) =>
+  z.string().refine((name) => isSecretEnvName(kind, name), {
+    message: `must be an environment variable name that starts with ${SECRET_ENV_PREFIXES[kind]}`,
+  })
 const slug = z.string().regex(/^[a-z][a-z0-9_]*$/)
 
 const fieldDefinition = z.object({
@@ -27,8 +32,8 @@ const agent = z.object({
   name: z.string().max(80),
   endpoint: z.string().max(500),
   model: z.string().trim().min(1).max(120).optional(),
-  tokenEnv: envName.optional(),
-  secretEnv: envName.optional(),
+  tokenEnv: envName('agent').optional(),
+  secretEnv: envName('agent').optional(),
   slackUsername: z.string().max(80).optional(),
   slackIconUrl: z.string().url().max(500).optional(),
 })
@@ -38,7 +43,7 @@ const bodyKey = z.string().regex(/^[A-Za-z0-9_.-]{1,60}$/)
 const intake = z.object({
   key: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/),
   name: z.string().min(1).max(80),
-  tokenEnv: envName.optional(),
+  tokenEnv: envName('intake').optional(),
   path: z
     .string()
     .regex(/^\/[A-Za-z0-9/_-]{1,120}$/)
@@ -77,7 +82,11 @@ export const boardSettingsSchema = z
       slackDirectMessages: z.boolean().optional(),
       slackDirectMessagesInChannel: z.boolean().optional(),
       slackApp: z
-        .object({ botTokenEnv: envName, relaySecretEnv: envName.optional(), appTokenEnv: envName.optional() })
+        .object({
+          botTokenEnv: envName('slack'),
+          relaySecretEnv: envName('slack').optional(),
+          appTokenEnv: envName('slack').optional(),
+        })
         .optional(),
       slackBotUserIds: z
         .array(z.string().regex(/^[UWB][A-Z0-9]{2,}$/))
@@ -143,16 +152,9 @@ export const boardSettingsSchema = z
         ctx.addIssue({ code: 'custom', path: ['intakes', index, 'type'], message: 'unknown type' })
       }
     }
-    if (settings.agent?.enabled) {
-      let valid = false
-      try {
-        const url = new URL(settings.agent.endpoint)
-        valid = url.protocol === 'https:' || url.protocol === 'http:'
-      } catch {
-        valid = false
-      }
-      if (!valid)
-        ctx.addIssue({ code: 'custom', path: ['agent', 'endpoint'], message: 'must be an http(s) URL' })
+    if (settings.agent?.enabled || settings.agent?.endpoint) {
+      const issue = agentEndpointIssue(settings.agent.endpoint)
+      if (issue) ctx.addIssue({ code: 'custom', path: ['agent', 'endpoint'], message: issue })
     }
   })
 

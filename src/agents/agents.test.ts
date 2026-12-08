@@ -14,8 +14,8 @@ const ENDPOINT = 'https://agent.example.com/messages'
 function setup(): { requestId: string } {
   openTestDatabase()
   clearRequestEventListeners()
-  process.env.TEST_AGENT_TOKEN = 'token-1'
-  process.env.TEST_AGENT_SECRET = 'secret-1'
+  process.env.PROPOLIS_AGENT_TEST_TOKEN = 'token-1'
+  process.env.PROPOLIS_AGENT_TEST_SECRET = 'secret-1'
   createBoard({
     id: 'tech',
     name: 'Tech',
@@ -27,8 +27,8 @@ function setup(): { requestId: string } {
         enabled: true,
         name: 'Helper',
         endpoint: ENDPOINT,
-        tokenEnv: 'TEST_AGENT_TOKEN',
-        secretEnv: 'TEST_AGENT_SECRET',
+        tokenEnv: 'PROPOLIS_AGENT_TEST_TOKEN',
+        secretEnv: 'PROPOLIS_AGENT_TEST_SECRET',
       },
     },
   })
@@ -202,6 +202,48 @@ describe('agent dispatcher', () => {
     const fetchImpl = vi.fn(async () => new Response('{"messageId":"t1"}', { status: 202 }))
     const result = await testAgentEndpoint('tech', { fetchImpl })
     expect(result).toEqual({ ok: true, status: 202, messageId: 't1', error: undefined })
+  })
+
+  it('fails at once, without the token leaving, when the endpoint is a private address', async () => {
+    const board = getBoard('tech')
+    if (!board?.settings.agent) throw new Error('board without agent')
+    updateBoard('tech', {
+      settings: {
+        ...board.settings,
+        agent: { ...board.settings.agent, endpoint: 'http://169.254.169.254/latest/meta-data' },
+      },
+    })
+    const delays: number[] = []
+    const record = await deliverEvent(eventFor(requestId, 'request.created'), {
+      sleep: async (ms) => {
+        delays.push(ms)
+      },
+    })
+    expect(record?.status).toBe('failed')
+    expect(record?.attempts).toBe(1)
+    expect(record?.lastError).toMatch(/169\.254\.169\.254 is a private address/)
+    expect(delays).toEqual([])
+    expect(await testAgentEndpoint('tech')).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/private address/),
+    })
+  })
+
+  it('sends no token from a variable without the agent prefix', async () => {
+    process.env.SESSION_SECRET_FOR_TEST = 'session-secret'
+    const board = getBoard('tech')
+    if (!board?.settings.agent) throw new Error('board without agent')
+    updateBoard('tech', {
+      settings: {
+        ...board.settings,
+        agent: { ...board.settings.agent, tokenEnv: 'SESSION_SECRET_FOR_TEST' },
+      },
+    })
+    const fetchImpl = vi.fn(async () => new Response('{}', { status: 202 }))
+    await deliverEvent(eventFor(requestId, 'request.created'), { fetchImpl, sleep: noSleep })
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
+    expect((init.headers as Record<string, string>).authorization).toBeUndefined()
+    delete process.env.SESSION_SECRET_FOR_TEST
   })
 })
 
@@ -605,7 +647,7 @@ describe('agent webhook in Standard Webhooks format', () => {
   beforeEach(() => {
     requestId = setup().requestId
     useResponses()
-    process.env.TEST_AGENT_SECRET = STANDARD_SECRET
+    process.env.PROPOLIS_AGENT_TEST_SECRET = STANDARD_SECRET
   })
 
   function responseBody(overrides: Record<string, unknown> = {}) {
@@ -810,7 +852,7 @@ describe('agent webhook in Standard Webhooks format', () => {
   })
 
   it('still accepts the first format during the change', async () => {
-    process.env.TEST_AGENT_SECRET = 'secret-1'
+    process.env.PROPOLIS_AGENT_TEST_SECRET = 'secret-1'
     const raw = JSON.stringify({
       event: 'answer.done',
       messageId: 'a9',

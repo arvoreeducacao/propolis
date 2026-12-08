@@ -74,8 +74,8 @@ describe('a board served by its own Slack app connection', () => {
   beforeEach(() => {
     openTestDatabase()
     clearRequestEventListeners()
-    process.env.TEST_TECH_BOT_TOKEN = 'xoxb-tech'
-    process.env.TEST_TECH_APP_TOKEN = 'xapp-tech'
+    process.env.PROPOLIS_SLACK_TEST_TECH_BOT_TOKEN = 'xoxb-tech'
+    process.env.PROPOLIS_SLACK_TEST_TECH_APP_TOKEN = 'xapp-tech'
     createBoard({
       id: 'tech',
       name: 'Tech',
@@ -84,7 +84,7 @@ describe('a board served by its own Slack app connection', () => {
         inputs: {
           slackChannelId: TECH_CHANNEL,
           slackDirectMessages: true,
-          slackApp: { botTokenEnv: 'TEST_TECH_BOT_TOKEN', appTokenEnv: 'TEST_TECH_APP_TOKEN' },
+          slackApp: { botTokenEnv: 'PROPOLIS_SLACK_TEST_TECH_BOT_TOKEN', appTokenEnv: 'PROPOLIS_SLACK_TEST_TECH_APP_TOKEN' },
         },
       } as never,
     })
@@ -97,13 +97,13 @@ describe('a board served by its own Slack app connection', () => {
   })
 
   afterEach(() => {
-    delete process.env.TEST_TECH_BOT_TOKEN
-    delete process.env.TEST_TECH_APP_TOKEN
+    delete process.env.PROPOLIS_SLACK_TEST_TECH_BOT_TOKEN
+    delete process.env.PROPOLIS_SLACK_TEST_TECH_APP_TOKEN
   })
 
   it('lists the boards whose own app has both tokens set', () => {
     expect(hostedBoardApps()).toEqual([{ boardId: 'tech', botToken: 'xoxb-tech', appToken: 'xapp-tech' }])
-    delete process.env.TEST_TECH_APP_TOKEN
+    delete process.env.PROPOLIS_SLACK_TEST_TECH_APP_TOKEN
     expect(hostedBoardApps()).toEqual([])
   })
 

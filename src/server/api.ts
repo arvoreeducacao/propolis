@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import type { z } from 'zod'
 import { agentCall, agentHeaders } from '../agents/dispatcher.js'
+import { agentFetch, endpointRefusal } from '../agents/endpoint-guard.js'
 import { type AuthEnv, requirePerson } from '../auth/session.js'
 import type { Config } from '../config.js'
 import { issueApiToken, listApiTokens, revokeApiToken } from '../domain/api-tokens.js'
@@ -233,7 +234,7 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
         thread: `${board.id}:ping`,
         metadata: { event: 'ping', boardId: board.id },
       })
-      const response = await fetch(call.url, {
+      const response = await agentFetch(call.url, {
         method: 'POST',
         headers: agentHeaders(agent, `${board.id}:ping:${Date.now()}`),
         body: JSON.stringify(call.body),
@@ -241,8 +242,9 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
         redirect: 'manual',
       })
       return c.json({ ok: response.status >= 200 && response.status < 300, status: response.status })
-    } catch {
-      return c.json({ ok: false, status: 0 })
+    } catch (error) {
+      const refusal = endpointRefusal(error)
+      return c.json({ ok: false, status: 0, ...(refusal ? { error: refusal } : {}) })
     }
   })
 

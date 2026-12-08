@@ -20,6 +20,26 @@ Própolis reads its configuration from environment variables.
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_TEAM_ID` | for Slack sign-in  | OAuth app for signing in with Slack.                                                             |
 | `MCP_SERVICE_TOKENS` | no | Comma list of shared tokens for `/mcp`. With one, the header `X-Propolis-Actor-Email` says which person acts. |
 | `AGENT_SIGNATURE_HEADER_PREFIX`                           | no                 | Header prefix of the first webhook format, default `x-agent`. Standard Webhooks need no setting. |
+| `AGENT_ALLOWED_HOSTS`                                     | no                 | Comma list of the only hosts a board agent may call. See [Agent endpoint](#agent-endpoint).      |
+
+## Secrets named in board settings
+
+Board settings never hold a secret, only the name of the environment variable that holds it. Each kind of name must start with its own prefix, both when the settings are saved and when Própolis reads the value, so a board can never point at a variable meant for something else, such as `SESSION_SECRET` or `SLACK_BOT_TOKEN`:
+
+| Setting                                                          | Prefix              |
+| ---------------------------------------------------------------- | ------------------- |
+| `agent.tokenEnv`, `agent.secretEnv`                              | `PROPOLIS_AGENT_`   |
+| `intakes[].tokenEnv`                                             | `PROPOLIS_INTAKE_`  |
+| `inputs.slackApp.botTokenEnv`, `appTokenEnv`, `relaySecretEnv`   | `PROPOLIS_SLACK_`   |
+
+A name without its prefix is refused on save and read as empty.
+
+## Agent endpoint
+
+Própolis sends the agent token to `agent.endpoint`, so the address is checked on save and again on every connection, redirects included:
+
+- With `AGENT_ALLOWED_HOSTS`, the endpoint host must be on that list. Listed hosts are trusted: they may use `http` and private addresses, for an agent inside the same cluster.
+- Without it, the endpoint must use `https` when `NODE_ENV` is `production`, and every address its host resolves to must be public. Loopback, private, link-local (cloud metadata included), shared and reserved ranges are refused after the DNS lookup, before connecting.
 
 ## Storage
 
@@ -120,7 +140,7 @@ A board can take requests from another system, such as a help desk or a CRM, wit
 {
   "key": "support",
   "name": "Support desk",
-  "tokenEnv": "INTAKE_SUPPORT_TOKEN",
+  "tokenEnv": "PROPOLIS_INTAKE_SUPPORT_TOKEN",
   "path": "/legacy/requests",
   "reference": "ticket",
   "title": "problem",

@@ -112,8 +112,8 @@ describe('startSlack', () => {
     clearRequestEventListeners()
     vi.spyOn(console, 'log').mockImplementation(() => undefined)
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    process.env.TEST_TECH_BOT_TOKEN = 'xoxb-tech'
-    process.env.TEST_TECH_APP_TOKEN = 'xapp-tech'
+    process.env.PROPOLIS_SLACK_TEST_TECH_BOT_TOKEN = 'xoxb-tech'
+    process.env.PROPOLIS_SLACK_TEST_TECH_APP_TOKEN = 'xapp-tech'
     createBoard({
       id: 'tech',
       name: 'Tech',
@@ -122,7 +122,7 @@ describe('startSlack', () => {
         inputs: {
           slackChannelId: TECH_CHANNEL,
           slackDirectMessages: true,
-          slackApp: { botTokenEnv: 'TEST_TECH_BOT_TOKEN', appTokenEnv: 'TEST_TECH_APP_TOKEN' },
+          slackApp: { botTokenEnv: 'PROPOLIS_SLACK_TEST_TECH_BOT_TOKEN', appTokenEnv: 'PROPOLIS_SLACK_TEST_TECH_APP_TOKEN' },
         },
       } as never,
     })
@@ -139,8 +139,8 @@ describe('startSlack', () => {
     setRelayedMessageHandler(undefined)
     setSlackDirectory(undefined)
     clearRequestEventListeners()
-    delete process.env.TEST_TECH_BOT_TOKEN
-    delete process.env.TEST_TECH_APP_TOKEN
+    delete process.env.PROPOLIS_SLACK_TEST_TECH_BOT_TOKEN
+    delete process.env.PROPOLIS_SLACK_TEST_TECH_APP_TOKEN
   })
 
   it('opens a second Socket Mode connection for a board with its own app', async () => {
@@ -203,7 +203,7 @@ describe('startSlack', () => {
   })
 
   it('opens a single connection when no board has its own Socket Mode app', async () => {
-    delete process.env.TEST_TECH_APP_TOKEN
+    delete process.env.PROPOLIS_SLACK_TEST_TECH_APP_TOKEN
     const apps: FakeApp[] = []
     await startSlack(config, fakeFactory(apps))
     expect(apps).toHaveLength(1)

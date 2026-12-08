@@ -53,8 +53,8 @@ describe('slack relay', () => {
     openTestDatabase()
     clearRequestEventListeners()
     posts.length = 0
-    process.env.TEST_IT_BOT_TOKEN = 'xoxb-it-board'
-    process.env.TEST_IT_RELAY_SECRET = SECRET
+    process.env.PROPOLIS_SLACK_TEST_IT_BOT_TOKEN = 'xoxb-it-board'
+    process.env.PROPOLIS_SLACK_TEST_IT_RELAY_SECRET = SECRET
     createBoard({
       id: 'tech',
       name: 'Tech',
@@ -68,7 +68,7 @@ describe('slack relay', () => {
       settings: {
         inputs: {
           slackDirectMessages: true,
-          slackApp: { botTokenEnv: 'TEST_IT_BOT_TOKEN', relaySecretEnv: 'TEST_IT_RELAY_SECRET' },
+          slackApp: { botTokenEnv: 'PROPOLIS_SLACK_TEST_IT_BOT_TOKEN', relaySecretEnv: 'PROPOLIS_SLACK_TEST_IT_RELAY_SECRET' },
         },
       } as never,
     })
@@ -82,8 +82,8 @@ describe('slack relay', () => {
 
   afterEach(() => {
     setRelayedMessageHandler(undefined)
-    delete process.env.TEST_IT_BOT_TOKEN
-    delete process.env.TEST_IT_RELAY_SECRET
+    delete process.env.PROPOLIS_SLACK_TEST_IT_BOT_TOKEN
+    delete process.env.PROPOLIS_SLACK_TEST_IT_RELAY_SECRET
   })
 
   it('verifies the signature and the age', () => {
