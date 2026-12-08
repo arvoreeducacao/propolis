@@ -3,7 +3,14 @@ import { openTestDatabase } from '../db/test-database.js'
 import { createBoard, defaultSettings, getBoard, updateBoard } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
 import { upsertSlackPerson } from '../domain/people.js'
-import { addInternalNote, addMessage, createRequest, getRequest, listActivities } from '../domain/requests.js'
+import {
+  addInternalNote,
+  addMessage,
+  createRequest,
+  getRequest,
+  listActivities,
+  setAgentParticipation,
+} from '../domain/requests.js'
 import { replyToRequestTool } from '../mcp/tools.js'
 import type { RequestEvent } from '../domain/types.js'
 import { notifier, setNotifier, type ThreadFile } from '../notify.js'
@@ -347,6 +354,20 @@ describe('agent webhook', () => {
     const body = { event: 'answer.done', messageId: 'a5', text: 'Hi', metadata: { requestId } }
     expect((await post(body, { prefix: 'x-custom' })).status).toBe(202)
     expect((await post({ ...body, messageId: 'a6' }, { prefix: 'x-agent' })).status).toBe(202)
+  })
+
+  it('does not call the agent on a request it was taken out of, until a person brings it back', async () => {
+    const fetchImpl = vi.fn(async () => new Response('{}', { status: 202 }))
+    setAgentParticipation({ requestId, participating: false, reason: 'Team handles it', origin: 'board' })
+    expect(await deliverEvent(eventFor(requestId, 'request.commented', 7), { fetchImpl })).toBeUndefined()
+    expect(await deliverEvent(eventFor(requestId, 'request.approval_decided'), { fetchImpl })).toBeUndefined()
+    expect(fetchImpl).not.toHaveBeenCalled()
+    setAgentParticipation({ requestId, participating: true, actorId: 'slack:U9', origin: 'board' })
+    const record = await deliverEvent(eventFor(requestId, 'request.commented', 8), {
+      fetchImpl,
+      sleep: noSleep,
+    })
+    expect(record?.status).toBe('delivered')
   })
 
   it('does not loop: agent answers never trigger deliveries', async () => {

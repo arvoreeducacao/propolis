@@ -19,6 +19,7 @@ import {
   listActivities,
   listRequests,
   moveToBoard,
+  setAgentParticipation,
   updateDetails,
 } from '../domain/requests.js'
 import { mediaType } from '../agents/attachments.js'
@@ -27,6 +28,7 @@ import type { Board, Person, Request, Stage } from '../domain/types.js'
 import { initiativeRoutes } from './initiatives-api.js'
 import { STAGES } from '../domain/types.js'
 import {
+  agentParticipationSchema,
   boardPatchSchema,
   boardSettingsSchema,
   createRequestSchema,
@@ -362,6 +364,23 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
         stage: parsed.data.stage,
         resolution: parsed.data.resolution,
         actorId: person.id,
+      }),
+    )
+  })
+
+  api.post('/requests/:id/agent', async (c) => {
+    const person = c.get('person')
+    const request = getRequest(c.req.param('id'))
+    if (!request) return c.json({ error: 'request_not_found' }, 404)
+    const parsed = parse(agentParticipationSchema, await readJson(c))
+    if (!parsed.ok) return c.json({ error: 'invalid_agent_participation', issues: parsed.issues }, 400)
+    return c.json(
+      setAgentParticipation({
+        requestId: request.id,
+        participating: parsed.data.participating,
+        reason: parsed.data.reason,
+        actorId: person.id,
+        origin: 'board',
       }),
     )
   })

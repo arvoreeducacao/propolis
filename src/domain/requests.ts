@@ -454,6 +454,34 @@ export function recordHandoff(input: {
   return activity
 }
 
+export function setAgentParticipation(input: {
+  requestId: string
+  participating: boolean
+  reason?: string
+  actorId?: string
+  origin: NonNullable<Activity['origin']>
+}): Request {
+  const current = getRequestOrThrow(input.requestId)
+  if (input.participating === !current.agentOff) return current
+  const at = nowIso()
+  const reason = input.reason?.trim() || undefined
+  const request = update(input.requestId, (before) => {
+    const { agentOff: _cleared, ...rest } = before
+    return input.participating
+      ? { ...rest, updatedAt: at }
+      : { ...rest, agentOff: { since: at, by: input.actorId, reason }, updatedAt: at }
+  })
+  insertActivity({
+    requestId: request.id,
+    kind: 'agent_participation',
+    at,
+    actorId: input.actorId,
+    origin: input.origin,
+    data: { participating: input.participating, ...(reason ? { reason } : {}) },
+  })
+  return request
+}
+
 export function moveToBoard(input: {
   requestId: string
   boardId: string
