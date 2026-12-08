@@ -97,9 +97,9 @@ function recordSkip(
       text: ruleMessages().triageSkipped(agent.name, verdict.reason),
       triage: {
         activityId: event.activity?.id,
-        category: verdict.category,
-        confidence: verdict.confidence,
-        model: agent.triage?.model,
+        question: verdict.question,
+        probability: verdict.probability,
+        model: verdict.model,
       },
     },
   })

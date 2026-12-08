@@ -1,34 +1,23 @@
 import { z } from 'zod'
 import { getPerson } from '../domain/people.js'
 import { listActivities } from '../domain/requests.js'
-import type { Activity, BoardAgent, RequestEvent } from '../domain/types.js'
-import { currentLocale } from '../rules/i18n.js'
+import type {
+  Activity,
+  BoardAgent,
+  RequestEvent,
+  TriageClassifier,
+  TriageClassifierKind,
+  TriageQuestion,
+} from '../domain/types.js'
 import { eventAttachments, eventUnreadableFiles } from './attachments.js'
-
-export const SKIP_CATEGORIES = [
-  'thanks',
-  'acknowledgement',
-  'team_conversation',
-  'agent_asked_to_leave',
-] as const
-
-const CATEGORIES = [
-  'question',
-  'request',
-  'correction',
-  'outcome',
-  'mention',
-  'answer',
-  ...SKIP_CATEGORIES,
-  'other',
-] as const
 
 export interface TriageVerdict {
   wake: boolean
-  category: string
-  confidence: number
   reason: string
-  source: 'rule' | 'model' | 'fallback'
+  source: 'rule' | 'classifier' | 'fallback'
+  question?: string
+  probability?: number
+  model?: string
 }
 
 export interface TriageOptions {
@@ -36,17 +25,30 @@ export interface TriageOptions {
   timeoutMs?: number
 }
 
-export const DEFAULT_MIN_CONFIDENCE = 0.85
+export interface ClassifierCall {
+  baseUrl: string
+  apiKey: string
+  model: string
+  input: string
+  questions: TriageQuestion[]
+  fetchImpl: typeof fetch
+  signal: AbortSignal
+}
+
+export type ClassifierImpl = (call: ClassifierCall) => Promise<Record<string, number>>
+
+export const DEFAULT_THRESHOLD = 0.9
 const DEFAULT_TIMEOUT_MS = 10_000
 const RECENT_MESSAGES = 8
 const MAX_MESSAGE = 600
 const MAX_NEW_MESSAGE = 2000
 
-const answerSchema = z.object({
-  wake: z.boolean(),
-  category: z.string(),
-  confidence: z.number().min(0).max(1),
-  reason: z.string(),
+const decisionsSchema = z.object({
+  answers: z.array(
+    z
+      .object({ type: z.string(), name: z.string(), probability: z.number().min(0).max(1).optional() })
+      .passthrough(),
+  ),
 })
 
 const completionSchema = z.object({
@@ -55,19 +57,99 @@ const completionSchema = z.object({
     .min(1),
 })
 
-export function triageEndpoint(): { url: string; apiKey: string } | undefined {
-  const base = process.env.AGENT_TRIAGE_URL?.trim()
-  const apiKey = process.env.AGENT_TRIAGE_API_KEY?.trim()
-  if (!base || !apiKey) return undefined
-  const url = new URL(base)
-  if (!url.pathname.endsWith('/chat/completions')) {
-    url.pathname = `${url.pathname.replace(/\/+$/, '')}/chat/completions`
+const probabilitiesSchema = z.record(z.string(), z.number().min(0).max(1))
+
+function endpoint(baseUrl: string, path: string): string {
+  const url = new URL(baseUrl)
+  url.pathname = `${url.pathname.replace(/\/+$/, '')}/${path}`
+  return url.toString()
+}
+
+async function postJson(call: ClassifierCall, path: string, body: unknown): Promise<unknown> {
+  const response = await call.fetchImpl(endpoint(call.baseUrl, path), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${call.apiKey}` },
+    body: JSON.stringify(body),
+    signal: call.signal,
+    redirect: 'error',
+  })
+  const text = await response.text()
+  if (!response.ok) throw new Error(`http ${response.status}: ${text.slice(0, 200)}`)
+  return JSON.parse(text)
+}
+
+function complete(
+  questions: TriageQuestion[],
+  probabilities: Record<string, number>,
+): Record<string, number> {
+  const missing = questions.filter((question) => probabilities[question.name] === undefined)
+  if (missing.length > 0)
+    throw new Error(`no answer for ${missing.map((question) => question.name).join(', ')}`)
+  return Object.fromEntries(
+    questions.map((question) => [question.name, probabilities[question.name] as number]),
+  )
+}
+
+const decisions: ClassifierImpl = async (call) => {
+  const parsed = decisionsSchema.parse(
+    await postJson(call, 'decisions', {
+      model: call.model,
+      input: call.input,
+      questions: call.questions.map(({ name, instructions }) => ({ type: 'predicate', name, instructions })),
+    }),
+  )
+  const probabilities: Record<string, number> = {}
+  for (const answer of parsed.answers) {
+    if (answer.type !== 'predicate' || typeof answer.probability !== 'number') {
+      throw new Error(`${answer.type} for ${answer.name}`)
+    }
+    probabilities[answer.name] = answer.probability
   }
-  return { url: url.toString(), apiKey }
+  return complete(call.questions, probabilities)
+}
+
+export function chatPrompt(input: string, questions: TriageQuestion[]): string {
+  return [
+    input,
+    '',
+    'For each question below, give the probability, from 0 to 1, that the answer is yes.',
+    ...questions.map((question) => `- ${question.name}: ${question.instructions}`),
+    '',
+    `Answer with only one JSON object and no other text, with these keys: ${questions.map((question) => `"${question.name}"`).join(', ')}.`,
+  ].join('\n')
+}
+
+function parseProbabilities(content: string): Record<string, number> {
+  const start = content.indexOf('{')
+  const end = content.lastIndexOf('}')
+  if (start < 0 || end <= start) throw new Error(`unreadable answer: ${content.slice(0, 200)}`)
+  return probabilitiesSchema.parse(JSON.parse(content.slice(start, end + 1)))
+}
+
+const chat: ClassifierImpl = async (call) => {
+  const completion = completionSchema.parse(
+    await postJson(call, 'chat/completions', {
+      model: call.model,
+      messages: [{ role: 'user', content: chatPrompt(call.input, call.questions) }],
+    }),
+  )
+  return complete(call.questions, parseProbabilities(completion.choices[0]?.message.content ?? ''))
+}
+
+export const CLASSIFIERS: Record<TriageClassifierKind, ClassifierImpl> = { decisions, chat }
+
+export function triageServer(): { baseUrl: string; apiKey: string } | undefined {
+  const baseUrl = process.env.AGENT_TRIAGE_URL?.trim()
+  const apiKey = process.env.AGENT_TRIAGE_API_KEY?.trim()
+  return baseUrl && apiKey ? { baseUrl, apiKey } : undefined
 }
 
 export function triageApplies(agent: BoardAgent, event: RequestEvent): boolean {
-  return Boolean(agent.triage?.enabled && agent.triage.model) && event.name === 'request.commented'
+  const triage = agent.triage
+  return (
+    Boolean(triage?.enabled && triage.classifiers.length > 0 && triage.questions.length > 0) &&
+    event.name === 'request.commented'
+  )
 }
 
 function clip(text: string, max: number): string {
@@ -92,10 +174,6 @@ export function mentionsAgent(agent: BoardAgent, text: string): boolean {
     )
 }
 
-function wake(reason: string, source: TriageVerdict['source'], category = 'other'): TriageVerdict {
-  return { wake: true, category, confidence: 1, reason, source }
-}
-
 function authorName(activity: Activity, agent: BoardAgent): string {
   if (activity.voice === 'agent') return agent.name || 'agent'
   return (activity.actorId && getPerson(activity.actorId)?.name) || 'someone'
@@ -107,47 +185,28 @@ function messageLine(activity: Activity, agent: BoardAgent): string {
 }
 
 function recentMessages(event: RequestEvent, agent: BoardAgent): string[] {
-  const current = event.activity?.id
+  const current = event.activity?.id ?? Number.POSITIVE_INFINITY
   return listActivities(event.request.id)
-    .filter((activity) => activity.kind === 'message' && activity.id !== current)
+    .filter((activity) => activity.kind === 'message' && activity.id < current)
     .slice(-RECENT_MESSAGES)
     .map((activity) => messageLine(activity, agent))
 }
 
-function systemPrompt(agentName: string): string {
-  const language = currentLocale() === 'pt-BR' ? 'Brazilian Portuguese' : 'English'
-  return [
-    `You screen new messages on a request thread before they reach the agent "${agentName}".`,
-    'Waking the agent costs a full agent turn. Missing a message the agent must act on is worse, so when in doubt, wake it.',
-    '',
-    'Wake the agent (wake: true) when the new message:',
-    '- asks a question or asks for something, from the agent or from nobody in particular (question, request);',
-    '- corrects, adds or changes information about the request (correction);',
-    '- reports an outcome that changes the request, such as "it worked", "still broken", "it did not fix it", "same error" (outcome);',
-    '- answers a question the agent asked, even with a short "ok", "yes" or "can close" (answer);',
-    '- mentions or addresses the agent, or calls it back after it was asked to leave (mention);',
-    '- is anything else, or you are not sure (other).',
-    '',
-    'Do not wake the agent (wake: false) only when the new message is clearly one of these:',
-    '- thanks: a thank-you and nothing more. A thank-you that also reports an outcome or asks something is not thanks;',
-    '- acknowledgement: a bare "ok", "got it", "noted" or an emoji, and the agent asked nothing it answers;',
-    '- team_conversation: people talking to each other, such as someone tagging a colleague, with nothing asked of the agent and nothing it must act on;',
-    '- agent_asked_to_leave: earlier in the thread a person asked the agent to stop answering or leave this request, nobody called it back since, and the new message does not address the agent.',
-    '',
-    'Answer with only one JSON object and no other text:',
-    `{"wake": true or false, "category": one of ${CATEGORIES.map((category) => `"${category}"`).join(', ')}, "confidence": a number from 0 to 1, "reason": one short sentence in ${language}}`,
-  ].join('\n')
+function personName(id: string | undefined): string {
+  if (!id) return 'nobody'
+  return getPerson(id)?.name ?? id
 }
 
-function userPrompt(event: RequestEvent, agent: BoardAgent): string {
+export function triageInput(event: RequestEvent, agent: BoardAgent): string {
   const { request, activity } = event
   const recent = recentMessages(event, agent)
   const text = String(activity?.data.text ?? '').trim()
   return [
+    `The agent of this board is "${agent.name}".`,
     `Request ${request.id}: ${request.title}`,
     `Stage: ${request.stage}${request.resolution ? ` (${request.resolution})` : ''}`,
-    `Requester: ${(getPerson(request.requesterId)?.name ?? request.requesterId) || 'unknown'}`,
-    `Owner: ${request.ownerId ? (getPerson(request.ownerId)?.name ?? request.ownerId) : 'nobody'}`,
+    `Requester: ${personName(request.requesterId)}`,
+    `Owner: ${personName(request.ownerId)}`,
     '',
     recent.length > 0 ? 'Earlier messages, oldest first:' : 'No earlier messages.',
     ...recent,
@@ -159,46 +218,27 @@ function userPrompt(event: RequestEvent, agent: BoardAgent): string {
   ].join('\n')
 }
 
-function parseAnswer(content: string): z.infer<typeof answerSchema> | undefined {
-  const start = content.indexOf('{')
-  const end = content.lastIndexOf('}')
-  if (start < 0 || end <= start) return undefined
-  try {
-    const parsed = answerSchema.safeParse(JSON.parse(content.slice(start, end + 1)))
-    return parsed.success ? parsed.data : undefined
-  } catch {
-    return undefined
-  }
+function wake(reason: string, source: TriageVerdict['source']): TriageVerdict {
+  return { wake: true, reason, source }
 }
 
-async function askModel(
-  agent: BoardAgent,
-  event: RequestEvent,
+async function classify(
+  classifier: TriageClassifier,
+  server: { baseUrl: string; apiKey: string },
+  input: string,
+  questions: TriageQuestion[],
   options: TriageOptions,
-): Promise<z.infer<typeof answerSchema>> {
-  const endpoint = triageEndpoint()
-  if (!endpoint) throw new Error('AGENT_TRIAGE_URL or AGENT_TRIAGE_API_KEY is not set')
-  const doFetch = options.fetchImpl ?? fetch
-  const response = await doFetch(endpoint.url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${endpoint.apiKey}` },
-    body: JSON.stringify({
-      model: agent.triage?.model,
-      messages: [
-        { role: 'system', content: systemPrompt(agent.name) },
-        { role: 'user', content: userPrompt(event, agent) },
-      ],
-    }),
+): Promise<Record<string, number>> {
+  const impl = CLASSIFIERS[classifier.kind]
+  if (!impl) throw new Error(`unknown classifier kind ${classifier.kind}`)
+  return impl({
+    ...server,
+    model: classifier.model,
+    input,
+    questions,
+    fetchImpl: options.fetchImpl ?? fetch,
     signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
-    redirect: 'error',
   })
-  const body = await response.text()
-  if (!response.ok) throw new Error(`http ${response.status}: ${body.slice(0, 200)}`)
-  const completion = completionSchema.safeParse(JSON.parse(body))
-  const content = completion.success ? completion.data.choices[0]?.message.content : undefined
-  const answer = content ? parseAnswer(content) : undefined
-  if (!answer) throw new Error(`unreadable answer: ${(content ?? body).slice(0, 200)}`)
-  return answer
 }
 
 export async function triageMessage(
@@ -206,27 +246,46 @@ export async function triageMessage(
   event: RequestEvent,
   options: TriageOptions = {},
 ): Promise<TriageVerdict> {
+  const triage = agent.triage
+  if (!triage) return wake('triage is off', 'rule')
   const text = String(event.activity?.data.text ?? '').trim()
   if (!text) return wake('the message has no text', 'rule')
   if (eventAttachments(event).length > 0 || eventUnreadableFiles(event).length > 0) {
     return wake('the message has files', 'rule')
   }
-  if (mentionsAgent(agent, text)) return wake('the message mentions the agent', 'rule', 'mention')
-  let answer: z.infer<typeof answerSchema>
-  try {
-    answer = await askModel(agent, event, options)
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    console.error('agent triage failed, waking the agent', message)
-    return wake(`triage failed: ${message}`, 'fallback')
+  if (mentionsAgent(agent, text)) return wake('the message mentions the agent', 'rule')
+  const server = triageServer()
+  if (!server) {
+    console.error('agent triage is on but AGENT_TRIAGE_URL or AGENT_TRIAGE_API_KEY is not set')
+    return wake('triage is not configured on the server', 'fallback')
   }
-  const reason = clip(answer.reason.trim(), 300) || answer.category
-  const verdict: TriageVerdict = { ...answer, reason, source: 'model' }
-  if (answer.wake) return verdict
-  if (!(SKIP_CATEGORIES as readonly string[]).includes(answer.category)) {
-    return { ...verdict, wake: true, source: 'fallback' }
+  const input = triageInput(event, agent)
+  const threshold = triage.threshold ?? DEFAULT_THRESHOLD
+  const failures: string[] = []
+  for (const classifier of triage.classifiers) {
+    let probabilities: Record<string, number>
+    try {
+      probabilities = await classify(classifier, server, input, triage.questions, options)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      failures.push(`${classifier.model}: ${message}`)
+      console.error('agent triage classifier failed', classifier.model, message)
+      continue
+    }
+    const [question, probability] = Object.entries(probabilities).sort(([, a], [, b]) => b - a)[0] as [
+      string,
+      number,
+    ]
+    const found = { question, probability, model: classifier.model }
+    if (probability >= threshold) {
+      return {
+        wake: false,
+        reason: `${question} (${probability.toFixed(2)})`,
+        source: 'classifier',
+        ...found,
+      }
+    }
+    return { wake: true, reason: `no question reached ${threshold}`, source: 'classifier', ...found }
   }
-  const minConfidence = agent.triage?.minConfidence ?? DEFAULT_MIN_CONFIDENCE
-  if (answer.confidence < minConfidence) return { ...verdict, wake: true, source: 'fallback' }
-  return verdict
+  return wake(`every classifier failed: ${failures.join('; ')}`, 'fallback')
 }

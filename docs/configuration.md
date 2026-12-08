@@ -21,7 +21,7 @@ Própolis reads its configuration from environment variables.
 | `MCP_SERVICE_TOKENS` | no | Comma list of shared tokens for `/mcp`. With one, the header `X-Propolis-Actor-Email` says which person acts. |
 | `AGENT_SIGNATURE_HEADER_PREFIX`                           | no                 | Header prefix of the first webhook format, default `x-agent`. Standard Webhooks need no setting. |
 | `AGENT_ALLOWED_HOSTS`                                     | no                 | Comma list of the only hosts a board agent may call. See [Agent endpoint](#agent-endpoint).      |
-| `AGENT_TRIAGE_URL`, `AGENT_TRIAGE_API_KEY`                | for triage         | Base URL and key of an OpenAI-compatible chat completions API for the small model that screens messages. See [Screening messages before the agent](#screening-messages-before-the-agent). |
+| `AGENT_TRIAGE_URL`, `AGENT_TRIAGE_API_KEY`                | for triage         | Base URL and key of the API the triage classifiers call. See [Screening messages before the agent](#screening-messages-before-the-agent). |
 
 ## Secrets named in board settings
 
@@ -88,18 +88,34 @@ By default the agent's final answer of each turn goes to the request thread. Set
 
 ## Screening messages before the agent
 
-Every new message from people wakes the board agent for a full turn, even a bare "thanks". Set `agent.triage` and a small model reads each new message first:
+Every new message from people wakes the board agent for a full turn, even a bare "thanks". Set `agent.triage` and a classifier screens each new message first:
 
 ```json
-"triage": { "enabled": true, "model": "gpt-5-nano", "minConfidence": 0.85 }
+"triage": {
+  "enabled": true,
+  "classifiers": [
+    { "kind": "decisions", "model": "decision-model" },
+    { "kind": "chat", "model": "small-model" }
+  ],
+  "questions": [
+    { "name": "thanks", "instructions": "Is the new message only a thank-you, with no question, request or outcome?" },
+    { "name": "teamTalk", "instructions": "Is the new message people talking to each other, with nothing asked of the agent?" }
+  ],
+  "threshold": 0.9
+}
 ```
 
-- It wakes the agent for a question, a request, a correction, an answer to something the agent asked, an outcome such as "it worked" or "still broken", and any message that names the agent (`agent.name` or `agent.slackUsername`) or carries files.
-- It holds the message back only for a bare thanks or acknowledgement, people talking to each other with nothing for the agent, or a thread where someone already asked the agent to leave and nobody called it back. The model must say so with a confidence of at least `minConfidence` (default `0.85`).
-- A held message becomes a team note on the request with the reason, so the team can audit it. Nothing goes to the thread.
-- It fails open: with no `AGENT_TRIAGE_URL` or `AGENT_TRIAGE_API_KEY`, a timeout, an error or an answer it cannot read, the agent wakes as it would without triage.
+- `questions` are yes or no questions about the new message. Each one names a case where the agent has nothing to do. The board owns them: Própolis ships none.
+- The classifier gets the request (title, stage, requester, owner), its last 8 messages and the new one, and gives each question the probability that the answer is yes. When the highest one reaches `threshold` (default `0.9`), the agent is not called.
+- `classifiers` are tried in order; the next one runs only when the one before fails or refuses. Two kinds come built in, both on the same server address:
+  - `decisions`: `POST {AGENT_TRIAGE_URL}/decisions` with `{ model, input, questions: [{ type: "predicate", name, instructions }] }`, answered with `{ answers: [{ type: "predicate", name, probability }] }`.
+  - `chat`: `POST {AGENT_TRIAGE_URL}/chat/completions` on any OpenAI-compatible API, asked to answer the probabilities as JSON.
+  Another kind is one more entry in `CLASSIFIERS` in `src/agents/triage.ts`.
+- Without asking anyone, an empty message, a message with files and a message that names the agent (`agent.name` or `agent.slackUsername`) wake it.
+- A held message becomes a team note on the request with the question, the probability and the model, so the team can audit it. Nothing goes to the thread.
+- It fails open: with no `AGENT_TRIAGE_URL` or `AGENT_TRIAGE_API_KEY`, or when every classifier fails, the agent wakes as it would without triage.
 
-Only new messages are screened. New requests, approval decisions and every other event reach the agent as before. The model is called at `{AGENT_TRIAGE_URL}/chat/completions` with the key as a bearer token, so any OpenAI-compatible API or gateway works.
+Only new messages are screened. New requests, approval decisions and every other event reach the agent as before. Calibrate `threshold` on real messages before turning it on: the highest probability among messages that need the agent must stay below it.
 
 ## Attachments for the agent
 

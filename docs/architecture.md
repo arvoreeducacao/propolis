@@ -49,7 +49,7 @@ POST {agent.endpoint}
 
 `409` with `agent_paused` or `agent_over_cap`, and `429` with `insufficient_quota`, are recorded and not retried.
 
-With `agent.triage` on, a new message from people (`request.commented`) first goes to a small model that decides whether the agent has something to do. A held message is recorded as a `skipped` delivery and a team note with the reason, and the agent is not called. Any triage failure wakes the agent. See `docs/configuration.md`.
+With `agent.triage` on, a new message from people (`request.commented`) first goes to the board's classifiers, which answer the board's yes or no questions about it. A held message is recorded as a `skipped` delivery and a team note with the reason, and the agent is not called. Any triage failure wakes the agent. See `docs/configuration.md`.
 
 Inbound, the agent posts to `POST /webhooks/agents/{boardId}`, signed with the board secret (`agent.secretEnv`). Two formats are accepted:
 

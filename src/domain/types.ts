@@ -51,10 +51,23 @@ export interface BoardAgent {
   triage?: AgentTriage
 }
 
+export type TriageClassifierKind = 'decisions' | 'chat'
+
+export interface TriageClassifier {
+  kind: TriageClassifierKind
+  model: string
+}
+
+export interface TriageQuestion {
+  name: string
+  instructions: string
+}
+
 export interface AgentTriage {
   enabled: boolean
-  model: string
-  minConfidence?: number
+  classifiers: TriageClassifier[]
+  questions: TriageQuestion[]
+  threshold?: number
 }
 
 export type AgentReplyMode = 'tool' | 'output'

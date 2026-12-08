@@ -40,8 +40,20 @@ const agent = z.object({
   triage: z
     .object({
       enabled: z.boolean(),
-      model: z.string().trim().min(1).max(120),
-      minConfidence: z.number().min(0.5).max(1).optional(),
+      classifiers: z
+        .array(z.object({ kind: z.enum(['decisions', 'chat']), model: z.string().trim().min(1).max(120) }))
+        .min(1)
+        .max(5),
+      questions: z
+        .array(
+          z.object({
+            name: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/),
+            instructions: z.string().trim().min(1).max(2000),
+          }),
+        )
+        .min(1)
+        .max(10),
+      threshold: z.number().min(0.5).max(1).optional(),
     })
     .optional(),
 })

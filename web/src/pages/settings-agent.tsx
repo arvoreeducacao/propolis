@@ -206,35 +206,28 @@ export function AgentSection({
                 </select>
                 <div className="field-hint">{t('settings.agent.replyModeHint')}</div>
               </div>
-              <div className="form-field wide">
-                <label className="form-label" htmlFor={`${id}-triage`}>
-                  {t('settings.agent.triage')}
-                </label>
-                <div className="inline-fields">
-                  <input
-                    id={`${id}-triage`}
-                    className="input mono"
-                    placeholder="gpt-5-nano"
-                    value={agent.triage?.model ?? ''}
-                    onChange={(event) => {
-                      const model = event.target.value.trim()
-                      patch({
-                        triage: model
-                          ? { ...agent.triage, enabled: agent.triage?.enabled ?? true, model }
-                          : undefined,
-                      })
-                    }}
-                  />
-                  <Toggle
-                    checked={Boolean(agent.triage?.enabled)}
-                    label={t('settings.agent.triage')}
-                    onChange={(enabled) => {
-                      if (agent.triage) patch({ triage: { ...agent.triage, enabled } })
-                    }}
-                  />
+              {agent.triage ? (
+                <div className="form-field wide">
+                  <div className="switch-row">
+                    <div>
+                      <div className="switch-title">{t('settings.agent.triage')}</div>
+                      <div className="field-hint mono">
+                        {agent.triage.classifiers.map((classifier) => classifier.model).join(' → ')}
+                        {' · '}
+                        {agent.triage.questions.map((question) => question.name).join(', ')}
+                      </div>
+                    </div>
+                    <Toggle
+                      checked={agent.triage.enabled}
+                      label={t('settings.agent.triage')}
+                      onChange={(enabled) => {
+                        if (agent.triage) patch({ triage: { ...agent.triage, enabled } })
+                      }}
+                    />
+                  </div>
+                  <div className="field-hint">{t('settings.agent.triageHint')}</div>
                 </div>
-                <div className="field-hint">{t('settings.agent.triageHint')}</div>
-              </div>
+              ) : null}
             </div>
           ) : null}
         </div>
