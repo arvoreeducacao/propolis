@@ -332,37 +332,6 @@ describe('api', () => {
     expect((await call('/requests/REQ-1', { method: 'PATCH', body: { type: 'nope' } })).status).toBe(400)
   })
 
-  it('takes the agent out of a request and brings it back, recording who did it', async () => {
-    const request = createRequest({
-      boardId: 'tech',
-      title: 'A',
-      requesterId: me.id,
-      fields: { product: 'web' },
-    })
-    const off = await call(`/requests/${request.id}/agent`, {
-      method: 'POST',
-      body: { participating: false, reason: 'The team handles this thread' },
-    })
-    expect(off.status).toBe(200)
-    expect(getRequest(request.id)?.agentOff).toMatchObject({
-      by: me.id,
-      reason: 'The team handles this thread',
-    })
-    await call(`/requests/${request.id}/agent`, { method: 'POST', body: { participating: false } })
-    await call(`/requests/${request.id}/agent`, {
-      method: 'POST',
-      body: { participating: true },
-      as: otherCookie,
-    })
-    expect(getRequest(request.id)?.agentOff).toBeUndefined()
-    const changes = listActivities(request.id).filter((activity) => activity.kind === 'agent_participation')
-    expect(changes.map((activity) => [activity.actorId, activity.origin, activity.data])).toEqual([
-      [me.id, 'board', { participating: false, reason: 'The team handles this thread' }],
-      [other.id, 'board', { participating: true }],
-    ])
-    expect((await call(`/requests/${request.id}/agent`, { method: 'POST', body: {} })).status).toBe(400)
-  })
-
   it('moves a request to another board', async () => {
     createRequest({ boardId: 'tech', title: 'Laptop', requesterId: me.id })
     expect((await call('/requests/REQ-1/move', { method: 'POST', body: { boardId: 'tech' } })).status).toBe(

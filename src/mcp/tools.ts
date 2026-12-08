@@ -19,7 +19,6 @@ import {
   listActivities,
   listRequests,
   recordHandoff,
-  setAgentParticipation,
   updateDetails,
 } from '../domain/requests.js'
 import type { Board, Priority, Request, Stage } from '../domain/types.js'
@@ -67,9 +66,6 @@ function summarize(request: Request): Record<string, unknown> {
     fields: request.fields,
     stageSince: request.stageSince,
     updatedAt: request.updatedAt,
-    agent_off: request.agentOff
-      ? { since: request.agentOff.since, reason: request.agentOff.reason ?? null }
-      : null,
   }
 }
 
@@ -185,24 +181,6 @@ export function replyToRequestTool(
   if (!text) throw new ToolError('text is empty')
   const activity = addMessage({ requestId: request.id, text, voice: 'agent', origin: 'agent' })
   return { id: request.id, replied: Boolean(activity) }
-}
-
-export function leaveRequestTool(
-  token: ApiToken,
-  input: { id: string; reason: string },
-  actor?: Actor,
-): Record<string, unknown> {
-  const request = requireRequest(token, input.id)
-  const reason = input.reason.trim()
-  if (!reason) throw new ToolError('reason is empty')
-  const updated = setAgentParticipation({
-    requestId: request.id,
-    participating: false,
-    reason,
-    actorId: actor?.personId,
-    origin: actor ? 'api' : 'agent',
-  })
-  return { id: updated.id, agent_off: true, since: updated.agentOff?.since ?? null }
 }
 
 export function updateStatusTool(
