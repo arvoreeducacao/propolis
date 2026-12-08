@@ -36,6 +36,7 @@ const agent = z.object({
   secretEnv: envName('agent').optional(),
   slackUsername: z.string().max(80).optional(),
   slackIconUrl: z.string().url().max(500).optional(),
+  replyMode: z.enum(['tool', 'output']).optional(),
 })
 
 const bodyKey = z.string().regex(/^[A-Za-z0-9_.-]{1,60}$/)

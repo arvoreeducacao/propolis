@@ -3,7 +3,8 @@ import { openTestDatabase } from '../db/test-database.js'
 import { createBoard, defaultSettings, getBoard, updateBoard } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
 import { upsertSlackPerson } from '../domain/people.js'
-import { addInternalNote, addMessage, createRequest, listActivities } from '../domain/requests.js'
+import { addInternalNote, addMessage, createRequest, getRequest, listActivities } from '../domain/requests.js'
+import { replyToRequestTool } from '../mcp/tools.js'
 import type { RequestEvent } from '../domain/types.js'
 import { notifier, setNotifier, type ThreadFile } from '../notify.js'
 import { deliverEvent, responsesUrl, testAgentEndpoint } from './dispatcher.js'
@@ -880,5 +881,211 @@ describe('agent webhook in Standard Webhooks format', () => {
     if (!board || !agent) throw new Error('expected the tech board')
     updateBoard('tech', { settings: { ...board.settings, agent: { ...agent, model: undefined } } })
     expect((await post(completed, agentApi())).status).toBe(409)
+  })
+})
+
+describe('agent that replies by tool', () => {
+  const dms: { personId: string; text: string }[] = []
+  const uploads: { requestId: string; files: ThreadFile[] }[] = []
+  let requestId: string
+  let previous: ReturnType<typeof notifier>
+
+  beforeEach(() => {
+    requestId = setup().requestId
+    useResponses()
+    process.env.PROPOLIS_AGENT_TEST_SECRET = STANDARD_SECRET
+    upsertSlackPerson({ slackUserId: 'U0000000002', name: 'Caio Prado' })
+    const board = getBoard('tech')
+    const agent = board?.settings.agent
+    if (!board || !agent) throw new Error('expected the tech board')
+    updateBoard('tech', {
+      settings: {
+        ...board.settings,
+        rotation: [{ personId: 'slack:U0000000002' }],
+        agent: { ...agent, replyMode: 'tool' },
+      },
+    })
+    dms.length = 0
+    uploads.length = 0
+    previous = notifier()
+    setNotifier({
+      ...previous,
+      async sendDirectMessage(personId, text) {
+        dms.push({ personId, text })
+      },
+      async threadLink() {
+        return undefined
+      },
+      async uploadToRequestThread(id, files) {
+        uploads.push({ requestId: id, files })
+        return files.map((file) => ({ name: file.name, url: `https://files.example.com/${file.name}` }))
+      },
+    })
+    return () => setNotifier(previous)
+  })
+
+  const citation = (fileId: string, filename: string) => ({
+    type: 'container_file_citation',
+    container_id: 'resp_1',
+    file_id: fileId,
+    filename,
+    start_index: 0,
+    end_index: 0,
+  })
+
+  function turn(text: string, overrides: Record<string, unknown> = {}, annotations: unknown[] = []) {
+    return {
+      id: 'resp_1',
+      object: 'response',
+      status: 'completed',
+      created_at: Math.floor(Date.now() / 1000) - 60,
+      output: text
+        ? [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text, annotations }] }]
+        : [],
+      error: null,
+      metadata: { requestId, event: 'request.commented' },
+      ...overrides,
+    }
+  }
+
+  async function finish(body: unknown, type = 'response.completed') {
+    const fetchImpl = vi.fn(async (url: string) => {
+      if (url.endsWith('/content')) return new Response('school,books\nNorth,120\n')
+      return new Response(JSON.stringify(body))
+    })
+    const event = { id: 'evt_1', object: 'event', type, created_at: 1, data: { id: 'resp_1' } }
+    const raw = JSON.stringify(event)
+    const timestamp = String(Math.floor(Date.now() / 1000))
+    let published: Promise<number> | undefined
+    const response = await agentWebhookRoutes({ baseUrl: 'https://board.example.com/' } as never, {
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      onFilesPublished: (work) => {
+        published = work
+      },
+    }).request('/tech', {
+      method: 'POST',
+      headers: {
+        'webhook-id': 'wh_1',
+        'webhook-timestamp': timestamp,
+        'webhook-signature': `v1,${signStandardPayload(STANDARD_SECRET, 'wh_1', timestamp, raw)}`,
+      },
+      body: raw,
+    })
+    await published
+    return response
+  }
+
+  const messages = () => listActivities(requestId).filter((activity) => activity.kind === 'message')
+  const notes = () => listActivities(requestId).filter((activity) => activity.kind === 'internal_note')
+
+  it('keeps the final answer as a team note by the agent and posts nothing', async () => {
+    const response = await finish(turn('(no answer: the message thanks the team and asks nothing)'))
+    expect(response.status).toBe(202)
+    expect(messages()).toHaveLength(0)
+    expect(notes()).toHaveLength(1)
+    expect(notes()[0]).toMatchObject({
+      origin: 'agent',
+      data: { text: '(no answer: the message thanks the team and asks nothing)' },
+    })
+    expect(dms).toHaveLength(0)
+    expect(getRequest(requestId)?.ownerId).toBeUndefined()
+  })
+
+  it('treats a turn without a reply and without text as silence, with no failure notice', async () => {
+    const response = await finish(turn(''))
+    expect(await response.json()).toEqual({ status: 'no_answer' })
+    expect(listActivities(requestId).filter((activity) => activity.kind !== 'created')).toHaveLength(0)
+    expect(dms).toHaveLength(0)
+    expect(getRequest(requestId)?.ownerId).toBeUndefined()
+  })
+
+  it('attaches the files of the turn to the last reply of that turn and skips a note that repeats it', async () => {
+    addMessage({
+      requestId,
+      text: 'Earlier answer',
+      voice: 'agent',
+      origin: 'agent',
+      at: new Date(Date.now() - 3600_000).toISOString(),
+    })
+    replyToRequestTool({ id: 'helper', name: 'helper', createdAt: '' }, { id: requestId, text: 'Looking' })
+    replyToRequestTool(
+      { id: 'helper', name: 'helper', createdAt: '' },
+      { id: requestId, text: 'Here is the report.' },
+    )
+    await finish(turn('Here is the report.', {}, [citation('file_a', 'report.csv')]))
+    expect(uploads.map((upload) => upload.files.map((file) => file.name))).toEqual([['report.csv']])
+    const sent = messages()
+    expect(sent.map((message) => message.data.text)).toEqual([
+      'Earlier answer',
+      'Looking',
+      'Here is the report.',
+    ])
+    expect(sent.map((message) => message.data.attachments)).toEqual([
+      [],
+      [],
+      [{ name: 'report.csv', url: 'https://files.example.com/report.csv' }],
+    ])
+    expect(notes()).toHaveLength(0)
+  })
+
+  it('does not send the files of a turn without a reply and lists them for the team', async () => {
+    await finish(turn('Saved the export.', {}, [citation('file_a', 'report.csv')]))
+    expect(uploads).toHaveLength(0)
+    expect(messages()).toHaveLength(0)
+    expect(notes().map((note) => note.data.text)).toEqual([
+      'Saved the export.',
+      'The agent saved files but did not reply, so they were not sent: report.csv',
+    ])
+  })
+
+  it('still reports a failed response to the rotation', async () => {
+    await finish(
+      turn('', { status: 'failed', error: { code: 'server_error', message: 'timeout' } }),
+      'response.failed',
+    )
+    expect(String(notes()[0]?.data.text)).toContain('timeout')
+    expect(dms).toHaveLength(1)
+    expect(dms[0]?.personId).toBe('slack:U0000000002')
+  })
+
+  it('keeps the answer of the first webhook format as a team note too', async () => {
+    process.env.PROPOLIS_AGENT_TEST_SECRET = 'secret-1'
+    const raw = JSON.stringify({
+      event: 'answer.done',
+      messageId: 'a10',
+      answer: 'Nothing to say here',
+      metadata: { requestId },
+    })
+    const timestamp = String(Math.floor(Date.now() / 1000))
+    const response = await agentWebhookRoutes({} as never).request('/tech', {
+      method: 'POST',
+      headers: {
+        'x-agent-signature': signAgentPayload('secret-1', timestamp, raw),
+        'x-agent-timestamp': timestamp,
+      },
+      body: raw,
+    })
+    expect(response.status).toBe(202)
+    expect(messages()).toHaveLength(0)
+    expect(notes()[0]).toMatchObject({ origin: 'agent', data: { text: 'Nothing to say here' } })
+    expect(dms).toHaveLength(0)
+  })
+
+  it('posts the final answer as before when the board replies by output', async () => {
+    const board = getBoard('tech')
+    const agent = board?.settings.agent
+    if (!board || !agent) throw new Error('expected the tech board')
+    updateBoard('tech', { settings: { ...board.settings, agent: { ...agent, replyMode: 'output' } } })
+    await finish(turn('Fixed the export.', {}, [citation('file_a', 'report.csv')]))
+    expect(messages()).toHaveLength(1)
+    expect(messages()[0]).toMatchObject({
+      voice: 'agent',
+      origin: 'agent',
+      data: {
+        text: 'Fixed the export.',
+        attachments: [{ name: 'report.csv', url: 'https://files.example.com/report.csv' }],
+      },
+    })
+    expect(notes()).toHaveLength(0)
   })
 })

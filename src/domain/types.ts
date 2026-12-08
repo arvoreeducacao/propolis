@@ -47,7 +47,10 @@ export interface BoardAgent {
   secretEnv?: string
   slackUsername?: string
   slackIconUrl?: string
+  replyMode?: AgentReplyMode
 }
+
+export type AgentReplyMode = 'tool' | 'output'
 
 export interface BoardRules {
   nudgeAtHour?: number

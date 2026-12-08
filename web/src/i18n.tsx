@@ -280,6 +280,11 @@ const en = {
     'Names of the server environment variables that hold the token and the secret sent to the agent.',
   'settings.agent.slackUsername': 'Name on Slack',
   'settings.agent.slackUsernameHint': 'Leave empty to use the agent name.',
+  'settings.agent.replyMode': 'How the agent replies',
+  'settings.agent.replyModeOutput': 'Its final answer goes to the requester',
+  'settings.agent.replyModeTool': 'Only when it calls reply_to_request',
+  'settings.agent.replyModeHint':
+    'With reply_to_request, a turn without the call stays silent and the final answer becomes a team note.',
   'settings.rotation.title': 'Rotation',
   'settings.rotation.hint': 'Who receives a request when nobody picked it up.',
   'settings.rotation.add': 'Person',
@@ -764,6 +769,11 @@ const pt: Record<MessageKey, string> = {
     'Nomes das variáveis de ambiente do servidor que guardam o token e o segredo enviados ao agente.',
   'settings.agent.slackUsername': 'Nome no Slack',
   'settings.agent.slackUsernameHint': 'Vazio usa o nome do agente.',
+  'settings.agent.replyMode': 'Como o agente responde',
+  'settings.agent.replyModeOutput': 'A resposta final vai para quem pediu',
+  'settings.agent.replyModeTool': 'Só quando chama reply_to_request',
+  'settings.agent.replyModeHint':
+    'Com reply_to_request, a vez sem a chamada fica em silêncio e a resposta final vira nota do time.',
   'settings.rotation.title': 'Rodízio',
   'settings.rotation.hint': 'Quem recebe quando ninguém pegou.',
   'settings.rotation.add': 'Pessoa',

@@ -20,6 +20,7 @@ import {
   linkPullRequestTool,
   listRequestsTool,
   markDuplicateTool,
+  replyToRequestTool,
   requestApprovalTool,
   sendForValidationTool,
   startWorkTool,
@@ -92,6 +93,18 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
       },
     },
     (input) => run(() => commentRequestTool(token, input, actor)),
+  )
+  server.registerTool(
+    'reply_to_request',
+    {
+      description:
+        'Reply to the person who opened the request, as the board agent. The text goes to the request thread in Slack and renders Markdown; each call is one message. On a board whose agent replies by tool, this is the only way to speak to the requester: a turn without this call stays silent, and your final answer becomes a note only the team sees. Files you save as outputs during the turn are attached to your last reply of that turn when it ends.',
+      inputSchema: {
+        id: z.string().describe('Request id'),
+        text: z.string().min(1).max(20000).describe('Message to the requester, in Markdown'),
+      },
+    },
+    (input) => run(() => replyToRequestTool(token, input)),
   )
   server.registerTool(
     'update_request_status',

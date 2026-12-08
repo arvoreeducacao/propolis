@@ -172,6 +172,17 @@ export function commentRequestTool(
   return { id: request.id, recorded: Boolean(activity), internal: Boolean(input.internal) }
 }
 
+export function replyToRequestTool(
+  token: ApiToken,
+  input: { id: string; text: string },
+): Record<string, unknown> {
+  const request = requireRequest(token, input.id)
+  const text = input.text.trim()
+  if (!text) throw new ToolError('text is empty')
+  const activity = addMessage({ requestId: request.id, text, voice: 'agent', origin: 'agent' })
+  return { id: request.id, replied: Boolean(activity) }
+}
+
 export function updateStatusTool(
   token: ApiToken,
   input: {

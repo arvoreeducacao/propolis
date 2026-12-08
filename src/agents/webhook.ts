@@ -4,13 +4,19 @@ import { z } from 'zod'
 import type { Config } from '../config.js'
 import { database } from '../db/database.js'
 import { getBoard } from '../domain/boards.js'
-import { addInternalNote, addMessage, getRequest } from '../domain/requests.js'
-import type { Board, BoardAgent } from '../domain/types.js'
+import {
+  addInternalNote,
+  addMessage,
+  getRequest,
+  insertActivity,
+  listActivities,
+} from '../domain/requests.js'
+import type { Activity, Board, BoardAgent } from '../domain/types.js'
 import { reportAgentFailure } from '../rules/notices.js'
 import { readSecretEnv } from '../secret-env.js'
 import { responsesUrl } from './dispatcher.js'
 import { agentFetch } from './endpoint-guard.js'
-import { fileCitations, publishAgentFiles } from './output-files.js'
+import { type FileCitation, fileCitations, publishAgentFiles } from './output-files.js'
 
 const MAX_AGE_SECONDS = 300
 const MAX_FUTURE_SECONDS = 60
@@ -34,6 +40,7 @@ const standardEventSchema = z.object({
 const responseSchema = z.object({
   id: z.string(),
   status: z.string(),
+  created_at: z.number().nullish(),
   output: z
     .array(
       z
@@ -144,6 +151,74 @@ function markFirstSeen(requestId: string, rule: string): boolean {
   return true
 }
 
+function repliesByTool(agent: BoardAgent): boolean {
+  return agent.replyMode === 'tool'
+}
+
+function recordTurnOutput(requestId: string, text: string): void {
+  insertActivity({
+    requestId,
+    kind: 'internal_note',
+    at: new Date().toISOString(),
+    origin: 'agent',
+    data: { text },
+  })
+}
+
+function turnReplies(requestId: string, startedAt: number | undefined): Activity[] {
+  if (startedAt === undefined) return []
+  return listActivities(requestId).filter(
+    (activity) =>
+      activity.kind === 'message' &&
+      activity.voice === 'agent' &&
+      activity.origin === 'agent' &&
+      Date.parse(activity.at) >= startedAt,
+  )
+}
+
+interface FilesInput {
+  agent: BoardAgent
+  responseId: string
+  requestId: string
+  activityId: number
+  citations: FileCitation[]
+  fetchImpl: typeof fetch
+  onFilesPublished?: (work: Promise<number>) => void
+}
+
+function publishFiles(input: FilesInput): void {
+  const work = publishAgentFiles({
+    agent: input.agent,
+    responseId: input.responseId,
+    requestId: input.requestId,
+    activityId: input.activityId,
+    citations: input.citations,
+    fetchImpl: input.fetchImpl,
+  }).catch((error) => {
+    console.error('could not publish the agent files', error instanceof Error ? error.message : error)
+    return 0
+  })
+  input.onFilesPublished?.(work)
+}
+
+function settleToolTurn(input: Omit<FilesInput, 'activityId'> & { text: string; startedAt?: number }): void {
+  const replies = turnReplies(input.requestId, input.startedAt)
+  if (input.text && !replies.some((reply) => String(reply.data.text ?? '').trim() === input.text)) {
+    recordTurnOutput(input.requestId, input.text)
+  }
+  if (input.citations.length === 0) return
+  const lastReply = replies.at(-1)
+  if (!lastReply) {
+    const names = input.citations.map((citation) => citation.filename).join(', ')
+    addInternalNote(
+      input.requestId,
+      `The agent saved files but did not reply, so they were not sent: ${names}`,
+    )
+    return
+  }
+  publishFiles({ ...input, activityId: lastReply.id })
+}
+
 function outputText(response: AgentResponse): string {
   return (response.output ?? [])
     .filter((item) => item.type === 'message')
@@ -204,27 +279,29 @@ async function standardAnswer(
   if (!request || request.boardId !== board.id) return c.json({ status: 'ignored' }, 202)
   const completed = event.type === 'response.completed'
   const text = completed ? outputText(response) : ''
-  if (completed && !text) return c.json({ status: 'no_answer' }, 202)
+  const citations = completed ? fileCitations(response.output) : []
+  if (completed && !text && citations.length === 0) return c.json({ status: 'no_answer' }, 202)
   if (!markFirstSeen(request.id, `response:${event.type}:${responseId}`)) {
     return c.json({ status: 'duplicate' }, 202)
   }
-  if (completed) {
+  const files = {
+    agent,
+    responseId,
+    requestId: request.id,
+    citations,
+    fetchImpl,
+    onFilesPublished: options.onFilesPublished,
+  }
+  if (completed && repliesByTool(agent)) {
+    settleToolTurn({
+      ...files,
+      text,
+      startedAt: response.created_at ? response.created_at * 1000 : undefined,
+    })
+  } else if (completed) {
+    if (!text) return c.json({ status: 'no_answer' }, 202)
     const activity = addMessage({ requestId: request.id, text, voice: 'agent', origin: 'agent' })
-    const citations = fileCitations(response.output)
-    if (activity && citations.length > 0) {
-      const work = publishAgentFiles({
-        agent,
-        responseId,
-        requestId: request.id,
-        activityId: activity.id,
-        citations,
-        fetchImpl,
-      }).catch((error) => {
-        console.error('could not publish the agent files', error instanceof Error ? error.message : error)
-        return 0
-      })
-      options.onFilesPublished?.(work)
-    }
+    if (activity && citations.length > 0) publishFiles({ ...files, activityId: activity.id })
   } else {
     const reason = response.error?.message
     addInternalNote(request.id, `The agent failed to answer${reason ? `: ${reason}` : '.'}`)
@@ -290,7 +367,9 @@ export function agentWebhookRoutes(config: Config, options: AgentWebhookOptions 
     if (payload.messageId && !markFirstSeen(request.id, `answer:${payload.event}:${payload.messageId}`)) {
       return c.json({ status: 'duplicate' }, 202)
     }
-    if (payload.event === 'answer.done') {
+    if (payload.event === 'answer.done' && repliesByTool(agent)) {
+      recordTurnOutput(request.id, text as string)
+    } else if (payload.event === 'answer.done') {
       addMessage({ requestId: request.id, text: text as string, voice: 'agent', origin: 'agent' })
     } else {
       addInternalNote(request.id, `The agent failed to answer${payload.text ? `: ${payload.text}` : '.'}`)
