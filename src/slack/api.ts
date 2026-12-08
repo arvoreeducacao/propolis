@@ -1,4 +1,5 @@
 import type { App } from '@slack/bolt'
+import type { SlackFile } from './text.js'
 
 export interface PostInput {
   channel: string
@@ -55,6 +56,7 @@ export interface SlackApi {
   listMembers?(): Promise<SlackMember[]>
   permalink(channel: string, ts: string): Promise<string | undefined>
   downloadFile(url: string, maxBytes: number, token?: string): Promise<Uint8Array | undefined>
+  fileInfo?(fileId: string, token?: string): Promise<SlackFile | undefined>
   uploadFiles(input: UploadInput): Promise<UploadedFile[]>
   updateMessage?(input: PostInput & { ts: string }): Promise<void>
   openView?(triggerId: string, view: SlackView): Promise<void>
@@ -112,6 +114,19 @@ export function createBoltApi(client: App['client']): SlackApi {
       if (length > maxBytes) return undefined
       const data = new Uint8Array(await response.arrayBuffer())
       return data.byteLength > maxBytes ? undefined : data
+    },
+    async fileInfo(fileId, token) {
+      const response = await client.files.info({ ...(token ? { token } : {}), file: fileId })
+      const file = response.file
+      if (!file) return undefined
+      return {
+        ...(file.id ? { id: file.id } : {}),
+        ...(file.name ? { name: file.name } : {}),
+        ...(file.url_private ? { url_private: file.url_private } : {}),
+        ...(file.mimetype ? { mimetype: file.mimetype } : {}),
+        ...(file.size !== undefined ? { size: file.size } : {}),
+        ...(file.mode ? { mode: file.mode } : {}),
+      }
     },
     async updateMessage(input) {
       await client.chat.update({
