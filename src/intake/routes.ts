@@ -5,6 +5,7 @@ import { bodyLimit } from 'hono/body-limit'
 import type { Config } from '../config.js'
 import { verifyApiToken } from '../domain/api-tokens.js'
 import type { Board, BoardIntake } from '../domain/types.js'
+import { readSecretEnv } from '../secret-env.js'
 import { IntakeError, findIntake, findIntakeByPath, openIntakeRequest } from './intake.js'
 
 const MAX_BODY_BYTES = 64 * 1024
@@ -20,7 +21,7 @@ function sameSecret(given: string, expected: string): boolean {
 export function intakeAuthorized(board: Board, intake: BoardIntake, header: string | undefined): boolean {
   const raw = header?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim()
   if (!raw) return false
-  const expected = intake.tokenEnv ? process.env[intake.tokenEnv] : undefined
+  const expected = readSecretEnv('intake', intake.tokenEnv)
   if (expected && sameSecret(raw, expected)) return true
   const token = verifyApiToken(raw)
   return Boolean(token && (!token.boardId || token.boardId === board.id))

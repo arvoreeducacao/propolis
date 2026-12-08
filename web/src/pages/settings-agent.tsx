@@ -159,7 +159,7 @@ export function AgentSection({
                 <input
                   id={`${id}-token`}
                   className="input mono"
-                  placeholder="AGENT_TOKEN"
+                  placeholder="PROPOLIS_AGENT_TOKEN"
                   value={agent.tokenEnv ?? ''}
                   onChange={(event) => patch({ tokenEnv: event.target.value.trim() || undefined })}
                 />
@@ -171,7 +171,7 @@ export function AgentSection({
                 <input
                   id={`${id}-secret`}
                   className="input mono"
-                  placeholder="AGENT_SECRET"
+                  placeholder="PROPOLIS_AGENT_SECRET"
                   value={agent.secretEnv ?? ''}
                   onChange={(event) => patch({ secretEnv: event.target.value.trim() || undefined })}
                 />

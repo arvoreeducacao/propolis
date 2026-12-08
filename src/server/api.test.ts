@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { loadConfig } from '../config.js'
 import { openTestDatabase } from '../db/test-database.js'
-import { createBoard, defaultSettings } from '../domain/boards.js'
+import { createBoard, defaultSettings, updateBoard } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
 import { createSession, upsertSlackPerson } from '../domain/people.js'
 import { createRequest, getRequest, listActivities } from '../domain/requests.js'
@@ -104,6 +104,22 @@ describe('api', () => {
       body: { ...settings, agent: { enabled: true, name: 'Bot', endpoint: 'not a url' } },
     })
     expect(badAgent.status).toBe(400)
+    const agent = { enabled: true, name: 'Bot', endpoint: 'https://agents.example.com/messages' }
+    const refused = [
+      { ...settings, agent: { ...agent, tokenEnv: 'SESSION_SECRET' } },
+      { ...settings, agent: { ...agent, secretEnv: 'GOOGLE_CLIENT_SECRET' } },
+      { ...settings, agent: { ...agent, tokenEnv: 'PROPOLIS_SLACK_TECH_BOT_TOKEN' } },
+      { ...settings, agent: { ...agent, endpoint: 'http://169.254.169.254/latest/meta-data' } },
+      { ...settings, agent: { ...agent, enabled: false, endpoint: 'http://10.0.0.1/hook' } },
+      { ...settings, intakes: [{ key: 'crm', name: 'CRM', title: 'title', tokenEnv: 'MCP_SERVICE_TOKENS' }] },
+      { ...settings, inputs: { ...settings.inputs, slackApp: { botTokenEnv: 'SLACK_BOT_TOKEN' } } },
+    ]
+    for (const body of refused) {
+      expect(
+        (await call('/boards/tech/settings', { method: 'PUT', body })).status,
+        JSON.stringify(body),
+      ).toBe(400)
+    }
     const good = await call('/boards/tech/settings', {
       method: 'PUT',
       body: {
@@ -112,8 +128,17 @@ describe('api', () => {
           enabled: true,
           name: 'Bot',
           endpoint: 'https://agents.example.com/messages',
-          tokenEnv: 'AGENT_TOKEN',
+          tokenEnv: 'PROPOLIS_AGENT_TOKEN',
+          secretEnv: 'PROPOLIS_AGENT_SECRET',
         },
+        inputs: {
+          ...settings.inputs,
+          slackApp: {
+            botTokenEnv: 'PROPOLIS_SLACK_TECH_BOT_TOKEN',
+            relaySecretEnv: 'PROPOLIS_SLACK_TECH_RELAY',
+          },
+        },
+        intakes: [{ key: 'crm', name: 'CRM', title: 'title', tokenEnv: 'PROPOLIS_INTAKE_CRM_TOKEN' }],
         rotation: [{ personId: me.id }],
       },
     })
@@ -127,6 +152,26 @@ describe('api', () => {
     })
     expect(unknownPerson.status).toBe(400)
     expect((await call('/boards/nope/settings', { method: 'PUT', body: settings })).status).toBe(404)
+  })
+
+  it('refuses to test an agent endpoint on a private address', async () => {
+    updateBoard('tech', {
+      settings: {
+        ...settings,
+        agent: {
+          enabled: true,
+          name: 'Bot',
+          endpoint: 'http://127.0.0.1:9/hook',
+          tokenEnv: 'PROPOLIS_AGENT_TOKEN',
+        },
+      },
+    })
+    const response = await call('/boards/tech/agent/test', { method: 'POST' })
+    expect(await response.json()).toMatchObject({
+      ok: false,
+      status: 0,
+      error: expect.stringMatching(/private address/),
+    })
   })
 
   it('creates requests from the form with the current person as requester', async () => {

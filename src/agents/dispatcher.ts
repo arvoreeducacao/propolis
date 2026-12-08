@@ -4,6 +4,7 @@ import { getBoard } from '../domain/boards.js'
 import { onRequestEvent } from '../domain/events.js'
 import type { BoardAgent, RequestEvent } from '../domain/types.js'
 import { reportAgentFailure } from '../rules/notices.js'
+import { readSecretEnv } from '../secret-env.js'
 import { boardBotToken } from '../slack/board-app.js'
 import {
   eventAttachments,
@@ -14,6 +15,7 @@ import {
   slackFileDownloader,
 } from './attachments.js'
 import { buildBriefing } from './briefing.js'
+import { agentEndpointIssue, agentFetch, endpointRefusal } from './endpoint-guard.js'
 
 export type DeliveryStatus = 'pending' | 'delivered' | 'failed' | 'refused'
 
@@ -193,7 +195,7 @@ export interface AgentPostResult {
 
 export function agentHeaders(agent: BoardAgent, idempotency?: string): Record<string, string> {
   const headers: Record<string, string> = { 'content-type': 'application/json' }
-  const token = agent.tokenEnv ? process.env[agent.tokenEnv] : undefined
+  const token = readSecretEnv('agent', agent.tokenEnv)
   if (token) headers.authorization = `Bearer ${token}`
   if (idempotency) headers['idempotency-key'] = idempotency
   return headers
@@ -205,7 +207,7 @@ export async function postToAgent(
   idempotency: string | undefined,
   options: DeliveryOptions = {},
 ): Promise<AgentPostResult> {
-  const doFetch = options.fetchImpl ?? fetch
+  const doFetch = options.fetchImpl ?? agentFetch
   let response: Response
   try {
     response = await doFetch(call.url, {
@@ -213,8 +215,11 @@ export async function postToAgent(
       headers: agentHeaders(agent, idempotency),
       body: JSON.stringify(call.body),
       signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
+      redirect: 'manual',
     })
   } catch (error) {
+    const refusal = endpointRefusal(error)
+    if (refusal) return { outcome: 'failed', error: refusal }
     return { outcome: 'retry', error: error instanceof Error ? error.message : String(error) }
   }
   const text = await response.text().catch(() => '')
@@ -303,8 +308,8 @@ export async function testAgentEndpoint(
   const board = getBoard(boardId)
   const agent = board?.settings.agent
   if (!board || !agent) return { ok: false, error: 'board has no agent configured' }
-  if (!/^https?:\/\//.test(agent.endpoint))
-    return { ok: false, error: 'endpoint must be an http or https url' }
+  const issue = agentEndpointIssue(agent.endpoint)
+  if (issue) return { ok: false, error: `endpoint ${issue}` }
   const result = await postToAgent(
     agent,
     agentCall(agent, {

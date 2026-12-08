@@ -10,7 +10,7 @@ import type { BoardSettings } from '../domain/types.js'
 import { type Notifier, setNotifier } from '../notify.js'
 import { createApp } from '../server/app.js'
 
-const TOKEN_ENV = 'INTAKE_TEST_TOKEN'
+const TOKEN_ENV = 'PROPOLIS_INTAKE_TEST_TOKEN'
 const SECRET = 'intake-secret-for-tests'
 
 const settings: BoardSettings = {

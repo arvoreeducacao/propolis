@@ -7,7 +7,9 @@ import { getBoard } from '../domain/boards.js'
 import { addInternalNote, addMessage, getRequest } from '../domain/requests.js'
 import type { Board, BoardAgent } from '../domain/types.js'
 import { reportAgentFailure } from '../rules/notices.js'
+import { readSecretEnv } from '../secret-env.js'
 import { responsesUrl } from './dispatcher.js'
+import { agentFetch } from './endpoint-guard.js'
 import { fileCitations, publishAgentFiles } from './output-files.js'
 
 const MAX_AGE_SECONDS = 300
@@ -158,7 +160,7 @@ async function readResponse(
   fetchImpl: typeof fetch,
 ): Promise<AgentResponse | undefined> {
   const url = `${responsesUrl(agent.endpoint)}/${encodeURIComponent(responseId)}`
-  const token = agent.tokenEnv ? process.env[agent.tokenEnv] : undefined
+  const token = readSecretEnv('agent', agent.tokenEnv)
   try {
     const answer = await fetchImpl(url, {
       headers: token ? { authorization: `Bearer ${token}` } : {},
@@ -234,13 +236,13 @@ async function standardAnswer(
 }
 
 export function agentWebhookRoutes(config: Config, options: AgentWebhookOptions = {}): Hono {
-  const fetchImpl = options.fetchImpl ?? fetch
+  const fetchImpl = options.fetchImpl ?? agentFetch
   const app = new Hono()
   app.post('/:boardId', async (c) => {
     const board = getBoard(c.req.param('boardId'))
     const agent = board?.settings.agent
     if (!board || !agent?.enabled) return c.json({ error: 'agent_not_configured' }, 404)
-    const secret = agent.secretEnv ? process.env[agent.secretEnv] : undefined
+    const secret = readSecretEnv('agent', agent.secretEnv)
     if (!secret) return c.json({ error: 'agent_secret_missing' }, 503)
     const rawBody = await c.req.text()
     const headers = c.req.raw.headers
