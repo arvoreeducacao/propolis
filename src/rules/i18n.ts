@@ -32,6 +32,7 @@ interface Messages {
   }): string
   handoffToOwner(input: { id: string; title: string; diagnosis: string; links: string }): string
   agentFailed(input: { id: string; title: string; agent: string; reason: string; links: string }): string
+  triageSkipped(agent: string, reason: string): string
 }
 
 function lines(...parts: (string | undefined | false)[]): string {
@@ -88,6 +89,7 @@ const en: Messages = {
       'Someone needs to look at it.',
       links,
     ),
+  triageSkipped: (agent, reason) => `${agent || 'The agent'} was not woken for this message: ${reason}`,
 }
 
 const ptBR: Messages = {
@@ -140,6 +142,7 @@ const ptBR: Messages = {
       'Alguém do time precisa olhar.',
       links,
     ),
+  triageSkipped: (agent, reason) => `${agent || 'O agente'} não foi acordado por esta mensagem: ${reason}`,
 }
 
 export function currentLocale(): Locale {

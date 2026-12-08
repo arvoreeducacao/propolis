@@ -285,6 +285,9 @@ const en = {
   'settings.agent.replyModeTool': 'Only when it calls reply_to_request',
   'settings.agent.replyModeHint':
     'With reply_to_request, a turn without the call stays silent and the final answer becomes a team note.',
+  'settings.agent.triage': 'Screen messages before the agent',
+  'settings.agent.triageHint':
+    'A small model reads each new message from people and wakes the agent only when it has something to do. A bare thanks or ok, or people talking to each other, becomes a team note instead. The server needs AGENT_TRIAGE_URL and AGENT_TRIAGE_API_KEY; without them, or when the model fails, every message wakes the agent.',
   'settings.rotation.title': 'Rotation',
   'settings.rotation.hint': 'Who receives a request when nobody picked it up.',
   'settings.rotation.add': 'Person',
@@ -774,6 +777,9 @@ const pt: Record<MessageKey, string> = {
   'settings.agent.replyModeTool': 'Só quando chama reply_to_request',
   'settings.agent.replyModeHint':
     'Com reply_to_request, a vez sem a chamada fica em silêncio e a resposta final vira nota do time.',
+  'settings.agent.triage': 'Triar mensagens antes do agente',
+  'settings.agent.triageHint':
+    'Um modelo pequeno lê cada mensagem nova de pessoas e só acorda o agente quando ele tem o que fazer. Um obrigado ou ok solto, ou uma conversa entre pessoas, vira uma nota do time. O servidor precisa de AGENT_TRIAGE_URL e AGENT_TRIAGE_API_KEY; sem eles, ou se o modelo falhar, toda mensagem acorda o agente.',
   'settings.rotation.title': 'Rodízio',
   'settings.rotation.hint': 'Quem recebe quando ninguém pegou.',
   'settings.rotation.add': 'Pessoa',

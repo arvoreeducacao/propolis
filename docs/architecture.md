@@ -49,6 +49,8 @@ POST {agent.endpoint}
 
 `409` with `agent_paused` or `agent_over_cap`, and `429` with `insufficient_quota`, are recorded and not retried.
 
+With `agent.triage` on, a new message from people (`request.commented`) first goes to a small model that decides whether the agent has something to do. A held message is recorded as a `skipped` delivery and a team note with the reason, and the agent is not called. Any triage failure wakes the agent. See `docs/configuration.md`.
+
 Inbound, the agent posts to `POST /webhooks/agents/{boardId}`, signed with the board secret (`agent.secretEnv`). Two formats are accepted:
 
 - Standard Webhooks, as OpenAI sends them: `webhook-id`, `webhook-timestamp` and `webhook-signature` (`v1,` plus the base64 HMAC-SHA256 of `{id}.{timestamp}.{body}`, keyed with the base64 part of a `whsec_` secret). The body is an event like `{ "type": "response.completed" | "response.failed", "data": { "id": "resp_..." } }`. Propolis reads the response with `GET {agent.endpoint}/responses/{id}` and the agent token, finds the request in `metadata.requestId` and posts the `output_text` of the answer. Other event types are accepted and ignored. A response that cannot be read answers `502`, so the sender retries.

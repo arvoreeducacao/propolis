@@ -21,6 +21,7 @@ Própolis reads its configuration from environment variables.
 | `MCP_SERVICE_TOKENS` | no | Comma list of shared tokens for `/mcp`. With one, the header `X-Propolis-Actor-Email` says which person acts. |
 | `AGENT_SIGNATURE_HEADER_PREFIX`                           | no                 | Header prefix of the first webhook format, default `x-agent`. Standard Webhooks need no setting. |
 | `AGENT_ALLOWED_HOSTS`                                     | no                 | Comma list of the only hosts a board agent may call. See [Agent endpoint](#agent-endpoint).      |
+| `AGENT_TRIAGE_URL`, `AGENT_TRIAGE_API_KEY`                | for triage         | Base URL and key of an OpenAI-compatible chat completions API for the small model that screens messages. See [Screening messages before the agent](#screening-messages-before-the-agent). |
 
 ## Secrets named in board settings
 
@@ -84,6 +85,21 @@ Agent answers go to the thread through the bot. Set `agent.slackUsername` and `a
 ## How the agent replies
 
 By default the agent's final answer of each turn goes to the request thread. Set `agent.replyMode` to `tool` and the agent speaks to the requester only when it calls `reply_to_request`; its final answer becomes a team note, and a turn without the call stays silent. Change the agent instructions before switching, or the agent goes quiet. See `docs/architecture.md`.
+
+## Screening messages before the agent
+
+Every new message from people wakes the board agent for a full turn, even a bare "thanks". Set `agent.triage` and a small model reads each new message first:
+
+```json
+"triage": { "enabled": true, "model": "gpt-5-nano", "minConfidence": 0.85 }
+```
+
+- It wakes the agent for a question, a request, a correction, an answer to something the agent asked, an outcome such as "it worked" or "still broken", and any message that names the agent (`agent.name` or `agent.slackUsername`) or carries files.
+- It holds the message back only for a bare thanks or acknowledgement, people talking to each other with nothing for the agent, or a thread where someone already asked the agent to leave and nobody called it back. The model must say so with a confidence of at least `minConfidence` (default `0.85`).
+- A held message becomes a team note on the request with the reason, so the team can audit it. Nothing goes to the thread.
+- It fails open: with no `AGENT_TRIAGE_URL` or `AGENT_TRIAGE_API_KEY`, a timeout, an error or an answer it cannot read, the agent wakes as it would without triage.
+
+Only new messages are screened. New requests, approval decisions and every other event reach the agent as before. The model is called at `{AGENT_TRIAGE_URL}/chat/completions` with the key as a bearer token, so any OpenAI-compatible API or gateway works.
 
 ## Attachments for the agent
 
