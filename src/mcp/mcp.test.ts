@@ -98,6 +98,7 @@ describe('mcp server', () => {
       'link_pull_request',
       'list_requests',
       'mark_duplicate',
+      'reply_to_request',
       'request_approval',
       'send_for_validation',
       'start_work',
@@ -142,6 +143,25 @@ describe('mcp server', () => {
     const read = await tool(token, 'get_request', { id })
     const parsed = JSON.parse(read.text) as { activities: unknown[] }
     expect(parsed.activities).toHaveLength(6)
+  })
+
+  it('replies to the requester as the agent and refuses an empty reply or another board', async () => {
+    const id = createRequest({ boardId: 'tech', title: 'Export is empty', requesterId: 'slack:U1' }).id
+    const other = createRequest({ boardId: 'it', title: 'Laptop', requesterId: 'slack:U1' }).id
+    const replied = await tool(scoped, 'reply_to_request', { id, text: '  **Fixed** the export.  ' })
+    expect(replied.isError).toBe(false)
+    expect(JSON.parse(replied.text)).toEqual({ id, replied: true })
+    const messages = listActivities(id).filter((activity) => activity.kind === 'message')
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toMatchObject({
+      voice: 'agent',
+      origin: 'agent',
+      data: { text: '**Fixed** the export.', attachments: [] },
+    })
+    expect(getRequestOrThrow(id).lastVoice).toBe('agent')
+    expect((await tool(scoped, 'reply_to_request', { id, text: '   ' })).isError).toBe(true)
+    expect((await tool(scoped, 'reply_to_request', { id: other, text: 'Hi' })).isError).toBe(true)
+    expect(listActivities(other).filter((activity) => activity.kind === 'message')).toHaveLength(0)
   })
 
   it('validates type and field values', async () => {

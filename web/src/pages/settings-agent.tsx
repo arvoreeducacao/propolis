@@ -189,6 +189,23 @@ export function AgentSection({
                 />
                 <div className="field-hint">{t('settings.agent.slackUsernameHint')}</div>
               </div>
+              <div className="form-field wide">
+                <label className="form-label" htmlFor={`${id}-reply-mode`}>
+                  {t('settings.agent.replyMode')}
+                </label>
+                <select
+                  id={`${id}-reply-mode`}
+                  className="input"
+                  value={agent.replyMode ?? 'output'}
+                  onChange={(event) =>
+                    patch({ replyMode: event.target.value === 'tool' ? 'tool' : 'output' })
+                  }
+                >
+                  <option value="output">{t('settings.agent.replyModeOutput')}</option>
+                  <option value="tool">{t('settings.agent.replyModeTool')}</option>
+                </select>
+                <div className="field-hint">{t('settings.agent.replyModeHint')}</div>
+              </div>
             </div>
           ) : null}
         </div>
