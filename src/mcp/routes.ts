@@ -17,6 +17,7 @@ import {
   getApprovalTool,
   getRequestTool,
   handoffRequestTool,
+  leaveRequestTool,
   linkPullRequestTool,
   listRequestsTool,
   markDuplicateTool,
@@ -105,6 +106,18 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
       },
     },
     (input) => run(() => replyToRequestTool(token, input)),
+  )
+  server.registerTool(
+    'leave_request',
+    {
+      description:
+        'Take the agent out of a request when someone on the team asks it to leave. From then on the agent is not called for anything on this request, and only a person can bring it back from the request page. Calling it records who asked and why.',
+      inputSchema: {
+        id: z.string().describe('Request id'),
+        reason: z.string().min(1).max(500).describe('Who asked the agent to leave and when, in one line'),
+      },
+    },
+    (input) => run(() => leaveRequestTool(token, input, actor)),
   )
   server.registerTool(
     'update_request_status',

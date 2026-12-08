@@ -61,7 +61,9 @@ Calls older than five minutes are rejected. An empty answer means the agent chos
 - `output`, the default: the answer is posted to the request thread as the agent.
 - `tool`: the agent speaks to the requester only by calling the `reply_to_request` MCP tool, with the agent voice, Markdown and the same Slack name and picture. The answer of the turn is never posted; when it is not empty it becomes an internal note by the agent. A turn without a `reply_to_request` call is silence, not a failure. Files the agent cites in the answer go to its last reply of that turn (replies at or after the response `created_at`); without a reply they are listed in an internal note and not sent. `response.failed` and `answer.failed` work the same in both modes.
 
-MCP tools: `create_request`, `get_request`, `comment_request`, `reply_to_request`, `classify_request`, `update_request_status`, `list_requests`, `handoff_request`, `assign_request`, `start_work`, `link_pull_request`, `send_for_validation`, `close_request`, `mark_duplicate`, `request_approval`, `get_approval`.
+A person can take the agent out of one request from the request page, and the agent can leave by itself with `leave_request` when someone on the team asks it to. While it is out, no event of that request reaches the agent. Only a person brings it back, from the same switch. Each change is an `agent_participation` activity with who made it and the reason, and `get_request` returns `agent_off`.
+
+MCP tools: `create_request`, `get_request`, `comment_request`, `reply_to_request`, `leave_request`, `classify_request`, `update_request_status`, `list_requests`, `handoff_request`, `assign_request`, `start_work`, `link_pull_request`, `send_for_validation`, `close_request`, `mark_duplicate`, `request_approval`, `get_approval`.
 
 ## Approvals
 

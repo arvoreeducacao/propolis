@@ -2,6 +2,7 @@ import type { Config } from '../config.js'
 import { database } from '../db/database.js'
 import { getBoard } from '../domain/boards.js'
 import { onRequestEvent } from '../domain/events.js'
+import { getRequest } from '../domain/requests.js'
 import type { BoardAgent, RequestEvent } from '../domain/types.js'
 import { reportAgentFailure } from '../rules/notices.js'
 import { readSecretEnv } from '../secret-env.js'
@@ -243,6 +244,7 @@ export async function deliverEvent(
 ): Promise<DeliveryRecord | undefined> {
   const agent = agentFor(event.request.boardId)
   if (!agent || !shouldDispatch(event)) return undefined
+  if (getRequest(event.request.id)?.agentOff) return undefined
   const id = idempotencyKey(event)
   const existing = readDelivery(id)
   if (existing && (existing.status === 'delivered' || existing.status === 'refused')) return existing

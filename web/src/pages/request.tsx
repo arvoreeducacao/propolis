@@ -4,7 +4,15 @@ import { agentPicture, isBotPerson } from '../agent.js'
 import { type Activity, api, type PublicPerson, type Request, type RequestDetail } from '../api.js'
 import { Icon } from '../components/icons.js'
 import { PriorityGlyph, PropertyRow, PropertySelect, PropertyText, TypeDot } from '../components/property.js'
-import { AgentAvatar, AgentTag, Avatar, Empty, RequestSkeleton, StageGlyph } from '../components/ui.js'
+import {
+  AgentAvatar,
+  AgentTag,
+  Avatar,
+  Empty,
+  RequestSkeleton,
+  StageGlyph,
+  Toggle,
+} from '../components/ui.js'
 import { useAppData } from '../data.js'
 import { ago, clock, dateTime, STAGES, type StageName, slackLink } from '../format.js'
 import { useApi } from '../hooks.js'
@@ -329,6 +337,12 @@ export function RequestPage({ requestId }: { requestId: string }) {
       }
       case 'created':
         return t('ev.created', { actor })
+      case 'agent_participation': {
+        if (activity.data.participating === true) return t('ev.agentBack', { actor })
+        const reason = text(activity, 'reason') ?? ''
+        if (activity.origin === 'agent' && !activity.actorId) return t('ev.agentLeft', { actor, reason })
+        return reason ? t('ev.agentOutReason', { actor, reason }) : t('ev.agentOut', { actor })
+      }
       case 'fields_changed':
         return t('ev.fields', { actor })
       case 'pull_request':
@@ -716,6 +730,20 @@ export function RequestPage({ requestId }: { requestId: string }) {
               }))}
               onChange={(ownerId) => mutate('/owner', 'POST', { ownerId: ownerId || null })}
             />
+            {board?.settings.agent?.enabled ? (
+              <PropertyRow label={t('side.agent')}>
+                <div className="prop-static">
+                  <Toggle
+                    checked={!request.agentOff}
+                    label={t('side.agentToggle')}
+                    onChange={(participating) => mutate('/agent', 'POST', { participating })}
+                  />
+                  <span className="option-name">
+                    {request.agentOff ? t('side.agentOff') : t('side.agentOn')}
+                  </span>
+                </div>
+              </PropertyRow>
+            ) : null}
             <PropertyRow label={t('side.requester')}>
               <div className="prop-static">
                 {isBotPerson(board, requester) ? (
