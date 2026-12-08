@@ -48,6 +48,26 @@ export interface BoardAgent {
   slackUsername?: string
   slackIconUrl?: string
   replyMode?: AgentReplyMode
+  triage?: AgentTriage
+}
+
+export type TriageClassifierKind = 'decisions' | 'chat'
+
+export interface TriageClassifier {
+  kind: TriageClassifierKind
+  model: string
+}
+
+export interface TriageQuestion {
+  name: string
+  instructions: string
+}
+
+export interface AgentTriage {
+  enabled: boolean
+  classifiers: TriageClassifier[]
+  questions: TriageQuestion[]
+  threshold?: number
 }
 
 export type AgentReplyMode = 'tool' | 'output'

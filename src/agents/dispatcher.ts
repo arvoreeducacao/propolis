@@ -2,7 +2,9 @@ import type { Config } from '../config.js'
 import { database } from '../db/database.js'
 import { getBoard } from '../domain/boards.js'
 import { onRequestEvent } from '../domain/events.js'
+import { insertActivity } from '../domain/requests.js'
 import type { BoardAgent, RequestEvent } from '../domain/types.js'
+import { messages as ruleMessages } from '../rules/i18n.js'
 import { reportAgentFailure } from '../rules/notices.js'
 import { readSecretEnv } from '../secret-env.js'
 import { boardBotToken } from '../slack/board-app.js'
@@ -16,8 +18,9 @@ import {
 } from './attachments.js'
 import { buildBriefing } from './briefing.js'
 import { agentEndpointIssue, agentFetch, endpointRefusal } from './endpoint-guard.js'
+import { type TriageVerdict, triageApplies, triageMessage } from './triage.js'
 
-export type DeliveryStatus = 'pending' | 'delivered' | 'failed' | 'refused'
+export type DeliveryStatus = 'pending' | 'delivered' | 'failed' | 'refused' | 'skipped'
 
 export interface DeliveryOptions {
   fetchImpl?: typeof fetch
@@ -26,6 +29,7 @@ export interface DeliveryOptions {
   baseDelayMs?: number
   timeoutMs?: number
   download?: FileDownloader
+  triageFetch?: typeof fetch
 }
 
 export interface DeliveryRecord {
@@ -74,6 +78,34 @@ export function shouldDispatch(event: RequestEvent): boolean {
   if (activity.voice === 'agent') return false
   if (activity.origin === 'agent' || activity.origin === 'api') return false
   return true
+}
+
+const FINAL_STATUSES = new Set<DeliveryStatus>(['delivered', 'refused', 'skipped'])
+
+function recordSkip(
+  id: string,
+  event: RequestEvent,
+  agent: BoardAgent,
+  verdict: TriageVerdict,
+): DeliveryRecord | undefined {
+  insertActivity({
+    requestId: event.request.id,
+    kind: 'internal_note',
+    at: new Date().toISOString(),
+    origin: 'system',
+    data: {
+      text: ruleMessages().triageSkipped(agent.name, verdict.reason),
+      triage: {
+        activityId: event.activity?.id,
+        question: verdict.question,
+        probability: verdict.probability,
+        model: verdict.model,
+      },
+    },
+  })
+  insertDelivery(id, event, 'triage')
+  updateDelivery(id, { status: 'skipped', attempts: 0 })
+  return readDelivery(id)
 }
 
 function agentFor(boardId: string): BoardAgent | undefined {
@@ -245,7 +277,11 @@ export async function deliverEvent(
   if (!agent || !shouldDispatch(event)) return undefined
   const id = idempotencyKey(event)
   const existing = readDelivery(id)
-  if (existing && (existing.status === 'delivered' || existing.status === 'refused')) return existing
+  if (existing && FINAL_STATUSES.has(existing.status)) return existing
+  if (!existing && triageApplies(agent, event)) {
+    const verdict = await triageMessage(agent, event, { fetchImpl: options.triageFetch })
+    if (!verdict.wake) return recordSkip(id, event, agent, verdict)
+  }
   const attachments = agent.model ? eventAttachments(event) : []
   const prepared =
     attachments.length > 0

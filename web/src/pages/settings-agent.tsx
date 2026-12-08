@@ -206,6 +206,28 @@ export function AgentSection({
                 </select>
                 <div className="field-hint">{t('settings.agent.replyModeHint')}</div>
               </div>
+              {agent.triage ? (
+                <div className="form-field wide">
+                  <div className="switch-row">
+                    <div>
+                      <div className="switch-title">{t('settings.agent.triage')}</div>
+                      <div className="field-hint mono">
+                        {agent.triage.classifiers.map((classifier) => classifier.model).join(' → ')}
+                        {' · '}
+                        {agent.triage.questions.map((question) => question.name).join(', ')}
+                      </div>
+                    </div>
+                    <Toggle
+                      checked={agent.triage.enabled}
+                      label={t('settings.agent.triage')}
+                      onChange={(enabled) => {
+                        if (agent.triage) patch({ triage: { ...agent.triage, enabled } })
+                      }}
+                    />
+                  </div>
+                  <div className="field-hint">{t('settings.agent.triageHint')}</div>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>
