@@ -109,6 +109,13 @@ export interface Attachment {
   size?: number
 }
 
+export interface UnreadableFile {
+  name: string
+  mimetype?: string
+  size?: number
+  reason: string
+}
+
 export interface SlackThread {
   channel: string
   threadTs: string

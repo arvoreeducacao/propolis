@@ -1,7 +1,7 @@
 import { getBoardOrThrow } from '../domain/boards.js'
 import { getPerson } from '../domain/people.js'
 import type { Activity, Request, RequestEvent, RequestEventName } from '../domain/types.js'
-import { eventAttachments, mediaType } from './attachments.js'
+import { eventAttachments, eventUnreadableFiles, mediaType, unreadableNote } from './attachments.js'
 
 const EVENT_LABELS: Record<RequestEventName, string> = {
   'request.created': 'a new request was created',
@@ -29,7 +29,12 @@ function activityLines(event: RequestEvent): string[] {
   if (!activity) return []
   const data = activity.data
   if (event.name === 'request.commented') {
-    return [`New message from the ${activity.voice ?? 'unknown'} side:`, clip(String(data.text ?? ''))]
+    const text = String(data.text ?? '').trim()
+    const hasFiles = eventAttachments(event).length > 0 || eventUnreadableFiles(event).length > 0
+    return [
+      `New message from the ${activity.voice ?? 'unknown'} side:`,
+      text ? clip(text) : hasFiles ? '(no text, only files)' : '(no text and no files)',
+    ]
   }
   if (event.name === 'request.status_changed' || event.name === 'request.closed') {
     const resolution = data.resolution ? ` (resolution: ${String(data.resolution)})` : ''
@@ -84,6 +89,14 @@ export function buildBriefing(event: RequestEvent): string {
   const attachments = eventAttachments(event)
   if (attachments.length > 0) {
     lines.push('', 'Attachments:', ...attachments.map((item) => `- ${item.name} (${mediaType(item)})`))
+  }
+  const unreadable = eventUnreadableFiles(event)
+  if (unreadable.length > 0) {
+    lines.push(
+      '',
+      'Files shown in Slack that could not be read:',
+      ...unreadable.map((file) => `- ${unreadableNote(file)}`),
+    )
   }
   return lines.join('\n')
 }

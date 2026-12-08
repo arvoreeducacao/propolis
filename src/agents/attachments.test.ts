@@ -46,10 +46,58 @@ describe('agent attachments', () => {
     expect(await download(SLACK_FILE, 10)).toEqual(new Uint8Array([1, 2, 3]))
     const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
     expect((init.headers as Record<string, string>).authorization).toBe('Bearer test-bot-token')
-    expect(await download('https://files.slack.com/files-pri/T1-F2/shot.png', 10)).toBeUndefined()
-    expect(await download(SLACK_FILE, 2)).toBeUndefined()
-    expect(await download('https://example.com/sheet.xlsx', 10)).toBeUndefined()
-    expect(await slackFileDownloader(undefined, fetchImpl as typeof fetch)(SLACK_FILE, 10)).toBeUndefined()
+    expect(await download('https://files.slack.com/files-pri/T1-F2/shot.png', 10)).toEqual({
+      failure: 'failed',
+      detail: 'html page',
+    })
+    expect(await download(SLACK_FILE, 2)).toEqual({ failure: 'too_large' })
+    expect(await download('https://example.com/sheet.xlsx', 10)).toMatchObject({ failure: 'no_access' })
+    expect(await slackFileDownloader(undefined, fetchImpl as typeof fetch)(SLACK_FILE, 10)).toMatchObject({
+      failure: 'no_access',
+    })
+  })
+
+  it('names each file that could not be read, with its type, size and reason', async () => {
+    const video = {
+      name: 'Screen Recording.mp4',
+      url: 'https://files.slack.com/files-pri/T1-F9/screen.mp4',
+      mimetype: 'video/mp4',
+      size: 20_745_063,
+    }
+    const tooLarge = await prepareAttachments([video], async () => ({ failure: 'too_large' }))
+    expect(tooLarge.parts).toEqual([])
+    expect(tooLarge.notes).toEqual([
+      'Screen Recording.mp4 (video/mp4): it is larger than the 25 MB that can be sent to you. Size: 19.8 MB. Ask for a smaller copy.',
+    ])
+    const failed = await prepareAttachments([video], async () => ({
+      failure: 'failed',
+      detail: 'status 404',
+    }))
+    expect(failed.notes).toEqual([
+      'Screen Recording.mp4 (video/mp4): it could not be downloaded from Slack (status 404). Size: 19.8 MB.',
+    ])
+    const raised = await prepareAttachments([video], async () => {
+      throw new Error('boom')
+    })
+    expect(raised.notes[0]).toContain('it could not be downloaded from Slack (the download raised an error)')
+  })
+
+  it('sends a 20 MB video inline as a file part', async () => {
+    const data = new Uint8Array(20_745_063)
+    const prepared = await prepareAttachments(
+      [
+        {
+          name: 'Screen Recording.mp4',
+          url: 'https://files.slack.com/files-pri/T1-F9/screen.mp4',
+          mimetype: 'video/mp4',
+          size: data.byteLength,
+        },
+      ],
+      async () => data,
+    )
+    expect(prepared.notes).toEqual([])
+    expect(prepared.parts).toHaveLength(1)
+    expect(prepared.parts[0]).toMatchObject({ type: 'input_file', filename: 'Screen Recording.mp4' })
   })
 
   it('tries again while Slack is still processing a new file', async () => {
@@ -78,13 +126,13 @@ describe('agent attachments', () => {
     const retry = { waits: [1, 2], sleep }
     expect(
       await slackFileDownloader('test-bot-token', failing as typeof fetch, retry)(SLACK_FILE, 10),
-    ).toBeUndefined()
+    ).toEqual({ failure: 'failed', detail: 'status 404' })
     expect(failing).toHaveBeenCalledTimes(3)
     expect(warn.mock.calls[0]?.[0]).toBe('slack file download failed after 3 attempts: status 404')
     const big = vi.fn(async () => new Response(new Uint8Array(20)))
-    expect(
-      await slackFileDownloader('test-bot-token', big as typeof fetch, retry)(SLACK_FILE, 10),
-    ).toBeUndefined()
+    expect(await slackFileDownloader('test-bot-token', big as typeof fetch, retry)(SLACK_FILE, 10)).toEqual({
+      failure: 'too_large',
+    })
     expect(big).toHaveBeenCalledTimes(1)
     warn.mockRestore()
   })

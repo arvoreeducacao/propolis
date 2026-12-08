@@ -8,6 +8,8 @@ export interface SlackFile {
   url_private?: string
   mimetype?: string
   size?: number
+  file_access?: string
+  mode?: string
 }
 
 export interface SlackBlockText {

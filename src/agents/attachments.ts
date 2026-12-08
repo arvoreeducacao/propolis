@@ -1,4 +1,4 @@
-import type { Attachment, RequestEvent } from '../domain/types.js'
+import type { Attachment, RequestEvent, UnreadableFile } from '../domain/types.js'
 
 export const MAX_AGENT_FILES = 10
 export const MAX_AGENT_FILE_BYTES = 25 * 1024 * 1024
@@ -30,11 +30,20 @@ export type InputPart =
   | { type: 'input_file'; filename: string; file_data: string }
   | { type: 'input_file'; filename: string; file_url: string }
 
-export type FileDownloader = (url: string, maxBytes: number) => Promise<Uint8Array | undefined>
+export interface DownloadFailure {
+  failure: 'too_large' | 'failed' | 'no_access'
+  detail?: string
+}
+
+export type FileDownloader = (
+  url: string,
+  maxBytes: number,
+) => Promise<Uint8Array | DownloadFailure | undefined>
 
 export interface PreparedAttachments {
   parts: InputPart[]
   notes: string[]
+  sent: Attachment[]
 }
 
 function textOf(value: unknown): string | undefined {
@@ -56,6 +65,25 @@ export function eventAttachments(event: RequestEvent): Attachment[] {
       {
         name: textOf(fields.name) ?? 'file',
         url,
+        ...(mimetype ? { mimetype } : {}),
+        ...(typeof fields.size === 'number' ? { size: fields.size } : {}),
+      },
+    ]
+  })
+}
+
+export function eventUnreadableFiles(event: RequestEvent): UnreadableFile[] {
+  if (event.name !== 'request.commented') return []
+  const raw = event.activity?.data.unreadableFiles
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((item): UnreadableFile[] => {
+    if (!item || typeof item !== 'object') return []
+    const fields = item as Record<string, unknown>
+    const mimetype = textOf(fields.mimetype)
+    return [
+      {
+        name: textOf(fields.name) ?? 'file',
+        reason: textOf(fields.reason) ?? 'Slack did not give the file to the board.',
         ...(mimetype ? { mimetype } : {}),
         ...(typeof fields.size === 'number' ? { size: fields.size } : {}),
       },
@@ -91,6 +119,15 @@ function megabytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '')} MB`
 }
 
+export function fileDetail(file: { name: string; mimetype?: string; size?: number }): string {
+  const type = mediaType({ name: file.name, url: '', ...(file.mimetype ? { mimetype: file.mimetype } : {}) })
+  return file.size !== undefined ? `${type}, ${megabytes(file.size)}` : type
+}
+
+export function unreadableNote(file: UnreadableFile): string {
+  return `${file.name} (${fileDetail(file)}): ${file.reason}`
+}
+
 function dataUrl(type: string, data: Uint8Array): string {
   return `data:${type};base64,${Buffer.from(data).toString('base64')}`
 }
@@ -105,19 +142,38 @@ function linkedPart(attachment: Attachment, type: string): InputPart {
   return { type: 'input_file', filename: attachment.name, file_url: attachment.url }
 }
 
+function downloadFailureNote(
+  failure: DownloadFailure | undefined,
+  attachment: Attachment,
+  room: number,
+): string {
+  const size = attachment.size !== undefined ? ` Size: ${megabytes(attachment.size)}.` : ''
+  if (failure?.failure === 'too_large') {
+    return `it is larger than the ${megabytes(room)} that can be sent to you.${size} Ask for a smaller copy.`
+  }
+  if (failure?.failure === 'no_access') {
+    return `Propolis has no Slack access to read it${failure.detail ? ` (${failure.detail})` : ''}.${size}`
+  }
+  const detail = failure?.detail ? ` (${failure.detail})` : ''
+  return `it could not be downloaded from Slack${detail}.${size}`
+}
+
 export async function prepareAttachments(
   attachments: Attachment[],
   download: FileDownloader,
 ): Promise<PreparedAttachments> {
   const parts: InputPart[] = []
   const notes: string[] = []
+  const sent: Attachment[] = []
   let used = 0
   for (const attachment of attachments.slice(0, MAX_AGENT_FILES)) {
     const type = mediaType(attachment)
     const label = `${attachment.name} (${type})`
     if (!isSlackFileUrl(attachment.url)) {
-      if (isHttpsUrl(attachment.url)) parts.push(linkedPart(attachment, type))
-      else notes.push(`${label}: it has no address you can open.`)
+      if (isHttpsUrl(attachment.url)) {
+        parts.push(linkedPart(attachment, type))
+        sent.push(attachment)
+      } else notes.push(`${label}: it has no address you can open.`)
       continue
     }
     const room = Math.min(MAX_AGENT_FILE_BYTES, MAX_AGENT_TOTAL_BYTES - used)
@@ -127,18 +183,21 @@ export async function prepareAttachments(
       )
       continue
     }
-    const data = await download(attachment.url, room).catch(() => undefined)
-    if (!data) {
-      notes.push(`${label}: it could not be downloaded from Slack, or it is too large.`)
+    const data = await download(attachment.url, room).catch(
+      (): DownloadFailure => ({ failure: 'failed', detail: 'the download raised an error' }),
+    )
+    if (!data || 'failure' in data) {
+      notes.push(`${label}: ${downloadFailureNote(data, attachment, room)}`)
       continue
     }
     used += data.byteLength
     parts.push(inlinePart(attachment, type, data))
+    sent.push(attachment)
   }
   const left = attachments.length - MAX_AGENT_FILES
   if (left > 0)
     notes.push(`${left} more attachments were not sent; at most ${MAX_AGENT_FILES} go in one message.`)
-  return { parts, notes }
+  return { parts, notes, sent }
 }
 
 type DownloadAttempt = { data: Uint8Array } | { tooLarge: true } | { failed: string }
@@ -179,16 +238,17 @@ export function slackFileDownloader(
   retry: DownloadRetry = DEFAULT_RETRY,
 ): FileDownloader {
   return async (url, maxBytes) => {
-    if (!token || !isSlackFileUrl(url)) return undefined
+    if (!token) return { failure: 'no_access', detail: 'no Slack token for this board' }
+    if (!isSlackFileUrl(url)) return { failure: 'no_access', detail: 'not a Slack file address' }
     let reason = ''
     for (let attempt = 0; attempt <= retry.waits.length; attempt++) {
       if (attempt > 0) await retry.sleep(retry.waits[attempt - 1] ?? 0)
       const result = await attemptDownload(url, token, maxBytes, fetchImpl)
       if ('data' in result) return result.data
-      if ('tooLarge' in result) return undefined
+      if ('tooLarge' in result) return { failure: 'too_large' }
       reason = result.failed
     }
     console.warn(`slack file download failed after ${retry.waits.length + 1} attempts: ${reason}`)
-    return undefined
+    return { failure: 'failed', detail: reason }
   }
 }

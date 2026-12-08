@@ -11,6 +11,7 @@ import type {
   Resolution,
   SlackThread,
   Stage,
+  UnreadableFile,
   Voice,
 } from './types.js'
 
@@ -289,6 +290,7 @@ export function addMessage(input: {
   origin: NonNullable<Activity['origin']>
   slackTs?: string
   attachments?: Attachment[]
+  unreadableFiles?: UnreadableFile[]
   at?: string
 }): Activity | undefined {
   const at = input.at ?? nowIso()
@@ -300,7 +302,13 @@ export function addMessage(input: {
     voice: input.voice,
     origin: input.origin,
     slackTs: input.slackTs,
-    data: { text: input.text, attachments: input.attachments ?? [] },
+    data: {
+      text: input.text,
+      attachments: input.attachments ?? [],
+      ...(input.unreadableFiles && input.unreadableFiles.length > 0
+        ? { unreadableFiles: input.unreadableFiles }
+        : {}),
+    },
   })
   if (!activity) return undefined
   const request = update(input.requestId, (current) => ({

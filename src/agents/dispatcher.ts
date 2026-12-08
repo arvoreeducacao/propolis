@@ -9,6 +9,7 @@ import {
   eventAttachments,
   type FileDownloader,
   type InputPart,
+  mediaType,
   prepareAttachments,
   slackFileDownloader,
 } from './attachments.js'
@@ -51,6 +52,7 @@ const REFUSAL_CODES = ['agent_paused', 'agent_over_cap']
 const DEFAULT_TIMEOUT_MS = 15_000
 const FILES_TIMEOUT_MS = 120_000
 const QUOTA_CODE = 'insufficient_quota'
+const FILE_REJECTION_STATUSES = new Set([400, 413, 415, 422])
 
 export function idempotencyKey(event: RequestEvent): string {
   return `${event.request.id}:${event.name}:${event.activity?.id ?? 0}`
@@ -243,19 +245,19 @@ export async function deliverEvent(
   const prepared =
     attachments.length > 0
       ? await prepareAttachments(attachments, options.download ?? defaultDownloader(event.request.boardId))
-      : { parts: [], notes: [] }
+      : { parts: [], notes: [], sent: [] }
   const briefing = buildBriefing(event)
-  const call = agentCall(agent, {
+  const message = (notes: string[], parts: InputPart[]): AgentMessage => ({
     text:
-      prepared.notes.length > 0
-        ? [briefing, '', 'Attachments not sent to you:', ...prepared.notes.map((note) => `- ${note}`)].join(
-            '\n',
-          )
+      notes.length > 0
+        ? [briefing, '', 'Attachments not sent to you:', ...notes.map((note) => `- ${note}`)].join('\n')
         : briefing,
     thread: event.request.id,
     metadata: { requestId: event.request.id, event: event.name },
-    parts: prepared.parts,
+    parts,
   })
+  let withFiles = prepared.parts.length > 0
+  let call = agentCall(agent, message(prepared.notes, prepared.parts))
   const postOptions =
     prepared.parts.length > 0 ? { ...options, timeoutMs: options.timeoutMs ?? FILES_TIMEOUT_MS } : options
   insertDelivery(id, event, call.url)
@@ -267,6 +269,16 @@ export async function deliverEvent(
   while (attempts < maxAttempts) {
     attempts += 1
     last = await postToAgent(agent, call, id, postOptions)
+    if (last.outcome === 'failed' && FILE_REJECTION_STATUSES.has(last.status ?? 0) && withFiles) {
+      const reason = `the agent platform refused the request with the files (${last.error})`
+      const notes = [
+        ...prepared.notes,
+        ...prepared.sent.map((item) => `${item.name} (${mediaType(item)}): ${reason}`),
+      ]
+      call = agentCall(agent, message(notes, []))
+      withFiles = false
+      last = await postToAgent(agent, call, id, options)
+    }
     if (last.outcome !== 'retry') break
     updateDelivery(id, { status: 'pending', attempts, lastError: last.error })
     if (attempts < maxAttempts) await sleep(baseDelay * 2 ** (attempts - 1))

@@ -1,3 +1,4 @@
+import { fileDetail } from '../agents/attachments.js'
 import {
   boardsWithDirectMessages,
   directMessageChannel,
@@ -22,7 +23,7 @@ import {
   getRequest,
   setActivitySlackTs,
 } from '../domain/requests.js'
-import type { Activity, Attachment, Board, Request, RequestEvent } from '../domain/types.js'
+import type { Activity, Attachment, Board, Request, RequestEvent, UnreadableFile } from '../domain/types.js'
 import type { Notifier, NudgeItem } from '../notify.js'
 import { messages as ruleMessages } from '../rules/i18n.js'
 import { type PostInput, SLACK_MARKDOWN_LIMIT, type SlackApi } from './api.js'
@@ -40,6 +41,7 @@ import {
   isAcceptedBotPost,
   isThreadReply,
   quoteForSlack,
+  type SlackFile,
   type SlackMessageEvent,
   slackToPlain,
   titleFromText,
@@ -80,6 +82,7 @@ export interface HandlerDeps {
   hostedBoards?: ReadonlySet<string>
   pending?: PendingWork
   cardImageWaits?: number[]
+  fileInfoWaits?: number[]
 }
 
 export interface BoardSender {
@@ -136,6 +139,7 @@ const MIRRORED_ORIGINS = new Set<Activity['origin']>(['board', 'agent', 'api'])
 const DIRECT_MESSAGE_ORIGIN = 'slack-dm'
 const MAX_FORWARDED_FILE_BYTES = 50 * 1024 * 1024
 const CARD_IMAGE_WAITS = [2000, 4000, 8000, 16000]
+const FILE_INFO_WAITS = [1000, 3000, 6000]
 
 function directMessageReference(channel: string, ts: string): ExternalReference {
   return { origin: DIRECT_MESSAGE_ORIGIN, reference: `${channel}:${ts}` }
@@ -193,16 +197,65 @@ export function createHandlers(deps: HandlerDeps) {
     return slackToPlain(text, names).trim()
   }
 
-  function attachmentsOf(event: SlackMessageEvent): Attachment[] {
-    const files = (event.files ?? [])
-      .filter((file) => file.url_private)
-      .map((file) => ({
+  const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+  function isPartialFile(file: SlackFile): boolean {
+    return !file.url_private || file.file_access === 'check_file_info'
+  }
+
+  async function lookUpFile(file: SlackFile, boardId: string): Promise<SlackFile> {
+    if (!isPartialFile(file) || !file.id || !api.fileInfo) return file
+    const token = boardBotToken(boardId)
+    const waits = deps.fileInfoWaits ?? FILE_INFO_WAITS
+    let merged = file
+    for (let attempt = 0; attempt <= waits.length; attempt++) {
+      if (attempt > 0) await sleep(waits[attempt - 1] ?? 0)
+      const info = await api.fileInfo(file.id, token).catch(() => undefined)
+      if (info) merged = { ...merged, ...info, file_access: undefined }
+      if (merged.url_private) return merged
+    }
+    return merged
+  }
+
+  function unreadableReason(file: SlackFile): string {
+    const state = [file.file_access, file.mode].filter((part) => part).join(', ')
+    return `Slack showed the file but gave no download address for it${state ? ` (${state})` : ''}.`
+  }
+
+  async function resolveFiles(
+    event: SlackMessageEvent,
+    boardId: string,
+  ): Promise<{ files: SlackFile[]; unreadable: UnreadableFile[] }> {
+    const files: SlackFile[] = []
+    const unreadable: UnreadableFile[] = []
+    for (const original of event.files ?? []) {
+      const file = await lookUpFile(original, boardId)
+      if (file.url_private) {
+        files.push(file)
+        continue
+      }
+      unreadable.push({
         name: file.name ?? 'file',
-        url: file.url_private as string,
         ...(file.mimetype ? { mimetype: file.mimetype } : {}),
         ...(file.size !== undefined ? { size: file.size } : {}),
-      }))
-    return [...files, ...blockImages(event.blocks)]
+        reason: unreadableReason(file),
+      })
+    }
+    return { files, unreadable }
+  }
+
+  function toAttachments(files: SlackFile[], event: SlackMessageEvent): Attachment[] {
+    const attachments = files.map((file) => ({
+      name: file.name ?? 'file',
+      url: file.url_private as string,
+      ...(file.mimetype ? { mimetype: file.mimetype } : {}),
+      ...(file.size !== undefined ? { size: file.size } : {}),
+    }))
+    return [...attachments, ...blockImages(event.blocks)]
+  }
+
+  function unreadableLines(unreadable: UnreadableFile[]): string[] {
+    return unreadable.map((file) => messages.attachmentUnavailable(file.name, fileDetail(file)))
   }
 
   async function confirm(
@@ -231,6 +284,7 @@ export function createHandlers(deps: HandlerDeps) {
     await pending.wait(request.id)
     const authorId = await ensurePerson(event.user as string)
     const text = await plainText(event.text ?? '')
+    const { files, unreadable } = await resolveFiles(event, request.boardId)
     addMessage({
       requestId: request.id,
       text,
@@ -238,7 +292,8 @@ export function createHandlers(deps: HandlerDeps) {
       actorId: authorId,
       origin: 'slack',
       slackTs: event.ts,
-      attachments: attachmentsOf(event),
+      attachments: toAttachments(files, event),
+      unreadableFiles: unreadable,
     })
   }
 
@@ -246,8 +301,13 @@ export function createHandlers(deps: HandlerDeps) {
     const token = boardBotToken(boardId)
     const requesterId = await ensurePerson(event.user as string)
     const text = await plainText(blocksText(event.blocks) || event.text || '')
-    const files = attachmentsOf(event)
-    const description = [text, ...files.map((file) => messages.attachmentLine(file.name, file.url))]
+    const resolved = await resolveFiles(event, boardId)
+    const files = toAttachments(resolved.files, event)
+    const description = [
+      text,
+      ...files.map((file) => messages.attachmentLine(file.name, file.url)),
+      ...unreadableLines(resolved.unreadable),
+    ]
       .filter((part) => part.length > 0)
       .join('\n\n')
     if (findRequestBySlackThread(event.channel, event.ts)) return
@@ -268,10 +328,8 @@ export function createHandlers(deps: HandlerDeps) {
     )
   }
 
-  async function forwardFiles(event: SlackMessageEvent, channel: string, threadTs: string) {
-    const files = (event.files ?? []).filter(
-      (file) => file.url_private && (file.size ?? 0) <= MAX_FORWARDED_FILE_BYTES,
-    )
+  async function forwardFiles(resolved: SlackFile[], channel: string, threadTs: string) {
+    const files = resolved.filter((file) => file.url_private && (file.size ?? 0) <= MAX_FORWARDED_FILE_BYTES)
     if (files.length === 0) return []
     const downloaded: { name: string; data: Uint8Array }[] = []
     for (const file of files) {
@@ -299,14 +357,16 @@ export function createHandlers(deps: HandlerDeps) {
     await pending.wait(request.id)
     const authorId = await ensurePerson(event.user as string)
     const text = await plainText(event.text ?? '')
-    const forwarded = await forwardFiles(event, request.slack.channel, request.slack.threadTs)
+    const resolved = await resolveFiles(event, request.boardId)
+    const forwarded = await forwardFiles(resolved.files, request.slack.channel, request.slack.threadTs)
     const activity = addMessage({
       requestId: request.id,
       text,
       voice: voiceFor(authorId, request),
       actorId: authorId,
       origin: 'slack',
-      attachments: forwarded.length > 0 ? forwarded : attachmentsOf(event),
+      attachments: forwarded.length > 0 ? forwarded : toAttachments(resolved.files, event),
+      unreadableFiles: resolved.unreadable,
     })
     const current = getRequest(request.id)
     if (activity && current && text.length > 0) {
@@ -343,9 +403,17 @@ export function createHandlers(deps: HandlerDeps) {
       }
       const requesterId = await ensurePerson(event.user as string)
       const text = await plainText(slackText)
-      const forwarded = await forwardFiles(event, channel, rootTs)
-      const files = forwarded.length > 0 ? [...forwarded, ...blockImages(event.blocks)] : attachmentsOf(event)
-      const description = [text, ...files.map((file) => messages.attachmentLine(file.name, file.url))]
+      const resolved = await resolveFiles(event, boardId)
+      const forwarded = await forwardFiles(resolved.files, channel, rootTs)
+      const files =
+        forwarded.length > 0
+          ? [...forwarded, ...blockImages(event.blocks)]
+          : toAttachments(resolved.files, event)
+      const description = [
+        text,
+        ...files.map((file) => messages.attachmentLine(file.name, file.url)),
+        ...unreadableLines(resolved.unreadable),
+      ]
         .filter((part) => part.length > 0)
         .join('\n\n')
       const { request, created } = createRequestOnce({

@@ -712,6 +712,163 @@ describe('slack handlers', () => {
     expect(getRequest('REQ-1')?.slack?.threadTs).toBe('9000.1')
   })
 
+  describe('replies that carry only a file', () => {
+    const FILE_URL = 'https://files.slack.com/files-pri/T1-F9/screen.mp4'
+    const partial = {
+      id: 'F9',
+      name: 'Screen Recording.mp4',
+      mimetype: 'video/mp4',
+      file_access: 'check_file_info',
+    }
+
+    function fileSetup(fileInfo: SlackApi['fileInfo']) {
+      const { api } = fakeApi()
+      const lookups: string[] = []
+      api.fileInfo = async (fileId, token) => {
+        lookups.push(fileId)
+        return fileInfo?.(fileId, token)
+      }
+      const handlers = createHandlers({
+        api,
+        baseUrl: 'https://propolis.example.com/',
+        botUserId: 'U0000000099',
+        messages: messagesFor('en'),
+        fileInfoWaits: [0, 0],
+      })
+      return { handlers, lookups }
+    }
+
+    async function openThread(handlers: ReturnType<typeof createHandlers>) {
+      await handlers.onMessage({
+        ts: '100.1',
+        channel: 'C0000000001',
+        user: 'U0000000001',
+        text: 'The report page is blank',
+      })
+    }
+
+    function lastMessage() {
+      return listActivities('REQ-1')
+        .filter((activity) => activity.kind === 'message')
+        .at(-1)
+    }
+
+    it('keeps the file of a reply that has no text', async () => {
+      const { handlers, lookups } = fileSetup(undefined)
+      await openThread(handlers)
+      await handlers.onMessage({
+        ts: '100.2',
+        thread_ts: '100.1',
+        subtype: 'file_share',
+        channel: 'C0000000001',
+        user: 'U0000000001',
+        text: '',
+        files: [
+          {
+            id: 'F9',
+            name: 'Screen Recording.mp4',
+            url_private: FILE_URL,
+            mimetype: 'video/mp4',
+            size: 20_745_063,
+          },
+        ],
+      })
+      expect(lookups).toEqual([])
+      expect(lastMessage()?.data).toEqual({
+        text: '',
+        attachments: [
+          { name: 'Screen Recording.mp4', url: FILE_URL, mimetype: 'video/mp4', size: 20_745_063 },
+        ],
+      })
+    })
+
+    it('resolves a partial file object with the Slack file lookup', async () => {
+      const { handlers, lookups } = fileSetup(async () => ({
+        id: 'F9',
+        name: 'Screen Recording.mp4',
+        url_private: FILE_URL,
+        mimetype: 'video/mp4',
+        size: 20_745_063,
+      }))
+      await openThread(handlers)
+      await handlers.onMessage({
+        ts: '100.2',
+        thread_ts: '100.1',
+        subtype: 'file_share',
+        channel: 'C0000000001',
+        user: 'U0000000001',
+        files: [partial],
+      })
+      expect(lookups).toEqual(['F9'])
+      expect(lastMessage()?.data).toEqual({
+        text: '',
+        attachments: [
+          { name: 'Screen Recording.mp4', url: FILE_URL, mimetype: 'video/mp4', size: 20_745_063 },
+        ],
+      })
+    })
+
+    it('tries the lookup again while Slack is still processing the file', async () => {
+      let calls = 0
+      const { handlers, lookups } = fileSetup(async () => {
+        calls += 1
+        return calls < 3 ? { id: 'F9' } : { id: 'F9', url_private: FILE_URL, size: 5 }
+      })
+      await openThread(handlers)
+      await handlers.onMessage({
+        ts: '100.2',
+        thread_ts: '100.1',
+        channel: 'C0000000001',
+        user: 'U0000000001',
+        files: [partial],
+      })
+      expect(lookups).toHaveLength(3)
+      expect(lastMessage()?.data.attachments).toEqual([
+        { name: 'Screen Recording.mp4', url: FILE_URL, mimetype: 'video/mp4', size: 5 },
+      ])
+    })
+
+    it('records the file as unreadable when Slack never gives an address', async () => {
+      const { handlers, lookups } = fileSetup(async () => {
+        throw new Error('file_not_found')
+      })
+      await openThread(handlers)
+      await handlers.onMessage({
+        ts: '100.2',
+        thread_ts: '100.1',
+        channel: 'C0000000001',
+        user: 'U0000000001',
+        files: [{ ...partial, size: 20_745_063 }],
+      })
+      expect(lookups).toHaveLength(3)
+      expect(lastMessage()?.data).toEqual({
+        text: '',
+        attachments: [],
+        unreadableFiles: [
+          {
+            name: 'Screen Recording.mp4',
+            mimetype: 'video/mp4',
+            size: 20_745_063,
+            reason: 'Slack showed the file but gave no download address for it (check_file_info).',
+          },
+        ],
+      })
+    })
+
+    it('puts an unreadable file in the description of a new request', async () => {
+      const { handlers } = fileSetup(async () => undefined)
+      await handlers.onMessage({
+        ts: '100.1',
+        channel: 'C0000000001',
+        user: 'U0000000001',
+        files: [{ ...partial, size: 20_745_063 }],
+      })
+      expect(getRequest('REQ-1')?.description).toBe(
+        'Screen Recording.mp4 (video/mp4, 19.8 MB): Slack did not give the file to Propolis',
+      )
+    })
+  })
+
   it('uses Portuguese strings for LOCALE=pt-BR', () => {
     expect(messagesFor('pt-BR').requestCreated('REQ-1', 'https://x')).toContain('Pedido REQ-1 criado')
     expect(messagesFor(undefined).requestCreated('REQ-1', 'https://x')).toContain('Request REQ-1 created')

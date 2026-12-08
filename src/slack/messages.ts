@@ -6,6 +6,7 @@ export interface Messages {
   requestClosed(resolution: Resolution | undefined, actorName: string | undefined): string
   directMessagesDisabled: string
   attachmentLine(name: string, url: string): string
+  attachmentUnavailable(name: string, detail: string): string
   directMessageRoot(slackUserId: string, quotedText: string): string
   directMessageMoved(id: string, channelId: string, threadUrl: string | undefined): string
   attachmentsForwarded: string
@@ -76,6 +77,7 @@ const english: Messages = {
     `This request was ${resolutionEn[resolution ?? 'resolved']}${actorName ? ` by ${actorName}` : ''}.`,
   directMessagesDisabled: 'No board accepts direct messages yet. Post in a board channel instead.',
   attachmentLine: (name, url) => `<${url}|${name}>`,
+  attachmentUnavailable: (name, detail) => `${name} (${detail}): Slack did not give the file to Propolis`,
   directMessageRoot: (slackUserId, quotedText) =>
     `:inbox_tray: Request from <@${slackUserId}>:\n${quotedText}`,
   directMessageMoved: (id, channelId, threadUrl) =>
@@ -128,6 +130,7 @@ const portuguese: Messages = {
     `Este pedido foi ${resolutionPt[resolution ?? 'resolved']}${actorName ? ` por ${actorName}` : ''}.`,
   directMessagesDisabled: 'Nenhum quadro aceita mensagens diretas ainda. Escreva no canal de um quadro.',
   attachmentLine: (name, url) => `<${url}|${name}>`,
+  attachmentUnavailable: (name, detail) => `${name} (${detail}): o Slack não entregou o arquivo ao Própolis`,
   directMessageRoot: (slackUserId, quotedText) => `:inbox_tray: Pedido de <@${slackUserId}>:\n${quotedText}`,
   directMessageMoved: (id, channelId, threadUrl) =>
     `Abri seu pedido ${id} no <#${channelId}> para o time acompanhar. Seguimos pela thread${threadUrl ? `: <${threadUrl}|abrir a thread>` : ' de lá.'}`,

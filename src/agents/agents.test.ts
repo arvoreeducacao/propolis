@@ -462,6 +462,113 @@ describe('agent dispatcher on the OpenAI Responses API', () => {
     expect(body.input).toContain('log.txt (text/plain): it could not be downloaded from Slack')
   })
 
+  it('sends the video of a reply with no text and says the message has only files', async () => {
+    const fetchImpl = vi.fn(async () => new Response('{"id":"resp_4"}', { status: 200 }))
+    const video = new Uint8Array(20_745_063)
+    const download = vi.fn(async () => video)
+    const activity = addMessage({
+      requestId,
+      text: '',
+      voice: 'requester',
+      origin: 'slack',
+      attachments: [
+        {
+          name: 'Screen Recording.mp4',
+          url: 'https://files.slack.com/files-pri/T1-F9/screen.mp4',
+          mimetype: 'video/mp4',
+          size: video.byteLength,
+        },
+      ],
+    })
+    const event = eventFor(requestId, 'request.commented', activity?.id)
+    event.activity = activity
+    const record = await deliverEvent(event, { fetchImpl, sleep: noSleep, download })
+    expect(record?.status).toBe('delivered')
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
+    const body = JSON.parse(init.body as string)
+    const [text, file] = body.input[0].content
+    expect(text.text).toContain('(no text, only files)')
+    expect(text.text).toContain('Attachments:\n- Screen Recording.mp4 (video/mp4)')
+    expect(text.text).not.toContain('Attachments not sent to you:')
+    expect(file).toMatchObject({ type: 'input_file', filename: 'Screen Recording.mp4' })
+  })
+
+  it('lists a file Slack showed but did not hand over, so the message is never bare', async () => {
+    const fetchImpl = vi.fn(async () => new Response('{"id":"resp_5"}', { status: 200 }))
+    const activity = addMessage({
+      requestId,
+      text: '',
+      voice: 'requester',
+      origin: 'slack',
+      unreadableFiles: [
+        {
+          name: 'Screen Recording.mp4',
+          mimetype: 'video/mp4',
+          size: 20_745_063,
+          reason: 'Slack showed the file but gave no download address for it.',
+        },
+      ],
+    })
+    const event = eventFor(requestId, 'request.commented', activity?.id)
+    event.activity = activity
+    await deliverEvent(event, { fetchImpl, sleep: noSleep })
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
+    const body = JSON.parse(init.body as string)
+    expect(body.input).toContain('(no text, only files)')
+    expect(body.input).toContain('Files shown in Slack that could not be read:')
+    expect(body.input).toContain(
+      '- Screen Recording.mp4 (video/mp4, 19.8 MB): Slack showed the file but gave no download address for it.',
+    )
+  })
+
+  it('sends the message again without the files when the agent platform refuses them', async () => {
+    const answers = [
+      new Response('{"error":{"code":"file_too_large"}}', { status: 400 }),
+      new Response('{"id":"resp_6"}', { status: 200 }),
+    ]
+    const fetchImpl = vi.fn(async () => answers.shift() as Response)
+    const activity = addMessage({
+      requestId,
+      text: 'See the recording',
+      voice: 'requester',
+      origin: 'slack',
+      attachments: [
+        {
+          name: 'screen.mp4',
+          url: 'https://files.slack.com/files-pri/T1-F9/screen.mp4',
+          mimetype: 'video/mp4',
+          size: 100,
+        },
+        {
+          name: 'huge.mov',
+          url: 'https://files.slack.com/files-pri/T1-F8/huge.mov',
+          mimetype: 'video/quicktime',
+          size: 90 * 1024 * 1024,
+        },
+      ],
+    })
+    const event = eventFor(requestId, 'request.commented', activity?.id)
+    event.activity = activity
+    const record = await deliverEvent(event, {
+      fetchImpl,
+      sleep: noSleep,
+      download: async () => new Uint8Array(100),
+    })
+    expect(record?.status).toBe('delivered')
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+    const [, first] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
+    const [, second] = fetchImpl.mock.calls[1] as unknown as [string, RequestInit]
+    expect(typeof JSON.parse(first.body as string).input).toBe('object')
+    const retried = JSON.parse(second.body as string)
+    expect(typeof retried.input).toBe('string')
+    expect(retried.input).toContain('Attachments not sent to you:')
+    expect(retried.input).toContain(
+      'screen.mp4 (video/mp4): the agent platform refused the request with the files',
+    )
+    expect(retried.input).toContain('huge.mov (video/quicktime): 90 MB is more than can be sent to you.')
+    expect(retried.input).not.toContain('huge.mov (video/quicktime): the agent platform refused')
+  })
+
   it('records a paused agent and an agent out of quota without retrying', async () => {
     const paused = vi.fn(
       async () =>
