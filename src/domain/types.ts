@@ -148,13 +148,6 @@ export interface Request {
   updatedAt: string
   closedAt?: string
   movedFrom?: string
-  agentOff?: AgentOff
-}
-
-export interface AgentOff {
-  since: string
-  by?: string
-  reason?: string
 }
 
 export type Voice = 'requester' | 'team' | 'agent'
@@ -172,7 +165,6 @@ export type ActivityKind =
   | 'created'
   | 'approval_requested'
   | 'approval_decided'
-  | 'agent_participation'
 
 export interface Activity {
   id: number

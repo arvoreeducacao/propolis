@@ -95,7 +95,6 @@ describe('mcp server', () => {
       'get_approval',
       'get_request',
       'handoff_request',
-      'leave_request',
       'link_pull_request',
       'list_requests',
       'mark_duplicate',
@@ -163,21 +162,6 @@ describe('mcp server', () => {
     expect((await tool(scoped, 'reply_to_request', { id, text: '   ' })).isError).toBe(true)
     expect((await tool(scoped, 'reply_to_request', { id: other, text: 'Hi' })).isError).toBe(true)
     expect(listActivities(other).filter((activity) => activity.kind === 'message')).toHaveLength(0)
-  })
-
-  it('lets the agent leave a request with a reason and shows it on the request', async () => {
-    const id = createRequest({ boardId: 'tech', title: 'Export is empty', requesterId: 'slack:U1' }).id
-    expect((await tool(scoped, 'leave_request', { id, reason: '  ' })).isError).toBe(true)
-    const left = await tool(scoped, 'leave_request', { id, reason: 'The owner asked me to leave the thread' })
-    expect(left.isError).toBe(false)
-    expect(JSON.parse(left.text)).toMatchObject({ id, agent_off: true })
-    const change = listActivities(id).find((activity) => activity.kind === 'agent_participation')
-    expect(change).toMatchObject({
-      origin: 'agent',
-      data: { participating: false, reason: 'The owner asked me to leave the thread' },
-    })
-    const read = JSON.parse((await tool(scoped, 'get_request', { id })).text) as { agent_off: unknown }
-    expect(read.agent_off).toMatchObject({ reason: 'The owner asked me to leave the thread' })
   })
 
   it('validates type and field values', async () => {

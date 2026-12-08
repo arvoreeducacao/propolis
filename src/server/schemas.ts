@@ -189,11 +189,6 @@ export const stageSchema = z.object({
 
 export const ownerSchema = z.object({ ownerId: z.string().min(1).nullable() })
 
-export const agentParticipationSchema = z.object({
-  participating: z.boolean(),
-  reason: z.string().max(500).optional(),
-})
-
 export const patchRequestSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   type: z.string().optional(),
