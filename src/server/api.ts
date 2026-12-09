@@ -25,6 +25,7 @@ import { mediaType } from '../agents/attachments.js'
 import { MAX_CARD_IMAGES } from '../slack/card.js'
 import type { Board, Person, Request, Stage } from '../domain/types.js'
 import { initiativeRoutes } from './initiatives-api.js'
+import { mineTurns, myTurnCount } from '../rules/turns.js'
 import { STAGES } from '../domain/types.js'
 import {
   boardPatchSchema,
@@ -102,10 +103,7 @@ function boardCounts(person: Person) {
   const open = listRequests({ open: true, limit: 10_000 })
   const perBoard = new Map<string, number>()
   for (const request of open) perBoard.set(request.boardId, (perBoard.get(request.boardId) ?? 0) + 1)
-  const mine = open.filter(
-    (request) => request.ownerId === person.id || request.requesterId === person.id,
-  ).length
-  return { perBoard, mine }
+  return { perBoard, mine: myTurnCount(mineTurns(person.id)) }
 }
 
 async function readJson(c: { req: { json: () => Promise<unknown> } }): Promise<unknown> {
@@ -247,6 +245,8 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
       return c.json({ ok: false, status: 0, ...(refusal ? { error: refusal } : {}) })
     }
   })
+
+  api.get('/mine', (c) => c.json(mineTurns(c.get('person').id)))
 
   api.get('/requests', (c) => {
     const person = c.get('person')

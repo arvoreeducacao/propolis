@@ -62,6 +62,18 @@ describe('api', () => {
     createBoard({ id: 'it', name: 'IT', prefix: 'IT-' })
   })
 
+  it('splits my requests by whose turn it is and counts only mine', async () => {
+    const owned = createRequest({ boardId: 'tech', title: 'Owned', requesterId: other.id, ownerId: me.id })
+    const asked = createRequest({ boardId: 'tech', title: 'Asked', requesterId: me.id, ownerId: other.id })
+    const mine = (await (await call('/mine')).json()) as Record<string, { request: { id: string } }[]>
+    expect(mine.yours?.map((item) => item.request.id)).toEqual([owned.id])
+    expect(mine.asked?.map((item) => item.request.id)).toEqual([asked.id])
+    expect(mine.waiting).toEqual([])
+    expect(mine.agent).toEqual([])
+    const boards = (await (await call('/boards')).json()) as { mine: number }
+    expect(boards.mine).toBe(1)
+  })
+
   it('rejects anonymous calls but exposes the config', async () => {
     expect((await call('/boards', { as: '' })).status).toBe(401)
     const config = await call('/config', { as: '' })
@@ -76,7 +88,7 @@ describe('api', () => {
       mine: number
     }
     expect(boards.boards.find((board) => board.id === 'tech')?.openCount).toBe(1)
-    expect(boards.mine).toBe(1)
+    expect(boards.mine).toBe(0)
     const people = JSON.stringify(await (await call('/people')).json())
     expect(people).toContain('Ana Silva')
     expect(people).not.toContain('xoxp-secret')

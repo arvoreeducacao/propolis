@@ -2034,6 +2034,143 @@ kbd {
   white-space: nowrap;
 }
 
+.mine {
+  max-width: 1040px;
+}
+
+.mine-group + .mine-group {
+  margin-top: 28px;
+}
+
+.mine-group h2 {
+  margin: 0;
+}
+
+.mine-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink2);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.mine-head .icon {
+  color: var(--ink3);
+}
+
+.mine-head .count {
+  font-size: 12px;
+}
+
+.mine-group.primary .mine-head {
+  font-size: 17px;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+  margin-bottom: 10px;
+}
+
+.mine-group.primary .mine-head .count {
+  font-size: 13px;
+  color: var(--ink2);
+}
+
+.mine-row {
+  display: grid;
+  grid-template-columns: 14px 76px minmax(0, 1fr) 216px 20px 44px;
+  gap: 12px;
+  align-items: center;
+  height: 42px;
+  padding: 0 14px;
+  font-size: 13.5px;
+}
+
+.mine-row:hover {
+  background: var(--paper);
+}
+
+.mine-row .when {
+  color: var(--ink3);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mine-row .signal {
+  justify-self: start;
+  align-self: center;
+  max-width: 100%;
+}
+
+.mine-row .signal-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mine-row .signal .avatar.xs {
+  margin-left: -3px;
+}
+
+.mine-group.quiet .request-row-title {
+  font-weight: 400;
+  color: var(--ink2);
+}
+
+.mine-group.quiet .list {
+  background: transparent;
+}
+
+.signal.turn {
+  color: var(--ink);
+}
+
+.signal.turn > .icon,
+.signal.soon > .icon {
+  color: var(--accent);
+}
+
+.signal.calm {
+  background: transparent;
+  color: var(--ink3);
+  padding-left: 0;
+}
+
+@media (max-width: 860px) {
+  .mine-row {
+    grid-template-columns: 14px minmax(0, 1fr) auto 36px;
+    gap: 10px;
+    padding: 0 12px;
+  }
+
+  .mine-row > .code,
+  .mine-row > .mine-row-person {
+    display: none;
+  }
+
+  .mine-row .signal-text {
+    display: none;
+  }
+
+  .mine-row .signal {
+    padding: 0 5px;
+  }
+
+  .mine-row .signal.calm {
+    padding: 0;
+  }
+
+  .mine-row .signal .avatar.xs {
+    margin-left: 0;
+  }
+}
+
 .signin {
   min-height: 100%;
   display: grid;
