@@ -63,6 +63,30 @@ export function autoCloseDecision(input: {
   return quiet >= input.afterBusinessDays - 1 ? 'warn' : 'none'
 }
 
+const DAY_MS = 86_400_000
+const AUTO_CLOSE_HORIZON_DAYS = 31
+
+export function autoCloseDay(input: {
+  request: Request
+  now: Date
+  timeZone: string
+  afterBusinessDays: number
+  window: { start: number; end: number }
+  warnedAt?: string
+}): string | undefined {
+  let warnedAt = input.warnedAt
+  for (let offset = 0; offset <= AUTO_CLOSE_HORIZON_DAYS; offset += 1) {
+    const day = new Date(input.now.getTime() + offset * DAY_MS)
+    const parts = localParts(day, input.timeZone)
+    if (parts.weekday === 0 || parts.weekday === 6) continue
+    if (offset === 0 && parts.hour >= input.window.end) continue
+    const decision = autoCloseDecision({ ...input, now: day, warnedAt })
+    if (decision === 'close') return parts.dateKey
+    if (decision === 'warn') warnedAt = day.toISOString()
+  }
+  return undefined
+}
+
 export function needsStillNeededQuestion(input: {
   request: Request
   now: Date
