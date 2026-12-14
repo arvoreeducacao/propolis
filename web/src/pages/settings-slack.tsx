@@ -230,6 +230,135 @@ function AwayMenu({
   )
 }
 
+function usePersonItems(excludedKey: string, members: MemberList | undefined): SearchItem[] {
+  const { people } = useAppData()
+  return useMemo<SearchItem[]>(() => {
+    const excluded = new Set(excludedKey.split(','))
+    const known = new Set(people.map((person) => person.slackUserId).filter(Boolean))
+    const fromPeople = people
+      .filter((person) => !excluded.has(person.id) && !isNameless(person))
+      .map((person) => ({ id: person.id, name: person.name, avatarUrl: person.avatarUrl }))
+    const fromSlack = (members?.members ?? [])
+      .filter((member) => !known.has(member.slackUserId) && !excluded.has(`slack:${member.slackUserId}`))
+      .map((member) => ({
+        id: `slack:${member.slackUserId}`,
+        name: member.name,
+        avatarUrl: member.avatarUrl,
+      }))
+    return [...fromPeople, ...fromSlack]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((person) => ({
+        key: person.id,
+        text: person.name,
+        render: (
+          <>
+            <Avatar person={person} size="sm" />
+            <span className="option-name">{person.name}</span>
+          </>
+        ),
+      }))
+  }, [people, members, excludedKey])
+}
+
+function useEnsurePerson(): (personId: string) => Promise<void> {
+  const { personById, reloadPeople } = useAppData()
+  return async (personId: string) => {
+    if (personById(personId)) return
+    await api('/people/resolve', { method: 'POST', body: { ids: [personId] } }).catch(() => undefined)
+    await reloadPeople()
+  }
+}
+
+export function PersonPicker({
+  value,
+  label,
+  emptyLabel,
+  onChange,
+}: {
+  value?: string
+  label: string
+  emptyLabel: string
+  onChange: (personId?: string) => void
+}) {
+  const { t } = useI18n()
+  const { personById, reloadPeople } = useAppData()
+  const ensurePerson = useEnsurePerson()
+  const [open, setOpen] = useState(false)
+  const anchor = useRef<HTMLButtonElement>(null)
+  const members = useApi<MemberList>(open ? '/slack/members' : null)
+  const asked = useRef(false)
+  const person = personById(value)
+  const nameless = Boolean(value) && isNameless(person)
+
+  useEffect(() => {
+    if (!value || !nameless || asked.current) return
+    asked.current = true
+    api('/people/resolve', { method: 'POST', body: { ids: [value] } })
+      .then(() => reloadPeople())
+      .catch(() => undefined)
+  }, [value, nameless, reloadPeople])
+
+  const choices = usePersonItems(value ?? '', members.data)
+  const items: SearchItem[] = value
+    ? [
+        {
+          key: '',
+          text: emptyLabel,
+          render: <span className="option-name muted">{emptyLabel}</span>,
+        },
+        ...choices,
+      ]
+    : choices
+  const name = nameless ? t('settings.rotation.unknown') : person?.name
+
+  return (
+    <div className="person-picker">
+      <button
+        ref={anchor}
+        type="button"
+        className="select-button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={name ? `${label}: ${name}` : `${label}: ${emptyLabel}`}
+        title={nameless ? value : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        {value ? (
+          <>
+            <Avatar person={nameless ? { name: '?' } : person} size="sm" />
+            <span className="option-name">{name}</span>
+          </>
+        ) : (
+          <>
+            <Icon name="user-circle" size={14} />
+            <span className="option-name muted">{emptyLabel}</span>
+          </>
+        )}
+        <Icon name="caret-down" size={13} />
+      </button>
+      {open ? (
+        <Popover anchor={anchor} label={label} onClose={() => setOpen(false)} align="end">
+          <SearchList
+            items={items}
+            label={t('settings.rotation.search')}
+            placeholder={t('settings.rotation.search')}
+            emptyText={t('settings.rotation.noMatch')}
+            loading={members.loading && !members.data && choices.length === 0}
+            onPick={(key) => {
+              setOpen(false)
+              if (!key) {
+                onChange(undefined)
+                return
+              }
+              void ensurePerson(key).then(() => onChange(key))
+            }}
+          />
+        </Popover>
+      ) : null}
+    </div>
+  )
+}
+
 export function RotationEditor({
   rotation,
   onChange,
@@ -239,6 +368,7 @@ export function RotationEditor({
 }) {
   const { t } = useI18n()
   const { people, personById, reloadPeople } = useAppData()
+  const ensurePerson = useEnsurePerson()
   const [adding, setAdding] = useState(false)
   const [resolving, setResolving] = useState(false)
   const anchor = useRef<HTMLButtonElement>(null)
@@ -262,39 +392,11 @@ export function RotationEditor({
   }, [pending, reloadPeople])
 
   const rotationKey = rotation.map((member) => member.personId).join(',')
-  const items = useMemo<SearchItem[]>(() => {
-    const inRotation = new Set(rotationKey.split(','))
-    const known = new Set(people.map((person) => person.slackUserId).filter(Boolean))
-    const fromPeople = people
-      .filter((person) => !inRotation.has(person.id) && !isNameless(person))
-      .map((person) => ({ id: person.id, name: person.name, avatarUrl: person.avatarUrl }))
-    const fromSlack = (members.data?.members ?? [])
-      .filter((member) => !known.has(member.slackUserId) && !inRotation.has(`slack:${member.slackUserId}`))
-      .map((member) => ({
-        id: `slack:${member.slackUserId}`,
-        name: member.name,
-        avatarUrl: member.avatarUrl,
-      }))
-    return [...fromPeople, ...fromSlack]
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((person) => ({
-        key: person.id,
-        text: person.name,
-        render: (
-          <>
-            <Avatar person={person} size="sm" />
-            <span className="option-name">{person.name}</span>
-          </>
-        ),
-      }))
-  }, [people, members.data, rotationKey])
+  const items = usePersonItems(rotationKey, members.data)
 
   const add = async (personId: string) => {
     setAdding(false)
-    if (!personById(personId)) {
-      await api('/people/resolve', { method: 'POST', body: { ids: [personId] } }).catch(() => undefined)
-      await reloadPeople()
-    }
+    await ensurePerson(personId)
     onChange([...rotation, { personId }])
   }
 

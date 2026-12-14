@@ -94,8 +94,11 @@ export function createDirectory(api: SlackApi, now: () => number = Date.now): Sl
       const ids = new Set<string>()
       for (const person of listPeople()) if (person.slackUserId && needsProfile(person)) ids.add(person.id)
       for (const board of listBoards())
-        for (const member of board.settings.rotation)
-          if (!getPerson(member.personId)) ids.add(member.personId)
+        for (const personId of [
+          ...board.settings.rotation.map((member) => member.personId),
+          ...board.settings.types.flatMap((type) => (type.ownerId ? [type.ownerId] : [])),
+        ])
+          if (!getPerson(personId)) ids.add(personId)
       const resolved = await resolve([...ids])
       return resolved.filter((person) => !needsProfile(person)).length
     },

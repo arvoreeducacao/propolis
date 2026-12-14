@@ -1,4 +1,5 @@
 import { getBoardOrThrow } from '../domain/boards.js'
+import { knowledgeIndex } from '../domain/knowledge.js'
 import { getPerson } from '../domain/people.js'
 import type { Activity, Request, RequestEvent, RequestEventName } from '../domain/types.js'
 import { eventAttachments, eventUnreadableFiles, mediaType, unreadableNote } from './attachments.js'
@@ -96,6 +97,14 @@ export function buildBriefing(event: RequestEvent): string {
       '',
       'Files shown in Slack that could not be read:',
       ...unreadable.map((file) => `- ${unreadableNote(file)}`),
+    )
+  }
+  const index = knowledgeIndex(board.id)
+  if (index.length > 0) {
+    lines.push(
+      '',
+      'Knowledge base of this board (search with search_knowledge, read with read_knowledge_document):',
+      ...index,
     )
   }
   return lines.join('\n')

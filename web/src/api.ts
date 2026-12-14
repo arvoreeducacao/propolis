@@ -94,6 +94,28 @@ export interface ApiToken {
 
 export type { Person }
 
+export interface KnowledgeSummary {
+  id: string
+  boardId: string
+  title: string
+  summary: string
+  chars: number
+  updatedBy?: string
+  updatedAt: string
+}
+
+export interface KnowledgeDocument {
+  id: string
+  boardId: string
+  title: string
+  summary: string
+  body: string
+  createdBy?: string
+  updatedBy?: string
+  createdAt: string
+  updatedAt: string
+}
+
 export class ApiError extends Error {
   status: number
   issues: string[]

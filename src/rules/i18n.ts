@@ -33,6 +33,9 @@ interface Messages {
   handoffToOwner(input: { id: string; title: string; diagnosis: string; links: string }): string
   agentFailed(input: { id: string; title: string; agent: string; reason: string; links: string }): string
   triageSkipped(agent: string, reason: string): string
+  groupWaiting(mention: string, days: number): string
+  groupOwnerAway(mention: string, owner: string, until: string): string
+  shortDate(day: string, month: string, year: string): string
 }
 
 function lines(...parts: (string | undefined | false)[]): string {
@@ -67,6 +70,11 @@ const en: Messages = {
     `Closed as resolved: the fix has been live for ${days} business days with no report of a problem. If something is still wrong, reply here.`,
   validatedCloseReason: (days) => `Fix live for ${days} business days with no reply from the requester`,
   stillNeeded: () => 'Is this request still needed? Reply here to keep it open.',
+  groupWaiting: (mention, days) =>
+    `${mention} this request has waited ${days === 1 ? '1 business day' : `${days} business days`} for the team with no answer. Can someone take it?`,
+  groupOwnerAway: (mention, owner, until) =>
+    `${mention} ${owner} owns this subject and is away until ${until}. Can someone take it?`,
+  shortDate: (day, month, year) => `${year}-${month}-${day}`,
   noticeRecord: (text) => `Automatic message sent to the thread: ${text}`,
   intakeOpened: (name) => `:memo: Request opened by *${name}*`,
   requestCreated: (id, url) => `Request ${id} created. Follow it here: <${url}|${id}>`,
@@ -120,6 +128,11 @@ const ptBR: Messages = {
     `Encerrado como resolvido: a correção está no ar há ${days} dias úteis sem aviso de problema. Se algo ainda estiver errado, responda aqui.`,
   validatedCloseReason: (days) => `Correção no ar há ${days} dias úteis sem retorno de quem pediu`,
   stillNeeded: () => 'Este pedido ainda é necessário? Responda aqui para mantê-lo aberto.',
+  groupWaiting: (mention, days) =>
+    `${mention} este pedido espera o time há ${days === 1 ? '1 dia útil' : `${days} dias úteis`} sem resposta. Alguém pode assumir?`,
+  groupOwnerAway: (mention, owner, until) =>
+    `${mention} ${owner} cuida deste assunto e está fora até ${until}. Alguém pode assumir?`,
+  shortDate: (day, month) => `${day}/${month}`,
   noticeRecord: (text) => `Mensagem automática enviada na conversa: ${text}`,
   intakeOpened: (name) => `:memo: Pedido aberto por *${name}*`,
   requestCreated: (id, url) => `Pedido ${id} criado. Acompanhe aqui: <${url}|${id}>`,

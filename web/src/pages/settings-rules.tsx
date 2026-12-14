@@ -159,6 +159,67 @@ function TimeZonePicker({ value, onChange }: { value?: string; onChange: (zone?:
   )
 }
 
+const DEFAULT_ESCALATION_DAYS = 1
+
+function EscalationRow({ rules, onChange }: { rules: Rules; onChange: (patch: Partial<Rules>) => void }) {
+  const { t, plural } = useI18n()
+  const escalation = rules.escalation
+  const [mention, setMention] = useState(escalation?.slackMention ?? '')
+  const [days, setDays] = useState(escalation?.afterBusinessDays ?? DEFAULT_ESCALATION_DAYS)
+  const enabled = Boolean(escalation?.slackMention)
+  const title = t('settings.rules.escalation')
+
+  const save = (nextMention: string, nextDays: number) => {
+    const slackMention = nextMention.trim()
+    onChange({ escalation: slackMention ? { slackMention, afterBusinessDays: nextDays } : undefined })
+  }
+
+  return (
+    <div className={`row rule-row escalation-row ${enabled ? '' : 'off'}`}>
+      <span className="row-icon">
+        <Icon name="at" size={15} />
+      </span>
+      <div>
+        <div className="row-title">{title}</div>
+        <div className="row-sub rule-text">
+          <Template
+            template={plural('settings.rules.escalationText', days)}
+            slots={{
+              days: (
+                <NumberInput
+                  label={`${title}: ${t('settings.rules.businessDays')}`}
+                  enabled
+                  value={days}
+                  min={1}
+                  max={10}
+                  onChange={(value) => {
+                    setDays(value)
+                    save(mention, value)
+                  }}
+                />
+              ),
+            }}
+          />
+        </div>
+      </div>
+      <input
+        className="input mono escalation-input"
+        aria-label={t('settings.rules.escalationId')}
+        title={t('settings.rules.escalationId')}
+        placeholder="S0123456789"
+        spellCheck={false}
+        autoComplete="off"
+        value={mention}
+        onChange={(event) => {
+          const next = event.target.value.trim()
+          setMention(next)
+          save(next, days)
+        }}
+      />
+    </div>
+  )
+}
+
 export function RulesSection({ rules, onChange }: { rules: Rules; onChange: (patch: Partial<Rules>) => void }) {
   const { t } = useI18n()
   const nudge = rules.nudgeAfterDays !== undefined
@@ -264,6 +325,7 @@ export function RulesSection({ rules, onChange }: { rules: Rules; onChange: (pat
       >
         {t('settings.rules.closeNoticeText')}
       </RuleRow>
+      <EscalationRow rules={rules} onChange={onChange} />
       <div className="row">
         <span className="row-icon">
           <Icon name="globe" size={15} />

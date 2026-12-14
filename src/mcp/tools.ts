@@ -7,6 +7,13 @@ import {
   requestApproval,
 } from '../domain/approvals.js'
 import { listBoards } from '../domain/boards.js'
+import {
+  getKnowledgeDocument,
+  listKnowledgeDocuments,
+  readKnowledgePage,
+  searchKnowledge,
+  searchTerms,
+} from '../domain/knowledge.js'
 import { getPerson, personIdForSlackUser, slackUserIdOf } from '../domain/people.js'
 import {
   addInternalNote,
@@ -475,4 +482,44 @@ export function getApprovalTool(
     decided_by: personSummary(approval.decidedBy),
     decided_at: approval.decidedAt ?? null,
   }
+}
+
+function knowledgeBoard(token: ApiToken, reference: string | undefined): Board {
+  const wanted = reference ?? token.boardId
+  if (!wanted) throw new ToolError('send board: this token is not tied to one board')
+  return resolveBoard(token, wanted)
+}
+
+export function searchKnowledgeTool(
+  token: ApiToken,
+  input: { query: string; board?: string },
+): Record<string, unknown> {
+  const board = knowledgeBoard(token, input.board)
+  if (listKnowledgeDocuments(board.id).length === 0) {
+    return { found: false, reason: `the board ${board.id} has no knowledge documents` }
+  }
+  if (searchTerms(input.query).length === 0) {
+    return { found: false, reason: 'the query has no searchable words: use the main words of the question' }
+  }
+  const results = searchKnowledge(board.id, input.query)
+  if (results.length === 0) {
+    return {
+      found: false,
+      reason: 'nothing in the knowledge base matches: try other words or read a document by id',
+    }
+  }
+  return { found: true, results }
+}
+
+export function readKnowledgeDocumentTool(
+  token: ApiToken,
+  input: { document_id: string; part?: number },
+): Record<string, unknown> {
+  const document = getKnowledgeDocument(input.document_id)
+  if (!document) throw new ToolError(`knowledge document not found: ${input.document_id}`)
+  assertBoardAllowed(token, document.boardId)
+  const page = readKnowledgePage(document, input.part ?? 1)
+  if (!page) throw new ToolError(`part ${input.part} does not exist in this document`)
+  const { id, ...rest } = page
+  return { found: true, documentId: id, ...rest, updatedAt: document.updatedAt }
 }

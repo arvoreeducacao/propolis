@@ -126,6 +126,11 @@ export function createBoltApi(client: App['client']): SlackApi {
         ...(file.mimetype ? { mimetype: file.mimetype } : {}),
         ...(file.size !== undefined ? { size: file.size } : {}),
         ...(file.mode ? { mode: file.mode } : {}),
+        ...(file.filetype ? { filetype: file.filetype } : {}),
+        ...(file.subject ? { subject: file.subject } : {}),
+        ...(file.plain_text ? { plain_text: file.plain_text } : {}),
+        ...(file.preview_plain_text ? { preview_plain_text: file.preview_plain_text } : {}),
+        ...(file.from ? { from: file.from as SlackFile['from'] } : {}),
       }
     },
     async updateMessage(input) {

@@ -7,6 +7,7 @@ import { detectLocale, I18nProvider, useI18n } from './i18n.js'
 import { BoardPage, BoardSkeleton } from './pages/board.js'
 import { InitiativeTaskPage } from './pages/initiative-task.js'
 import { InitiativePage, InitiativesIndex } from './pages/initiatives.js'
+import { KnowledgeDocumentPage, KnowledgePage } from './pages/knowledge.js'
 import { ArchivePage, MinePage } from './pages/lists.js'
 import { NewRequestPage } from './pages/new-request.js'
 import { RequestPage } from './pages/request.js'
@@ -135,6 +136,10 @@ function Routes() {
   const [first, second, third, fourth] = segments
   if (first === 'b' && second && third === 'settings') return <SettingsPage key={second} boardId={second} />
   if (first === 'b' && second && !third) return <BoardPage key={second} boardId={second} />
+  if (first === 'b' && second && third === 'knowledge' && !fourth)
+    return <KnowledgePage key={second} boardId={second} />
+  if (first === 'b' && second && third === 'knowledge' && fourth && segments.length === 4)
+    return <KnowledgeDocumentPage key={`${second}/${fourth}`} boardId={second} documentId={fourth} />
   if (first === 'r' && second && !third) return <RequestPage key={second} requestId={second} />
   if (first === 'b' && second && third === 'new') return <NewRequestPage key={second} boardId={second} />
   if (first === 'new' && !second) return <NewRequestPage />

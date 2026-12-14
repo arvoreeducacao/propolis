@@ -34,7 +34,8 @@ export function mayApprove(boardId: string, personId: string | undefined): boole
   const settings = getBoard(boardId)?.settings
   if (!settings) return false
   const rotation = (settings.rotation ?? []).some((member) => member.personId === personId)
-  return rotation || (settings.rules?.operators ?? []).includes(personId)
+  const typeOwner = (settings.types ?? []).some((type) => type.ownerId === personId)
+  return rotation || typeOwner || (settings.rules?.operators ?? []).includes(personId)
 }
 
 function text(data: Record<string, unknown>, key: string): string | undefined {

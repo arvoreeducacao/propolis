@@ -4,7 +4,7 @@ One Node process with a SQLite file, or a PostgreSQL database when `DATABASE_URL
 
 | Module | Path | Role |
 |---|---|---|
-| Domain | `src/domain` | Boards, requests, activities, people, API tokens, the event bus |
+| Domain | `src/domain` | Boards, requests, activities, people, API tokens, the knowledge base, the event bus |
 | HTTP | `src/server` | Hono app, the JSON API used by the web UI |
 | Web | `web` | React UI: boards, request page, board settings, sign-in |
 | Auth | `src/auth` | Sign in with Slack (OpenID Connect plus user scopes), sessions |
@@ -63,7 +63,7 @@ Calls older than five minutes are rejected. An empty answer means the agent chos
 - `output`, the default: the answer is posted to the request thread as the agent.
 - `tool`: the agent speaks to the requester only by calling the `reply_to_request` MCP tool, with the agent voice, Markdown and the same Slack name and picture. The answer of the turn is never posted; when it is not empty it becomes an internal note by the agent. A turn without a `reply_to_request` call is silence, not a failure. Files the agent cites in the answer go to its last reply of that turn (replies at or after the response `created_at`); without a reply they are listed in an internal note and not sent. `response.failed` and `answer.failed` work the same in both modes.
 
-MCP tools: `create_request`, `get_request`, `comment_request`, `reply_to_request`, `classify_request`, `update_request_status`, `list_requests`, `handoff_request`, `assign_request`, `start_work`, `link_pull_request`, `send_for_validation`, `close_request`, `mark_duplicate`, `request_approval`, `get_approval`.
+MCP tools: `create_request`, `get_request`, `comment_request`, `reply_to_request`, `classify_request`, `update_request_status`, `list_requests`, `handoff_request`, `assign_request`, `start_work`, `link_pull_request`, `send_for_validation`, `close_request`, `mark_duplicate`, `request_approval`, `get_approval`, `search_knowledge`, `read_knowledge_document`.
 
 ## Approvals
 

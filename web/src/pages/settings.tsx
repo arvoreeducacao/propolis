@@ -11,7 +11,7 @@ import { Link, useRouter } from '../router.js'
 import { AgentSection } from './settings-agent.js'
 import { FieldsSection } from './settings-fields.js'
 import { RulesSection } from './settings-rules.js'
-import { ChannelPicker, RotationEditor } from './settings-slack.js'
+import { ChannelPicker, PersonPicker, RotationEditor } from './settings-slack.js'
 import { TokensSheet } from './tokens-sheet.js'
 
 type Settings = Board['settings']
@@ -231,7 +231,7 @@ export function SettingsPage({ boardId }: { boardId: string }) {
         <Section title={t('settings.types.title')} hint={t('settings.types.hint')}>
           <div className="list">
             {settings.types.map((type, index) => (
-              <div className="row edit-row" key={type.key}>
+              <div className="row edit-row type-row" key={type.key}>
                 <SwatchPicker
                   value={type.color}
                   label={`${t('settings.types.color')}: ${type.label}`}
@@ -255,9 +255,23 @@ export function SettingsPage({ boardId }: { boardId: string }) {
                     })
                   }
                 />
+                <PersonPicker
+                  value={type.ownerId}
+                  label={`${t('settings.types.owner')}: ${type.label}`}
+                  emptyLabel={t('settings.types.noOwner')}
+                  onChange={(ownerId) =>
+                    patchSettings({
+                      types: settings.types.map((item, position) => {
+                        if (position !== index) return item
+                        const { ownerId: _previous, ...rest } = item
+                        return ownerId ? { ...rest, ownerId } : rest
+                      }),
+                    })
+                  }
+                />
                 <button
                   type="button"
-                  className="icon-button"
+                  className="icon-button type-remove"
                   aria-label={`${t('common.remove')}: ${type.label}`}
                   onClick={() =>
                     patchSettings({ types: settings.types.filter((_, position) => position !== index) })
