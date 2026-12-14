@@ -24,6 +24,7 @@ import {
 import type { Board, Priority, Request, Stage } from '../domain/types.js'
 import { sendApproval } from '../notify.js'
 import { markAwaitingValidation } from '../rules/marks.js'
+import { MAX_TITLE_LENGTH } from '../slack/text.js'
 
 export class ToolError extends Error {}
 
@@ -114,18 +115,24 @@ export function createRequestTool(
 
 export function classifyRequestTool(
   token: ApiToken,
-  input: { id: string; type?: string; priority?: Priority; fields?: Record<string, string> },
+  input: { id: string; title?: string; type?: string; priority?: Priority; fields?: Record<string, string> },
   actor?: Actor,
 ): Record<string, unknown> {
   const request = requireRequest(token, input.id)
   const board = listBoards().find((candidate) => candidate.id === request.boardId) as Board
-  if (!input.type && !input.priority && Object.keys(input.fields ?? {}).length === 0) {
-    throw new ToolError('nothing to change: send type, priority or fields')
+  const title = input.title?.trim()
+  if (input.title !== undefined && !title) throw new ToolError('title is empty')
+  if (title && Array.from(title).length > MAX_TITLE_LENGTH) {
+    throw new ToolError(`title is longer than ${MAX_TITLE_LENGTH} characters`)
+  }
+  if (!title && !input.type && !input.priority && Object.keys(input.fields ?? {}).length === 0) {
+    throw new ToolError('nothing to change: send title, type, priority or fields')
   }
   validateInput(board, input)
   return summarize(
     updateDetails({
       requestId: request.id,
+      title,
       type: input.type,
       priority: input.priority,
       fields: input.fields,
