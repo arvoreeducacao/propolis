@@ -201,6 +201,19 @@ describe('mcp server', () => {
     expect(activities).toContain('fields_changed')
   })
 
+  it('retitles a request whose title came from a form label', async () => {
+    const created = await tool(token, 'create_request', { board: 'tech', title: 'Request title:' })
+    const id = JSON.parse(created.text).id as string
+    const retitled = await tool(token, 'classify_request', { id, title: '  Add the Fuvest books  ' })
+    expect(retitled.isError).toBeFalsy()
+    expect(JSON.parse(retitled.text)).toMatchObject({ title: 'Add the Fuvest books' })
+    const blank = await tool(token, 'classify_request', { id, title: '   ' })
+    expect(blank.isError).toBe(true)
+    const long = await tool(token, 'classify_request', { id, title: 'x'.repeat(81) })
+    expect(long.isError).toBe(true)
+    expect(JSON.parse((await tool(token, 'get_request', { id })).text).title).toBe('Add the Fuvest books')
+  })
+
   it('limits a board token to its board', async () => {
     const other = createRequest({ boardId: 'it', title: 'Laptop', requesterId: 'slack:U2' })
     expect((await tool(scoped, 'get_request', { id: other.id })).isError).toBe(true)

@@ -162,9 +162,10 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
     'classify_request',
     {
       description:
-        'Set the type, priority or custom fields of a request. Values must match what the board defines; fields not sent keep their value.',
+        'Set the title, type, priority or custom fields of a request. Values must match what the board defines; fields not sent keep their value.',
       inputSchema: {
         id: z.string().describe('Request id'),
+        title: z.string().optional().describe('Short title for the request, up to 80 characters'),
         type: z.string().optional().describe('Request type key defined by the board'),
         priority: z.enum(['high', 'medium', 'low']).optional().describe('Priority'),
         fields: z.record(z.string(), z.string()).optional().describe('Custom field values by field key'),
