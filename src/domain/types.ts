@@ -21,6 +21,7 @@ export interface RequestType {
   key: string
   label: string
   color: string
+  ownerId?: string
 }
 
 export interface BoardSlackApp {
@@ -84,6 +85,12 @@ export interface BoardRules {
   workHours?: { start: number; end: number }
   escalateAfterDays?: number
   operators?: string[]
+  escalation?: BoardEscalation
+}
+
+export interface BoardEscalation {
+  slackMention: string
+  afterBusinessDays?: number
 }
 
 export interface BoardIntake {

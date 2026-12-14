@@ -2,6 +2,7 @@ import { getBoard } from '../domain/boards.js'
 import { assignOwner, changeStage, getRequest } from '../domain/requests.js'
 import type { Board, RequestEvent } from '../domain/types.js'
 import { pickNextMember } from './decisions.js'
+import { awayUntilOf, mentionGroupForAwayOwner } from './group-mention.js'
 import { addMark, latestMarkRule } from './marks.js'
 
 const ROTATION_PREFIX = 'rotation:'
@@ -25,7 +26,22 @@ export function takeFromRotation(
 ): string | undefined {
   const request = getRequest(requestId)
   if (!request || request.ownerId || request.stage === 'done') return undefined
-  const rotation = getBoard(request.boardId)?.settings.rotation ?? []
+  const board = getBoard(request.boardId)
+  const typeOwner = board?.settings.types.find((type) => type.key === request.type)?.ownerId
+  if (board && typeOwner) {
+    const awayUntil = awayUntilOf(board, typeOwner, now)
+    if (!awayUntil) {
+      assignOwner({ requestId: request.id, ownerId: typeOwner, origin: 'system', reason })
+      return typeOwner
+    }
+    if (board.settings.rules.escalation) {
+      mentionGroupForAwayOwner(request.id, board, typeOwner, awayUntil, now).catch((error: unknown) =>
+        console.error(`could not mention the group on ${request.id}`, error),
+      )
+      return undefined
+    }
+  }
+  const rotation = board?.settings.rotation ?? []
   if (rotation.length === 0) return undefined
   const stateKey = `board:${request.boardId}`
   const lastRule = latestMarkRule(stateKey, ROTATION_PREFIX)

@@ -6,10 +6,12 @@ import {
   getBoard,
 } from '../domain/boards.js'
 import {
+  findPersonByEmail,
   findPersonBySlackId,
   getPerson,
   listPeople,
   needsProfile,
+  upsertEmailPerson,
   upsertSlackPerson,
 } from '../domain/people.js'
 import {
@@ -35,10 +37,15 @@ import {
   blockImages,
   blocksText,
   convertMentions,
+  emailFileOf,
+  emailSender,
+  emailSubject,
   escapeSlackText,
   extractMentionIds,
   ignoreReason,
   isAcceptedBotPost,
+  isEmailFile,
+  isEmailPost,
   isThreadReply,
   quoteForSlack,
   type SlackFile,
@@ -297,7 +304,64 @@ export function createHandlers(deps: HandlerDeps) {
     })
   }
 
+  async function emailIntake(event: SlackMessageEvent, boardId: string): Promise<void> {
+    const original = emailFileOf(event) as SlackFile
+    const email = await lookUpFile(
+      { ...original, file_access: original.file_access ?? 'check_file_info' },
+      boardId,
+    )
+    const { address, name } = emailSender({ ...original, ...email, from: email.from ?? original.from })
+    const sender = address ? (name ? `${name} <${address}>` : address) : (name ?? messages.untitled)
+    const requesterId = address
+      ? (findPersonByEmail(address) ?? upsertEmailPerson({ email: address, name: name ?? address })).id
+      : event.user
+        ? await ensurePerson(event.user)
+        : upsertEmailPerson({ email: 'unknown@email.invalid', name: sender }).id
+    const subject = emailSubject(email.subject ?? original.subject)
+    const body = (
+      email.plain_text ??
+      original.plain_text ??
+      email.preview_plain_text ??
+      original.preview_plain_text ??
+      ''
+    ).trim()
+    const resolved = await resolveFiles(
+      { ...event, files: (event.files ?? []).filter((file) => !isEmailFile(file)) },
+      boardId,
+    )
+    const files = toAttachments(resolved.files, event)
+    const description = [
+      messages.emailFrom(sender),
+      subject,
+      body,
+      ...files.map((file) => messages.attachmentLine(file.name, file.url)),
+      ...unreadableLines(resolved.unreadable),
+    ]
+      .filter((part) => part.length > 0)
+      .join('\n\n')
+    if (findRequestBySlackThread(event.channel, event.ts)) return
+    const request = createRequest({
+      boardId,
+      title: titleFromText(subject || body, messages.untitled),
+      description,
+      requesterId,
+      slack: { channel: event.channel, threadTs: event.ts, source: 'channel' },
+      attachments: files,
+      origin: 'slack',
+    })
+    await confirm(
+      event.channel,
+      event.ts,
+      messages.requestCreated(request.id, `${baseUrl}/r/${request.id}`),
+      senderFor(boardId),
+    )
+  }
+
   async function intake(event: SlackMessageEvent, boardId: string, source: 'channel' | 'dm'): Promise<void> {
+    if (source === 'channel' && isEmailPost(event)) {
+      await emailIntake(event, boardId)
+      return
+    }
     const token = boardBotToken(boardId)
     const requesterId = await ensurePerson(event.user as string)
     const text = await plainText(blocksText(event.blocks) || event.text || '')
@@ -462,8 +526,22 @@ export function createHandlers(deps: HandlerDeps) {
     return accepted.length > 0 && isAcceptedBotPost(event, accepted)
   }
 
+  function acceptsEmailPost(event: SlackMessageEvent): boolean {
+    return (
+      event.channel_type !== 'im' &&
+      isEmailPost(event) &&
+      findBoardBySlackChannel(event.channel) !== undefined
+    )
+  }
+
   async function onMessage(event: SlackMessageEvent): Promise<void> {
-    if (ignoreReason(event, deps.botUserId, { acceptBot: acceptsBotPost(event) })) return
+    if (
+      ignoreReason(event, deps.botUserId, {
+        acceptBot: acceptsBotPost(event),
+        acceptEmail: acceptsEmailPost(event),
+      })
+    )
+      return
     try {
       if (isThreadReply(event)) await handleReply(event)
       else if (event.channel_type === 'im') await handleDirect(event)

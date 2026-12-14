@@ -20,8 +20,10 @@ import {
   linkPullRequestTool,
   listRequestsTool,
   markDuplicateTool,
+  readKnowledgeDocumentTool,
   replyToRequestTool,
   requestApprovalTool,
+  searchKnowledgeTool,
   sendForValidationTool,
   startWorkTool,
   ToolError,
@@ -257,6 +259,40 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
       },
     },
     (input) => run(() => getApprovalTool(token, input)),
+  )
+  server.registerTool(
+    'search_knowledge',
+    {
+      description:
+        "Search the board's knowledge base, the documents the team keeps up to date (FAQ, standard answers, commercial rules). Search before any factual answer that the request data does not give. Returns up to 4 excerpts with the document id; read the whole document with read_knowledge_document when the excerpt is not enough.",
+      inputSchema: {
+        query: z
+          .string()
+          .min(1)
+          .max(500)
+          .describe('The main words of the question, in the language of the documents'),
+        board: z
+          .string()
+          .optional()
+          .describe('Board id or prefix; only needed when the token is not tied to one board'),
+      },
+    },
+    (input) => run(() => searchKnowledgeTool(token, input)),
+  )
+  server.registerTool(
+    'read_knowledge_document',
+    {
+      description:
+        'Read one document of the board knowledge base by id, in pages of 6000 characters. When the result has nextPart, call again with that part to read the rest.',
+      inputSchema: {
+        document_id: z
+          .string()
+          .min(1)
+          .describe('Document id, from search_knowledge or the knowledge index of the request notice'),
+        part: z.number().int().min(1).optional().describe('Page to read, default 1'),
+      },
+    },
+    (input) => run(() => readKnowledgeDocumentTool(token, input)),
   )
   if (!token.boardId) registerInitiativeTools(server, actor)
   return server

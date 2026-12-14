@@ -15,6 +15,7 @@ import {
   stalledForOperators,
   workWindowOf,
 } from './decisions.js'
+import { runGroupMentions } from './group-mention.js'
 import { messages } from './i18n.js'
 import { addMark, awaitsValidation, latestMark } from './marks.js'
 import { announceHandoff, notifyOwnerOfAssignment } from './notices.js'
@@ -122,7 +123,7 @@ export async function runRulesTick(now: Date = new Date()): Promise<void> {
   for (const board of listBoards()) {
     const window = workWindowOf(board.settings.rules)
     if (!inWorkWindow(now, timeZoneOf(board), window.start, window.end)) continue
-    for (const run of [runNudges, runAutoClose, runStillNeeded]) {
+    for (const run of [runNudges, runAutoClose, runStillNeeded, runGroupMentions]) {
       try {
         await run(board, now)
       } catch (error) {

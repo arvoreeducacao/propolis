@@ -206,5 +206,31 @@ export function migrations(dialect: Dialect): string[] {
   CREATE INDEX milestones_due ON milestones (due_on);
   `,
     ORDERED_RULE_MARKS[dialect],
+    `
+  CREATE TABLE knowledge_documents (
+    id TEXT PRIMARY KEY,
+    board_id TEXT NOT NULL REFERENCES boards(id),
+    title TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL,
+    created_by TEXT,
+    updated_by TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX knowledge_documents_board ON knowledge_documents (board_id);
+  CREATE TABLE knowledge_revisions (
+    id ${identity},
+    document_id TEXT NOT NULL,
+    board_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    title TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL,
+    actor_id TEXT,
+    at TEXT NOT NULL
+  );
+  CREATE INDEX knowledge_revisions_document ON knowledge_revisions (document_id, id);
+  `,
   ]
 }

@@ -2,6 +2,7 @@ import type { Resolution } from '../domain/types.js'
 
 export interface Messages {
   untitled: string
+  emailFrom(sender: string): string
   requestCreated(id: string, url: string): string
   requestClosed(resolution: Resolution | undefined, actorName: string | undefined): string
   directMessagesDisabled: string
@@ -72,6 +73,7 @@ const resolutionPt: Record<Resolution, string> = {
 
 const english: Messages = {
   untitled: 'Untitled request',
+  emailFrom: (sender) => `Sent by e-mail by ${sender}. The sender does not see this thread.`,
   requestCreated: (id, url) => `Request ${id} created. Follow it here: <${url}|${id}>`,
   requestClosed: (resolution, actorName) =>
     `This request was ${resolutionEn[resolution ?? 'resolved']}${actorName ? ` by ${actorName}` : ''}.`,
@@ -125,6 +127,7 @@ const english: Messages = {
 
 const portuguese: Messages = {
   untitled: 'Pedido sem título',
+  emailFrom: (sender) => `Chegou por e-mail de ${sender}. Quem mandou não vê esta conversa.`,
   requestCreated: (id, url) => `Pedido ${id} criado. Acompanhe aqui: <${url}|${id}>`,
   requestClosed: (resolution, actorName) =>
     `Este pedido foi ${resolutionPt[resolution ?? 'resolved']}${actorName ? ` por ${actorName}` : ''}.`,

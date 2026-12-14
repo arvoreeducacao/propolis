@@ -10,6 +10,17 @@ export interface SlackFile {
   size?: number
   file_access?: string
   mode?: string
+  filetype?: string
+  subject?: string
+  plain_text?: string
+  preview_plain_text?: string
+  from?: SlackEmailAddress[]
+}
+
+export interface SlackEmailAddress {
+  address?: string
+  name?: string
+  original?: string
 }
 
 export interface SlackBlockText {
@@ -182,13 +193,39 @@ export function isAcceptedBotPost(event: SlackMessageEvent, acceptedBots: readon
   return [event.user, event.bot_id].some((id) => id !== undefined && acceptedBots.includes(id))
 }
 
+export function isEmailFile(file: SlackFile): boolean {
+  return file.mode === 'email' || file.filetype === 'email'
+}
+
+export function emailFileOf(event: Pick<SlackMessageEvent, 'files'>): SlackFile | undefined {
+  return event.files?.find(isEmailFile)
+}
+
+export function isEmailPost(event: SlackMessageEvent): boolean {
+  return !isThreadReply(event) && emailFileOf(event) !== undefined
+}
+
+const REPLY_PREFIX = /^\s*((re|res|fw|fwd|enc|tr)\s*:\s*)+/i
+
+export function emailSubject(subject: string | undefined): string {
+  return (subject ?? '').replace(REPLY_PREFIX, '').trim()
+}
+
+export function emailSender(file: SlackFile): { address?: string; name?: string } {
+  const sender = file.from?.[0]
+  const address = sender?.address?.trim().toLowerCase() || undefined
+  const name = sender?.name?.trim() || undefined
+  return { address, name }
+}
+
 export type IgnoreReason = 'bot' | 'self' | 'no_user' | 'subtype' | 'empty'
 
 export function ignoreReason(
   event: SlackMessageEvent,
   botUserId: string | undefined,
-  options: { acceptBot?: boolean } = {},
+  options: { acceptBot?: boolean; acceptEmail?: boolean } = {},
 ): IgnoreReason | undefined {
+  if (options.acceptEmail === true && isEmailPost(event)) return undefined
   const acceptBot = options.acceptBot === true
   if (event.bot_id && !acceptBot) return 'bot'
   if (!event.user) return 'no_user'

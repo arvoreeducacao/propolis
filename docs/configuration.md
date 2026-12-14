@@ -168,6 +168,37 @@ Direct messages to the main app never land on a board with its own app. The boar
 - The morning nudge lists each stalled request with a **Resolve** button and, when the rotation has more than one person, a **Pass** button that hands the request to the next person in the rotation. Only the owner or an operator can use them. The Slack app needs interactivity on.
 - `rules.operators` (person ids) and `rules.escalateAfterDays`: requests stalled that long also go to the operators in their morning nudge.
 
+## Owner by type
+
+Each request type can name an owner (`types[].ownerId`, a person id). When the board gives a request an owner (on creation, or on handoff and agent failure on a board with an agent), a request of that type goes to its owner. Types without an owner, and requests without a type, use the rotation. When the owner is away (their `awayUntil` in the rotation is in the future) and the board has `rules.escalation`, the request stays without an owner and the group is mentioned in the thread; without `rules.escalation`, the rotation picks someone else. Type owners count as the board team for approvals.
+
+## Mention a group in the thread
+
+```json
+"rules": { "escalation": { "slackMention": "S0123456789", "afterBusinessDays": 1 } }
+```
+
+`slackMention` is a Slack user group id (`S…`) or a person id (`U…`). The board mentions it in the request thread:
+
+- when a request waits on the team for `afterBusinessDays` business days (default 1) without an answer. The wait starts at the handoff on a board with an agent, at creation on a board without one, and again at the first message of the requester after the last team answer. A request waiting on the requester, or whose last message is from the team, does not count. Each wait is mentioned once.
+- right away, when the owner of the request type is away.
+
+The mention goes out during work hours and is recorded as a team note.
+
+## E-mail sent to the board channel
+
+A Slack channel can get its own e-mail address (channel details, Integrations, Send emails to this channel). Every e-mail that arrives in a board channel opens a request: the subject (without `Re:`, `Fwd:` and similar prefixes) is the title, the sender becomes the requester by e-mail address, and the description says the request came by e-mail and that the sender does not see the thread. No board setting is needed. To bring a shared mailbox in, forward it to the channel address.
+
+## Knowledge base
+
+Each board has a knowledge base: documents with a title, a one-line summary and a text body, edited by people on the board page (Knowledge base) and kept with a revision row for every change. The board agent reads it on demand:
+
+- Every notice to the agent ends with an index of the board documents (id, title and summary, up to 40).
+- `search_knowledge` finds up to 4 excerpts by the main words of a question, ignoring accents and plurals.
+- `read_knowledge_document` reads a document by id in pages of 6000 characters.
+
+A token tied to a board reads only that board's documents.
+
 ## Intake from other systems
 
 A board can take requests from another system, such as a help desk or a CRM, without that system learning the Própolis API. Each entry in `settings.intakes` is one caller:
