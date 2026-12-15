@@ -3,6 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
+import { bearerChallenge, personForAccessToken } from '../auth/mcp-oauth.js'
 import type { Config } from '../config.js'
 import { type ApiToken, verifyApiToken } from '../domain/api-tokens.js'
 import { findPersonByEmail, upsertEmailPerson } from '../domain/people.js'
@@ -297,6 +298,13 @@ export function authenticate(
       actor: actorFrom(headers),
     }
   }
+  const person = personForAccessToken(raw)
+  if (person) {
+    return {
+      token: { id: `oauth:${person.id}`, name: person.name, createdAt: person.createdAt },
+      actor: { personId: person.id, name: person.name },
+    }
+  }
   const token = verifyApiToken(raw)
   return token ? { token } : undefined
 }
@@ -306,13 +314,14 @@ function bearer(header: string | undefined): string | undefined {
   return match?.[1]
 }
 
-export function mcpRoutes(_config: Config): Hono {
+export function mcpRoutes(config: Config): Hono {
   const app = new Hono()
+  const challenge = bearerChallenge((config.baseUrl ?? '').replace(/\/$/, ''))
   app.all('*', async (c) => {
     const auth = authenticate(c.req.header('authorization'), c.req.raw.headers)
     if (!auth) {
       return c.json({ jsonrpc: '2.0', error: { code: -32001, message: 'Unauthorized' }, id: null }, 401, {
-        'www-authenticate': 'Bearer',
+        'www-authenticate': challenge,
       })
     }
     const server = createMcpServer(auth.token, auth.actor)

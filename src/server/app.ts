@@ -4,6 +4,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 import { agentWebhookRoutes } from '../agents/webhook.js'
 import { googleRoutes } from '../auth/google-routes.js'
+import { mcpOAuthRoutes } from '../auth/mcp-oauth.js'
 import { authRoutes } from '../auth/routes.js'
 import type { Config } from '../config.js'
 import { intakePathRoutes, intakeRoutes } from '../intake/routes.js'
@@ -15,6 +16,7 @@ export function createApp(config: Config): Hono {
   const app = new Hono()
   app.get('/healthz', (c) => c.text('ok'))
   app.route('/', googleRoutes(config))
+  app.route('/', mcpOAuthRoutes(config))
   app.route('/auth', authRoutes(config))
   app.route('/api/intake', intakeRoutes(config))
   app.route('/api', apiRoutes(config))
@@ -29,7 +31,7 @@ export function createApp(config: Config): Hono {
     app.get('*', (c) => {
       const path = c.req.path
       if (
-        ['/api', '/auth', '/mcp', '/webhooks'].some(
+        ['/api', '/auth', '/mcp', '/webhooks', '/oauth', '/.well-known'].some(
           (prefix) => path === prefix || path.startsWith(`${prefix}/`),
         )
       ) {
