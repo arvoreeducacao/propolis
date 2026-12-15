@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { agentEndpointIssue } from '../agents/endpoint-guard.js'
-import { MAX_KNOWLEDGE_BODY, MAX_KNOWLEDGE_SUMMARY, MAX_KNOWLEDGE_TITLE } from '../domain/knowledge.js'
 import { STAGES } from '../domain/types.js'
 import { isSecretEnvName, SECRET_ENV_PREFIXES, type SecretEnvKind } from '../secret-env.js'
 
@@ -235,14 +234,4 @@ export const tokenSchema = z.object({
 
 export const resolvePeopleSchema = z.object({
   ids: z.array(z.string().min(1).max(120)).min(1).max(100),
-})
-
-export const knowledgeDocumentSchema = z.object({
-  title: z.string().trim().min(1).max(MAX_KNOWLEDGE_TITLE),
-  summary: z.string().max(MAX_KNOWLEDGE_SUMMARY).optional(),
-  body: z
-    .string()
-    .min(1)
-    .max(MAX_KNOWLEDGE_BODY)
-    .refine((value) => value.trim().length > 0, 'body is empty'),
 })

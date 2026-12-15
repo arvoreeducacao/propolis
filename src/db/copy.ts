@@ -16,11 +16,9 @@ export const COPY_ORDER = [
   'initiative_task_requests',
   'initiative_task_events',
   'milestones',
-  'knowledge_documents',
-  'knowledge_revisions',
 ] as const
 
-const IDENTITY_TABLES = ['activities', 'initiative_task_events', 'rule_marks', 'knowledge_revisions'] as const
+const IDENTITY_TABLES = ['activities', 'initiative_task_events', 'rule_marks'] as const
 const MAX_PARAMS_PER_INSERT = 30_000
 const MAX_ROWS_PER_INSERT = 500
 

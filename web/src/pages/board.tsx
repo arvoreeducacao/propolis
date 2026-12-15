@@ -134,15 +134,6 @@ export function BoardPage({ boardId }: { boardId: string }) {
           />
           <kbd>/</kbd>
         </label>
-        <Link
-          to={`/b/${encodeURIComponent(board.id)}/knowledge`}
-          className="button small knowledge-link"
-          aria-label={t('board.knowledge')}
-          title={t('board.knowledge')}
-        >
-          <Icon name="book" size={15} />
-          <span className="knowledge-link-label">{t('board.knowledge')}</span>
-        </Link>
         <Link to={`/b/${encodeURIComponent(board.id)}/settings`} className="button small">
           <Icon name="gear" size={15} />
           {t('board.configure')}

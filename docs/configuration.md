@@ -189,16 +189,6 @@ The mention goes out during work hours and is recorded as a team note.
 
 A Slack channel can get its own e-mail address (channel details, Integrations, Send emails to this channel). Every e-mail that arrives in a board channel opens a request: the subject (without `Re:`, `Fwd:` and similar prefixes) is the title, the sender becomes the requester by e-mail address, and the description says the request came by e-mail and that the sender does not see the thread. No board setting is needed. To bring a shared mailbox in, forward it to the channel address.
 
-## Knowledge base
-
-Each board has a knowledge base: documents with a title, a one-line summary and a text body, edited by people on the board page (Knowledge base) and kept with a revision row for every change. The board agent reads it on demand:
-
-- Every notice to the agent ends with an index of the board documents (id, title and summary, up to 40).
-- `search_knowledge` finds up to 4 excerpts by the main words of a question, ignoring accents and plurals.
-- `read_knowledge_document` reads a document by id in pages of 6000 characters.
-
-A token tied to a board reads only that board's documents.
-
 ## Intake from other systems
 
 A board can take requests from another system, such as a help desk or a CRM, without that system learning the Própolis API. Each entry in `settings.intakes` is one caller:
