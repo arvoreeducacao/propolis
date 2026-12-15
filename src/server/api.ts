@@ -6,13 +6,6 @@ import { type AuthEnv, requirePerson } from '../auth/session.js'
 import type { Config } from '../config.js'
 import { issueApiToken, listApiTokens, revokeApiToken } from '../domain/api-tokens.js'
 import { getBoard, listBoards, updateBoard } from '../domain/boards.js'
-import {
-  createKnowledgeDocument,
-  deleteKnowledgeDocument,
-  getKnowledgeDocument,
-  listKnowledgeSummaries,
-  updateKnowledgeDocument,
-} from '../domain/knowledge.js'
 import { getPerson, listPeople } from '../domain/people.js'
 import { slackDirectory, slackErrorCode } from '../slack/directory.js'
 import { slackFileStore, type UploadedImage } from '../slack/files.js'
@@ -38,7 +31,6 @@ import {
   boardPatchSchema,
   boardSettingsSchema,
   createRequestSchema,
-  knowledgeDocumentSchema,
   messageSchema,
   moveSchema,
   ownerSchema,
@@ -252,41 +244,6 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
       const refusal = endpointRefusal(error)
       return c.json({ ok: false, status: 0, ...(refusal ? { error: refusal } : {}) })
     }
-  })
-
-  api.get('/boards/:id/knowledge', (c) => {
-    const board = getBoard(c.req.param('id'))
-    if (!board) return c.json({ error: 'board_not_found' }, 404)
-    return c.json(listKnowledgeSummaries(board.id))
-  })
-
-  api.post('/boards/:id/knowledge', async (c) => {
-    const board = getBoard(c.req.param('id'))
-    if (!board) return c.json({ error: 'board_not_found' }, 404)
-    const parsed = parse(knowledgeDocumentSchema, await readJson(c))
-    if (!parsed.ok) return c.json({ error: 'invalid_document', issues: parsed.issues }, 400)
-    return c.json(createKnowledgeDocument(board.id, parsed.data, c.get('person').id), 201)
-  })
-
-  api.get('/knowledge/:id', (c) => {
-    const document = getKnowledgeDocument(c.req.param('id'))
-    if (!document) return c.json({ error: 'document_not_found' }, 404)
-    return c.json(document)
-  })
-
-  api.put('/knowledge/:id', async (c) => {
-    if (!getKnowledgeDocument(c.req.param('id'))) return c.json({ error: 'document_not_found' }, 404)
-    const parsed = parse(knowledgeDocumentSchema, await readJson(c))
-    if (!parsed.ok) return c.json({ error: 'invalid_document', issues: parsed.issues }, 400)
-    const document = updateKnowledgeDocument(c.req.param('id'), parsed.data, c.get('person').id)
-    if (!document) return c.json({ error: 'document_not_found' }, 404)
-    return c.json(document)
-  })
-
-  api.delete('/knowledge/:id', (c) => {
-    if (!deleteKnowledgeDocument(c.req.param('id'), c.get('person').id))
-      return c.json({ error: 'document_not_found' }, 404)
-    return c.body(null, 204)
   })
 
   api.get('/mine', (c) => c.json(mineTurns(c.get('person').id)))

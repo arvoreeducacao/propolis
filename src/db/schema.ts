@@ -232,5 +232,9 @@ export function migrations(dialect: Dialect): string[] {
   );
   CREATE INDEX knowledge_revisions_document ON knowledge_revisions (document_id, id);
   `,
+    `
+  DROP TABLE IF EXISTS knowledge_revisions;
+  DROP TABLE IF EXISTS knowledge_documents;
+  `,
   ]
 }
