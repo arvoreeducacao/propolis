@@ -11,11 +11,13 @@ import {
   loadGoogleConfig,
   verifyIdToken,
 } from './google.js'
+import { safeNextPath } from './mcp-oauth.js'
 import { enabledProviders } from './providers.js'
 import { startSession } from './sign-in.js'
 import { newNonce, sameNonce, signState, verifyState } from './state.js'
 
 const STATE_COOKIE = 'propolis_google_state'
+const NEXT_COOKIE = 'propolis_google_next'
 
 export interface GoogleDeps {
   fetch?: typeof fetch
@@ -81,6 +83,10 @@ export function googleRoutes(config: Config, deps: GoogleDeps = {}): Hono {
     const nonce = newNonce()
     const state = signState(config.sessionSecret, nonce, now())
     setCookie(c, STATE_COOKIE, nonce, { httpOnly: true, secure, sameSite: 'Lax', path: '/', maxAge: 600 })
+    const next = safeNextPath(c.req.query('next'))
+    if (next)
+      setCookie(c, NEXT_COOKIE, next, { httpOnly: true, secure, sameSite: 'Lax', path: '/', maxAge: 600 })
+    else deleteCookie(c, NEXT_COOKIE, { path: '/' })
     const url = new URL('https://accounts.google.com/o/oauth2/v2/auth')
     url.searchParams.set('client_id', google.clientId as string)
     url.searchParams.set('redirect_uri', redirectUri)
@@ -98,7 +104,9 @@ export function googleRoutes(config: Config, deps: GoogleDeps = {}): Hono {
     const code = c.req.query('code')
     const state = c.req.query('state')
     const cookieNonce = getCookie(c, STATE_COOKIE)
+    const next = safeNextPath(getCookie(c, NEXT_COOKIE))
     deleteCookie(c, STATE_COOKIE, { path: '/' })
+    deleteCookie(c, NEXT_COOKIE, { path: '/' })
     if (c.req.query('error')) return c.redirect(fail('access_denied'))
     const nonce = state ? verifyState(config.sessionSecret, state, now()) : undefined
     if (!code || !nonce || !sameNonce(nonce, cookieNonce)) return c.redirect(fail('invalid_state'))
@@ -134,7 +142,7 @@ export function googleRoutes(config: Config, deps: GoogleDeps = {}): Hono {
         findPersonByEmail(email) ??
         upsertEmailPerson({ email, name: firstText(claims.name) ?? email, avatarUrl: claims.picture })
       startSession(c, person.id, secure)
-      return c.redirect('/')
+      return c.redirect(next ?? '/')
     } catch (error) {
       if (error instanceof IdTokenError) {
         console.error('google sign-in rejected', error.code)
