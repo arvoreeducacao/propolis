@@ -7,6 +7,8 @@ export const COPY_ORDER = [
   'activities',
   'sessions',
   'api_tokens',
+  'oauth_codes',
+  'oauth_tokens',
   'deliveries',
   'rule_marks',
   'external_references',
