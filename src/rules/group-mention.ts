@@ -1,3 +1,4 @@
+import { postsSlackNotices } from '../domain/boards.js'
 import { getPerson } from '../domain/people.js'
 import { addInternalNote, getRequest, listActivities, listRequests } from '../domain/requests.js'
 import type { Activity, Board, BoardEscalation, Request } from '../domain/types.js'
@@ -60,7 +61,7 @@ export function waitingOnTeamSince(
 }
 
 async function postMention(request: Request, text: string): Promise<void> {
-  await notifier().postToRequestThread(request.id, text)
+  if (postsSlackNotices(request.boardId)) await notifier().postToRequestThread(request.id, text)
   addInternalNote(request.id, messages().noticeRecord(text))
 }
 

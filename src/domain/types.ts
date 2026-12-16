@@ -109,6 +109,7 @@ export interface BoardRules {
   autoCloseAfterBusinessDays?: number
   stillNeededAfterDays?: number
   closeNoticeInThread?: boolean
+  slackNotices?: boolean
   timeZone?: string
   workHours?: { start: number; end: number }
   escalateAfterDays?: number

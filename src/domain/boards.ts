@@ -129,3 +129,7 @@ export function ensureNextNumberAbove(boardId: string, number: number): void {
     .prepare('UPDATE boards SET next_number = ? WHERE id = ? AND next_number < ?')
     .run(number + 1, boardId, number + 1)
 }
+
+export function postsSlackNotices(boardId: string): boolean {
+  return getBoard(boardId)?.settings.rules?.slackNotices !== false
+}

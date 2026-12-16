@@ -504,6 +504,24 @@ describe('slack handlers', () => {
     expect(posts).toHaveLength(0)
   })
 
+  it('posts nothing of its own on a board without Slack notices, and still mirrors the agent', async () => {
+    updateBoard('tech', {
+      settings: { inputs: { slackChannelId: 'C0000000001' }, rules: { slackNotices: false } } as never,
+    })
+    const { handlers, posts } = setup()
+    await handlers.onMessage({ ts: '100.1', channel: 'C0000000001', user: 'U0000000001', text: 'Help' })
+    createRequest({ boardId: 'tech', title: 'From the board', requesterId: 'slack:U1' })
+    await flush()
+    expect(getRequest('REQ-1')?.slack?.threadTs).toBe('100.1')
+    expect(posts).toHaveLength(0)
+    addMessage({ requestId: 'REQ-1', text: 'Here is the answer', voice: 'agent', origin: 'agent' })
+    await flush()
+    expect(posts.map((post) => post.text)).toEqual(['Here is the answer'])
+    changeStage({ requestId: 'REQ-1', stage: 'done', resolution: 'resolved' })
+    await flush()
+    expect(posts).toHaveLength(1)
+  })
+
   it('implements the notifier port', async () => {
     const { handlers, posts } = setup()
     upsertSlackPerson({ slackUserId: 'U0000000004', name: 'Dora' })
