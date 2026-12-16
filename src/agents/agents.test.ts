@@ -4,8 +4,8 @@ import { createBoard, defaultSettings, getBoard, updateBoard } from '../domain/b
 import { clearRequestEventListeners } from '../domain/events.js'
 import { upsertSlackPerson } from '../domain/people.js'
 import { addInternalNote, addMessage, createRequest, getRequest, listActivities } from '../domain/requests.js'
+import type { BoardAgent, BoardSettings, RequestEvent } from '../domain/types.js'
 import { replyToRequestTool } from '../mcp/tools.js'
-import type { RequestEvent } from '../domain/types.js'
 import { notifier, setNotifier, type ThreadFile } from '../notify.js'
 import { deliverEvent, responsesUrl, testAgentEndpoint } from './dispatcher.js'
 import { agentWebhookRoutes, signAgentPayload, signStandardPayload } from './webhook.js'
@@ -136,6 +136,67 @@ describe('agent dispatcher', () => {
     expect(body.text).toContain('Approval approval-1: Change one row')
     expect(body.text).toContain('Decision: approved by Owner')
     expect(body.text).toContain('Subject: {"change":1}')
+  })
+
+  it('delivers the result of confirmed changes with each call', async () => {
+    upsertSlackPerson({ slackUserId: 'U0000000010', name: 'Ana' })
+    const fetchImpl = vi.fn(async () => new Response('{}', { status: 202 }))
+    const event: RequestEvent = {
+      ...eventFor(requestId, 'request.writes_settled'),
+      activity: {
+        id: 13,
+        requestId,
+        kind: 'writes_settled',
+        at: '',
+        actorId: 'slack:U0000000010',
+        origin: 'slack',
+        data: {
+          proposalId: 'proposal-1',
+          label: 'Swap the book of the kit',
+          status: 'failed',
+          calls: [
+            { method: 'PUT', path: '/oms/purchases/1/items', ok: true, status: 200, message: 'ok' },
+            { method: 'DELETE', path: '/oms/skus/2', ok: false, status: 409, message: 'has stock' },
+            { method: 'POST', path: '/oms/skus/3', ran: false },
+          ],
+        },
+      },
+    }
+    const record = await deliverEvent(event, { fetchImpl, sleep: noSleep })
+    expect(record?.status).toBe('delivered')
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
+    const body = JSON.parse(init.body as string)
+    expect(body.text).toContain('Event: request.writes_settled (the changes you proposed ran)')
+    expect(body.text).toContain('Changes proposal-1: Swap the book of the kit')
+    expect(body.text).toContain('Result: failed, confirmed by Ana')
+    expect(body.text).toContain('1. PUT /oms/purchases/1/items: done (HTTP 200) ok')
+    expect(body.text).toContain('2. DELETE /oms/skus/2: failed (HTTP 409) has stock')
+    expect(body.text).toContain('3. POST /oms/skus/3: not run')
+  })
+
+  it('does not wake the agent for a quiet person in a thread they did not open, and stops the turn', async () => {
+    const settings = getBoard('tech')?.settings as BoardSettings
+    updateBoard('tech', {
+      settings: { ...settings, agent: { ...(settings.agent as BoardAgent), quietPeople: ['slack:U9'] } },
+    })
+    const fetchImpl = vi.fn(async () => new Response('{}', { status: 202 }))
+    const onQuiet = vi.fn()
+    const quiet = eventFor(requestId, 'request.commented', 21)
+    quiet.activity = {
+      ...(quiet.activity as NonNullable<RequestEvent['activity']>),
+      actorId: 'slack:U9',
+      voice: 'team',
+    }
+    expect((await deliverEvent(quiet, { fetchImpl, onQuiet }))?.status).toBe('skipped')
+    expect(onQuiet).toHaveBeenCalledWith(expect.objectContaining({ id: requestId }), 'slack:U9')
+    expect(fetchImpl).not.toHaveBeenCalled()
+    const ownThread = eventFor(requestId, 'request.commented', 22)
+    ownThread.request = { ...ownThread.request, requesterId: 'slack:U9' }
+    ownThread.activity = {
+      ...(ownThread.activity as NonNullable<RequestEvent['activity']>),
+      actorId: 'slack:U9',
+    }
+    expect((await deliverEvent(ownThread, { fetchImpl, sleep: noSleep }))?.status).toBe('delivered')
   })
 
   it('does not deliver the same event twice', async () => {

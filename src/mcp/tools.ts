@@ -1,3 +1,4 @@
+import { replyRuleIssue } from '../agents/reply-rules.js'
 import type { ApiToken } from '../domain/api-tokens.js'
 import {
   type Approval,
@@ -6,7 +7,7 @@ import {
   findApproval,
   requestApproval,
 } from '../domain/approvals.js'
-import { listBoards } from '../domain/boards.js'
+import { getBoard, listBoards } from '../domain/boards.js'
 import { getPerson, personIdForSlackUser, slackUserIdOf } from '../domain/people.js'
 import {
   addInternalNote,
@@ -21,10 +22,12 @@ import {
   recordHandoff,
   updateDetails,
 } from '../domain/requests.js'
-import type { Board, Priority, Request, Stage } from '../domain/types.js'
+import type { Board, Priority, Request, Stage, WriteMethod } from '../domain/types.js'
 import { sendApproval } from '../notify.js'
 import { markAwaitingValidation } from '../rules/marks.js'
 import { MAX_TITLE_LENGTH } from '../slack/text.js'
+import type { WriteBody } from '../writes/calls.js'
+import { proposeWrites, WriteProposalError } from '../writes/flow.js'
 
 export class ToolError extends Error {}
 
@@ -142,6 +145,11 @@ export function classifyRequestTool(
   )
 }
 
+function assertReplyAllowed(request: Request, text: string): void {
+  const issue = replyRuleIssue(getBoard(request.boardId)?.settings.agent?.replyRules, text)
+  if (issue) throw new ToolError(`nothing was sent: ${issue}`)
+}
+
 export function getRequestTool(token: ApiToken, input: { id: string }): Record<string, unknown> {
   const request = requireRequest(token, input.id)
   return {
@@ -167,6 +175,7 @@ export function commentRequestTool(
   actor?: Actor,
 ): Record<string, unknown> {
   const request = requireRequest(token, input.id)
+  if (!input.internal && !actor) assertReplyAllowed(request, input.text)
   const activity = input.internal
     ? addInternalNote(request.id, input.text, actor?.personId)
     : addMessage({
@@ -186,6 +195,7 @@ export function replyToRequestTool(
   const request = requireRequest(token, input.id)
   const text = input.text.trim()
   if (!text) throw new ToolError('text is empty')
+  assertReplyAllowed(request, text)
   const activity = addMessage({ requestId: request.id, text, voice: 'agent', origin: 'agent' })
   return { id: request.id, replied: Boolean(activity) }
 }
@@ -474,5 +484,34 @@ export function getApprovalTool(
     approver: personSummary(approval.approverId),
     decided_by: personSummary(approval.decidedBy),
     decided_at: approval.decidedAt ?? null,
+  }
+}
+
+export async function proposeWritesTool(
+  token: ApiToken,
+  input: { id: string; label: string; calls: { method: WriteMethod; path: string; body?: WriteBody }[] },
+): Promise<Record<string, unknown>> {
+  const request = requireRequest(token, input.id)
+  try {
+    const proposal = await proposeWrites({
+      requestId: request.id,
+      label: input.label,
+      calls: input.calls.map((call) => ({
+        method: call.method,
+        path: call.path,
+        ...(call.body === undefined ? {} : { body: call.body }),
+      })),
+      proposedBy: token.name,
+    })
+    return {
+      id: request.id,
+      proposal_id: proposal.id,
+      status: proposal.status,
+      expires_at: proposal.expiresAt,
+      requester: personSummary(proposal.requesterId),
+    }
+  } catch (error) {
+    if (error instanceof WriteProposalError) throw new ToolError(error.message)
+    throw error
   }
 }

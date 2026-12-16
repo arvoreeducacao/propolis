@@ -28,6 +28,7 @@ import {
 import type { Activity, Attachment, Board, Request, RequestEvent, UnreadableFile } from '../domain/types.js'
 import type { Notifier, NudgeItem } from '../notify.js'
 import { messages as ruleMessages } from '../rules/i18n.js'
+import type { WriteProposal } from '../writes/proposals.js'
 import { type PostInput, SLACK_MARKDOWN_LIMIT, type SlackApi } from './api.js'
 import { approvalCard } from './approval-card.js'
 import { boardBotToken } from './board-app.js'
@@ -54,6 +55,7 @@ import {
   titleFromText,
   voiceFor,
 } from './text.js'
+import { writeCard } from './write-card.js'
 
 export interface PendingWork {
   track(requestId: string, work: Promise<unknown>): void
@@ -742,7 +744,46 @@ export function createHandlers(deps: HandlerDeps) {
     else if (event.name === 'request.closed') await mirrorClosed(event)
   }
 
+  function writeCardOf(proposal: WriteProposal) {
+    const request = getRequest(proposal.requestId)
+    const board = request ? getBoard(request.boardId) : undefined
+    if (!request || !board) return undefined
+    const card = writeCard({
+      proposal,
+      system: board.settings.writes?.name ?? board.name,
+      baseUrl,
+      timeZone: board.settings.rules.timeZone ?? 'UTC',
+      messages: messages.writes,
+    })
+    return { request, card, token: senderFor(board.id).token, sender: senderFor(board.id) }
+  }
+
   const notifier: Notifier = {
+    async showWriteProposal(proposal) {
+      const built = writeCardOf(proposal)
+      const slack = built?.request.slack
+      if (!built || !slack) return undefined
+      await pending.wait(built.request.id)
+      const ts = await api.postMessage({
+        channel: slack.channel,
+        threadTs: slack.threadTs,
+        text: built.card.text,
+        blocks: built.card.blocks,
+        ...built.sender,
+      })
+      return ts ? { channel: slack.channel, ts } : undefined
+    },
+    async refreshWriteProposal(proposal) {
+      const built = writeCardOf(proposal)
+      if (!built || !proposal.card || !api.updateMessage) return
+      await api.updateMessage({
+        channel: proposal.card.channel,
+        ts: proposal.card.ts,
+        text: built.card.text,
+        blocks: built.card.blocks,
+        ...(built.token ? { token: built.token } : {}),
+      })
+    },
     async sendDirectMessage(personId, text) {
       const person = getPerson(personId)
       if (!person?.slackUserId) return

@@ -7,12 +7,15 @@ import { createBoard, getBoard, updateBoard } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
 import { upsertSlackPerson } from '../domain/people.js'
 import { assignOwner, createRequest, findRequestBySlackThread, listActivities } from '../domain/requests.js'
+import { proposeWrites } from '../writes/flow.js'
+import { getWriteProposal } from '../writes/proposals.js'
 import { APPROVE_ACTION, approvalButtonValue, DECLINE_ACTION } from './approval-card.js'
 import { setSlackDirectory } from './directory.js'
 import { OPEN_REQUEST_ACTION, PASS_ACTION, RESOLVE_ACTION } from './handlers.js'
 import { type SlackApp, startSlack } from './index.js'
 import { setRelayedMessageHandler } from './relay.js'
 import { GLOBAL_SHORTCUT, MESSAGE_SHORTCUT, SLASH_COMMAND } from './shortcuts.js'
+import { CANCEL_WRITES_ACTION, CONFIRM_WRITES_ACTION } from './write-card.js'
 
 const TECH_CHANNEL = 'C0TECH0001'
 const PRODUCT_CHANNEL = 'C0PROD0001'
@@ -29,6 +32,7 @@ interface FakeApp {
   commands: Map<string, Handler>
   views: unknown[]
   posts: Record<string, unknown>[]
+  updates: Record<string, unknown>[]
 }
 
 function fakeFactory(apps: FakeApp[], failingTokens: string[] = []) {
@@ -42,6 +46,7 @@ function fakeFactory(apps: FakeApp[], failingTokens: string[] = []) {
       commands: new Map(),
       views: [],
       posts: [],
+      updates: [],
     }
     apps.push(fake)
     const client = {
@@ -60,6 +65,10 @@ function fakeFactory(apps: FakeApp[], failingTokens: string[] = []) {
         async getPermalink() {
           return { permalink: 'https://slack.example.com/archives/p1' }
         },
+        async update(args: Record<string, unknown>) {
+          fake.updates.push(args)
+          return { ok: true }
+        },
       },
       views: {
         async open(args: { view: unknown }) {
@@ -74,7 +83,13 @@ function fakeFactory(apps: FakeApp[], failingTokens: string[] = []) {
       },
       users: {
         async info({ user }: { user: string }) {
-          return { user: { id: user, real_name: `User ${user}` } }
+          return {
+            user: {
+              id: user,
+              real_name: `User ${user}`,
+              profile: { email: `${user.toLowerCase()}@example.com` },
+            },
+          }
         },
         async list() {
           return { members: [] }
@@ -159,6 +174,8 @@ describe('startSlack', () => {
       PASS_ACTION,
       APPROVE_ACTION,
       DECLINE_ACTION,
+      CONFIRM_WRITES_ACTION,
+      CANCEL_WRITES_ACTION,
     ])
 
     await deliver(main, { ts: '100.1', channel: TECH_CHANNEL, user: 'U0PERSON1', text: 'Main app' })
@@ -332,6 +349,105 @@ describe('startSlack', () => {
       const { acked, responses } = await click(apps[0], APPROVE_ACTION, 'U0000000010', 'not json')
       expect(acked).toBe(true)
       expect(responses).toHaveLength(0)
+    })
+  })
+
+  describe('write cards', () => {
+    const OMS_CHANNEL = 'C0OMS00001'
+    const KEY_ENV = 'PROPOLIS_WRITES_SLACK_TEST_KEY'
+
+    beforeEach(() => {
+      process.env.WRITES_ALLOWED_HOSTS = 'backend.test'
+      process.env[KEY_ENV] = 'service-key'
+      upsertSlackPerson({ slackUserId: 'U0000000020', name: 'Ana' })
+      upsertSlackPerson({ slackUserId: 'U0000000021', name: 'Operator' })
+      createBoard({
+        id: 'oms',
+        name: 'OMS',
+        prefix: 'OMS-',
+        settings: {
+          inputs: { slackChannelId: OMS_CHANNEL },
+          rotation: [],
+          rules: { operators: ['slack:U0000000021'], timeZone: 'America/Sao_Paulo' },
+          writes: {
+            enabled: true,
+            name: 'Orders',
+            baseUrl: 'http://backend.test:3001',
+            pathPrefix: '/api/admin/orders/',
+            keyEnv: KEY_ENV,
+            keyHeader: 'x-service-key',
+            actorEmailHeader: 'x-actor-email',
+          },
+        } as never,
+      })
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      delete process.env.WRITES_ALLOWED_HOSTS
+      delete process.env[KEY_ENV]
+    })
+
+    async function click(app: FakeApp | undefined, actionId: string, user: string, value: string) {
+      const responses: Record<string, unknown>[] = []
+      await app?.actions.get(actionId)?.({
+        ack: async () => undefined,
+        body: { user: { id: user } },
+        action: { value },
+        respond: async (message: Record<string, unknown>) => {
+          responses.push(message)
+        },
+      })
+      return responses
+    }
+
+    it('posts the card in the thread, refuses others and runs the calls with the e-mail from Slack', async () => {
+      const apps: FakeApp[] = []
+      await startSlack(config, fakeFactory(apps))
+      const main = apps[0] as FakeApp
+      const request = createRequest({
+        boardId: 'oms',
+        title: 'Swap the book',
+        requesterId: 'slack:U0000000020',
+        slack: { channel: OMS_CHANNEL, threadTs: '500.1', source: 'channel' },
+      })
+      const proposal = await proposeWrites({
+        requestId: request.id,
+        label: 'Swap SKU 869 for 552 on purchase 125',
+        calls: [{ method: 'PUT', path: '/api/admin/orders/purchases/125/items', body: { items: [] } }],
+        proposedBy: 'orders-agent',
+      })
+      const card = main.posts.at(-1) as { channel: string; thread_ts: string; blocks: unknown[] }
+      expect(card).toMatchObject({ channel: OMS_CHANNEL, thread_ts: '500.1' })
+      expect(JSON.stringify(card.blocks)).toContain(CONFIRM_WRITES_ACTION)
+      expect(JSON.stringify(card.blocks)).toContain('<@U0000000020>')
+
+      const outsider = await click(main, CONFIRM_WRITES_ACTION, 'U0000000021', proposal.id)
+      expect(outsider[0]).toMatchObject({
+        response_type: 'ephemeral',
+        text: 'Only the person who opened the request can confirm this change. Your click was not recorded.',
+      })
+
+      const sent: { url: string; headers: Record<string, string> }[] = []
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init: RequestInit) => {
+          sent.push({ url, headers: init.headers as Record<string, string> })
+          return new Response('{}', { status: 200 })
+        }),
+      )
+      const confirmed = await click(main, CONFIRM_WRITES_ACTION, 'U0000000020', proposal.id)
+      expect(confirmed).toHaveLength(0)
+      expect(sent).toEqual([
+        {
+          url: 'http://backend.test:3001/api/admin/orders/purchases/125/items',
+          headers: expect.objectContaining({ 'x-actor-email': 'u0000000020@example.com' }),
+        },
+      ])
+      expect(getWriteProposal(proposal.id)?.status).toBe('done')
+      expect(JSON.stringify(main.updates.at(-1))).toContain('Done. Confirmed by <@U0000000020>.')
+      const again = await click(main, CANCEL_WRITES_ACTION, 'U0000000021', proposal.id)
+      expect(again[0]?.text).toMatch(/already confirmed, cancelled or expired/)
     })
   })
 })

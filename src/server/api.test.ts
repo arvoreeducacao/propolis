@@ -166,6 +166,66 @@ describe('api', () => {
     expect((await call('/boards/nope/settings', { method: 'PUT', body: settings })).status).toBe(404)
   })
 
+  it('keeps the writes, quiet people and reply rules of a board, and refuses a write target outside the list', async () => {
+    const writes = {
+      enabled: true,
+      name: 'OMS',
+      baseUrl: 'http://backend.test:3001',
+      pathPrefix: '/api/admin/orders/',
+      keyEnv: 'PROPOLIS_WRITES_OMS_KEY',
+      keyHeader: 'x-service-key',
+      actorEmailHeader: 'x-actor-email',
+      forbidden: [{ method: 'DELETE', path: '/api/admin/orders/orders/:id', reason: 'cancel it' }],
+    }
+    const agent = {
+      enabled: true,
+      name: 'Bot',
+      endpoint: 'https://agents.example.com/messages',
+      quietPeople: ['slack:U9'],
+      replyRules: { linkOrigins: ['https://app.example.com'], blockedPhrases: ['troquei'] },
+    }
+    expect(
+      (await call('/boards/tech/settings', { method: 'PUT', body: { ...settings, writes } })).status,
+    ).toBe(400)
+    process.env.WRITES_ALLOWED_HOSTS = 'backend.test'
+    try {
+      const refused = [
+        { ...writes, keyEnv: 'SESSION_SECRET' },
+        { ...writes, keyHeader: 'authorization' },
+        { ...writes, baseUrl: 'https://evil.example.com' },
+        { ...writes, pathPrefix: 'api-admin' },
+      ]
+      for (const body of refused) {
+        expect(
+          (await call('/boards/tech/settings', { method: 'PUT', body: { ...settings, writes: body } }))
+            .status,
+          JSON.stringify(body),
+        ).toBe(400)
+      }
+      expect(
+        (
+          await call('/boards/tech/settings', {
+            method: 'PUT',
+            body: {
+              ...settings,
+              agent: { ...agent, replyRules: { linkOrigins: ['https://app.example.com/x'] } },
+            },
+          })
+        ).status,
+      ).toBe(400)
+      const saved = await call('/boards/tech/settings', {
+        method: 'PUT',
+        body: { ...settings, writes, agent },
+      })
+      expect(saved.status).toBe(200)
+      const board = (await (await call('/boards/tech')).json()) as { settings: BoardSettings }
+      expect(board.settings.writes).toEqual(writes)
+      expect(board.settings.agent).toMatchObject({ quietPeople: ['slack:U9'], replyRules: agent.replyRules })
+    } finally {
+      delete process.env.WRITES_ALLOWED_HOSTS
+    }
+  })
+
   it('refuses to test an agent endpoint on a private address', async () => {
     updateBoard('tech', {
       settings: {

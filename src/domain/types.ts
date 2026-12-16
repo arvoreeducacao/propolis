@@ -50,6 +50,34 @@ export interface BoardAgent {
   slackIconUrl?: string
   replyMode?: AgentReplyMode
   triage?: AgentTriage
+  quietPeople?: string[]
+  replyRules?: AgentReplyRules
+}
+
+export interface AgentReplyRules {
+  linkOrigins?: string[]
+  blockedPhrases?: string[]
+}
+
+export const WRITE_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'] as const
+
+export type WriteMethod = (typeof WRITE_METHODS)[number]
+
+export interface ForbiddenWrite {
+  method: WriteMethod
+  path: string
+  reason: string
+}
+
+export interface BoardWrites {
+  enabled: boolean
+  name: string
+  baseUrl: string
+  pathPrefix: string
+  keyEnv: string
+  keyHeader: string
+  actorEmailHeader: string
+  forbidden?: ForbiddenWrite[]
 }
 
 export type TriageClassifierKind = 'decisions' | 'chat'
@@ -118,6 +146,7 @@ export interface BoardSettings {
   fields: FieldDefinition[]
   defaultGroupBy?: string
   agent?: BoardAgent
+  writes?: BoardWrites
   intakes?: BoardIntake[]
   rotation: RotationMember[]
   rules: BoardRules
@@ -192,6 +221,8 @@ export type ActivityKind =
   | 'created'
   | 'approval_requested'
   | 'approval_decided'
+  | 'writes_proposed'
+  | 'writes_settled'
 
 export interface Activity {
   id: number
@@ -223,6 +254,7 @@ export type RequestEventName =
   | 'request.handed_off'
   | 'request.closed'
   | 'request.approval_decided'
+  | 'request.writes_settled'
 
 export interface RequestEvent {
   name: RequestEventName

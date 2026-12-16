@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openTestDatabase } from '../db/test-database.js'
 import { issueApiToken } from '../domain/api-tokens.js'
 import { createBoard, defaultSettings } from '../domain/boards.js'
@@ -7,6 +7,7 @@ import { upsertSlackPerson } from '../domain/people.js'
 import { assignOwner, createRequest, getRequestOrThrow, listActivities } from '../domain/requests.js'
 import { type ApprovalNotice, setNotifier } from '../notify.js'
 import { awaitsValidation } from '../rules/marks.js'
+import type { WriteProposal } from '../writes/proposals.js'
 import { mcpRoutes } from './routes.js'
 
 let nextId = 1
@@ -98,6 +99,7 @@ describe('mcp server', () => {
       'link_pull_request',
       'list_requests',
       'mark_duplicate',
+      'propose_writes',
       'reply_to_request',
       'request_approval',
       'send_for_validation',
@@ -425,6 +427,119 @@ describe('mcp server', () => {
       const id = opsRequest('slack:U0000000010')
       expect((await tool(scoped, 'request_approval', { id, title: 't', text: 'x' })).isError).toBe(true)
       expect((await tool(token, 'get_approval', { id, approval_id: 'missing' })).isError).toBe(true)
+    })
+  })
+
+  describe('writes', () => {
+    const KEY_ENV = 'PROPOLIS_WRITES_MCP_KEY'
+    let shown: WriteProposal[]
+
+    beforeEach(() => {
+      shown = []
+      process.env.WRITES_ALLOWED_HOSTS = 'backend.test'
+      process.env[KEY_ENV] = 'service-key'
+      setNotifier({
+        async sendDirectMessage() {},
+        async postToRequestThread() {},
+        async postToChannel() {
+          return undefined
+        },
+        async threadLink() {
+          return undefined
+        },
+        async showWriteProposal(proposal) {
+          shown.push(proposal)
+          return { channel: 'C0OMS', ts: '9.9' }
+        },
+      })
+      createBoard({
+        id: 'oms',
+        name: 'OMS',
+        prefix: 'OMS-',
+        settings: {
+          ...defaultSettings(),
+          agent: {
+            enabled: true,
+            name: 'Orders agent',
+            endpoint: 'http://agent.internal/v1',
+            replyRules: { linkOrigins: ['https://app.example.com'], blockedPhrases: ['troquei'] },
+          },
+          writes: {
+            enabled: true,
+            name: 'Orders',
+            baseUrl: 'http://backend.test:3001',
+            pathPrefix: '/api/admin/orders/',
+            keyEnv: KEY_ENV,
+            keyHeader: 'x-service-key',
+            actorEmailHeader: 'x-actor-email',
+          },
+        },
+      })
+    })
+
+    afterEach(() => {
+      delete process.env.WRITES_ALLOWED_HOSTS
+      delete process.env[KEY_ENV]
+    })
+
+    function omsRequest(): string {
+      return createRequest({
+        boardId: 'oms',
+        title: 'Swap the book',
+        requesterId: 'slack:U1',
+        slack: { channel: 'C0OMS', threadTs: '1.1', source: 'channel' },
+      }).id
+    }
+
+    it('proposes changes for the requester to confirm and refuses a board without writes', async () => {
+      const id = omsRequest()
+      const proposed = await tool(token, 'propose_writes', {
+        id,
+        label: 'Swap SKU 869 for 552 on purchase 125',
+        calls: [
+          { method: 'PUT', path: '/api/admin/orders/purchases/125/items', body: { items: [] } },
+          { method: 'DELETE', path: '/api/admin/orders/skus/869' },
+        ],
+      })
+      expect(proposed.isError).toBe(false)
+      expect(JSON.parse(proposed.text)).toMatchObject({ id, status: 'pending' })
+      expect(shown[0]?.calls).toEqual([
+        { method: 'PUT', path: '/api/admin/orders/purchases/125/items', body: { items: [] } },
+        { method: 'DELETE', path: '/api/admin/orders/skus/869' },
+      ])
+      const techId = createRequest({ boardId: 'tech', title: 'x', requesterId: 'slack:U1' }).id
+      const refused = await tool(token, 'propose_writes', {
+        id: techId,
+        label: 'x',
+        calls: [{ method: 'POST', path: '/api/admin/orders/skus' }],
+      })
+      expect(refused).toMatchObject({ isError: true, text: expect.stringContaining('writes are off') })
+      const get = await tool(token, 'propose_writes', {
+        id,
+        label: 'x',
+        calls: [{ method: 'GET', path: '/api/admin/orders/skus' }],
+      })
+      expect(get.isError).toBe(true)
+    })
+
+    it('refuses a reply with a link outside the board or a blocked phrase, and sends nothing', async () => {
+      const id = omsRequest()
+      const link = await tool(token, 'reply_to_request', { id, text: 'Veja em https://evil.example.com/x' })
+      expect(link).toMatchObject({ isError: true, text: expect.stringContaining('nothing was sent') })
+      const claim = await tool(token, 'comment_request', { id, text: 'Troquei o livro do kit.' })
+      expect(claim).toMatchObject({ isError: true, text: expect.stringContaining('"troquei"') })
+      const note = await tool(token, 'comment_request', {
+        id,
+        text: 'Troquei? Ver https://x.io',
+        internal: true,
+      })
+      expect(note.isError).toBe(false)
+      const fine = await tool(token, 'reply_to_request', {
+        id,
+        text: 'Veja https://app.example.com/compras/125',
+      })
+      expect(fine.isError).toBe(false)
+      expect(listActivities(id).filter((activity) => activity.kind === 'message')).toHaveLength(1)
     })
   })
 })

@@ -223,19 +223,24 @@ export async function stopAgentResponse(input: {
   stoppedBy?: string
 }): Promise<StopResult> {
   const request = findRequestBySlackThread(input.channel, input.threadTs)
-  const watch = request ? watches.get(request.id) : undefined
-  if (!request || !watch) return 'idle'
+  if (!request) return 'idle'
+  return stopRequestResponse(request.id, input.stoppedBy)
+}
+
+export async function stopRequestResponse(requestId: string, stoppedBy?: string): Promise<StopResult> {
+  const watch = watches.get(requestId)
+  if (!watch) return 'idle'
   watch.ended = true
   clearTimeout(watch.timer)
   const confirmed = await cancelResponse(watch)
   await finish(watch)
-  if (confirmed) markDeliveryCancelled(request.id, watch.responseId)
+  if (confirmed) markDeliveryCancelled(requestId, watch.responseId)
   insertActivity({
-    requestId: request.id,
+    requestId,
     kind: 'internal_note',
     at: new Date(settings.now()).toISOString(),
     origin: 'system',
-    data: { text: ruleMessages().agentStopped(watch.agent.name, input.stoppedBy, confirmed) },
+    data: { text: ruleMessages().agentStopped(watch.agent.name, stoppedBy, confirmed) },
   })
   return confirmed ? 'stopped' : 'not_confirmed'
 }

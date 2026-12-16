@@ -8,6 +8,7 @@ import { findPersonBySlackId, getPerson } from '../domain/people.js'
 import { setNotifier } from '../notify.js'
 import { messages as ruleMessages } from '../rules/i18n.js'
 import { passFromNudge, resolveFromNudge } from '../rules/rotation.js'
+import { clickWrites, type WriteClickResult, type WriteDecision } from '../writes/flow.js'
 import { createBoltApi, type SlackApi } from './api.js'
 import {
   APPROVE_ACTION,
@@ -39,6 +40,7 @@ import {
   type SubmittedView,
 } from './shortcuts.js'
 import type { SlackMessageEvent } from './text.js'
+import { CANCEL_WRITES_ACTION, CONFIRM_WRITES_ACTION } from './write-card.js'
 
 export type SlackApp = Pick<App, 'client' | 'event' | 'shortcut' | 'command' | 'action' | 'view' | 'start'>
 
@@ -109,6 +111,41 @@ function registerApprovalActions(app: SlackApp, context: ActionContext): void {
   }
 }
 
+function writeClickReply(result: WriteClickResult, messages: Messages): string | undefined {
+  const text = messages.writes
+  if (result === 'only_requester') return text.onlyRequester
+  if (result === 'only_requester_or_operator') return text.onlyRequesterOrOperator
+  if (result === 'not_pending' || result === 'not_found') return text.notPending
+  if (result === 'no_email') return text.noEmail
+  if (result === 'writes_off') return text.writesOff
+  return undefined
+}
+
+function registerWriteActions(app: SlackApp, context: ActionContext): void {
+  const api = createBoltApi(app.client)
+  const decisions: [string, WriteDecision][] = [
+    [CONFIRM_WRITES_ACTION, 'confirm'],
+    [CANCEL_WRITES_ACTION, 'cancel'],
+  ]
+  for (const [actionId, decision] of decisions) {
+    app.action(actionId, async ({ ack, body, action, respond }) => {
+      await ack()
+      const proposalId = (action as { value?: string }).value
+      if (!proposalId) return
+      try {
+        const result = await clickWrites(
+          { proposalId, slackUserId: body.user.id, decision },
+          { emailOf: async (slackUserId) => (await api.fetchProfile(slackUserId))?.email },
+        )
+        const reply = writeClickReply(result, context.messages)
+        if (reply) await respond({ response_type: 'ephemeral', replace_original: false, text: reply })
+      } catch (error) {
+        console.error('could not answer the write click', errorText(error))
+      }
+    })
+  }
+}
+
 function registerRequestActions(app: SlackApp, context: ActionContext): void {
   app.action(OPEN_REQUEST_ACTION, async ({ ack }) => {
     await ack()
@@ -139,6 +176,7 @@ function registerRequestActions(app: SlackApp, context: ActionContext): void {
     })
   }
   registerApprovalActions(app, context)
+  registerWriteActions(app, context)
 }
 
 interface SharedContext {

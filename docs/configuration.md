@@ -22,6 +22,7 @@ Própolis reads its configuration from environment variables.
 | `AGENT_SIGNATURE_HEADER_PREFIX`                           | no                 | Header prefix of the first webhook format, default `x-agent`. Standard Webhooks need no setting. |
 | `AGENT_ALLOWED_HOSTS`                                     | no                 | Comma list of the only hosts a board agent may call. See [Agent endpoint](#agent-endpoint).      |
 | `AGENT_TRIAGE_URL`, `AGENT_TRIAGE_API_KEY`                | for triage         | Base URL and key of the API the triage classifiers call. See [Screening messages before the agent](#screening-messages-before-the-agent). |
+| `WRITES_ALLOWED_HOSTS`                                    | for writes         | Comma list of the only hosts a board may send confirmed changes to. See [Changes the requester confirms](#changes-the-requester-confirms). |
 
 ## Secrets named in board settings
 
@@ -32,6 +33,7 @@ Board settings never hold a secret, only the name of the environment variable th
 | `agent.tokenEnv`, `agent.secretEnv`                              | `PROPOLIS_AGENT_`   |
 | `intakes[].tokenEnv`                                             | `PROPOLIS_INTAKE_`  |
 | `inputs.slackApp.botTokenEnv`, `appTokenEnv`, `relaySecretEnv`   | `PROPOLIS_SLACK_`   |
+| `writes.keyEnv`                                                  | `PROPOLIS_WRITES_`  |
 
 A name without its prefix is refused on save and read as empty.
 
@@ -85,6 +87,47 @@ Agent answers go to the thread through the bot. Set `agent.slackUsername` and `a
 ## How the agent replies
 
 By default the agent's final answer of each turn goes to the request thread. Set `agent.replyMode` to `tool` and the agent speaks to the requester only when it calls `reply_to_request`; its final answer becomes a team note, and a turn without the call stays silent. Change the agent instructions before switching, or the agent goes quiet. See `docs/architecture.md`.
+
+## Rules for agent replies
+
+`agent.replyRules` checks every text the agent sends to the requester, through `reply_to_request` or a `comment_request` that is not internal, and the label of a `propose_writes` card. A text that breaks a rule is not sent: the tool answers with the reason, so the agent rewrites it in the same turn.
+
+```json
+"replyRules": {
+  "linkOrigins": ["https://app.example.com"],
+  "blockedPhrases": ["I changed", "done:"]
+}
+```
+
+- `linkOrigins`: the only origins a link may point to. Any other link, with a scheme or starting with `www.`, refuses the text.
+- `blockedPhrases`: words or phrases matched as whole words, ignoring case, accents and the number of spaces.
+
+## People whose messages do not wake the agent
+
+`agent.quietPeople` lists person ids (`slack:U...`). A thread message from one of them never wakes the agent and stops a turn that is running, as the stop button does, so a person who takes over a thread is not answered over. Their messages stay in the request history. The rule does not apply to a request the person opened.
+
+## Changes the requester confirms
+
+A board can let its agent change another system, with the person who opened the request in control. Set `writes`:
+
+```json
+"writes": {
+  "enabled": true,
+  "name": "Orders",
+  "baseUrl": "http://orders.internal:3001",
+  "pathPrefix": "/api/admin/orders/",
+  "keyEnv": "PROPOLIS_WRITES_ORDERS_KEY",
+  "keyHeader": "x-service-key",
+  "actorEmailHeader": "x-actor-email",
+  "forbidden": [{ "method": "DELETE", "path": "/api/admin/orders/orders/:id", "reason": "cancel the order instead" }]
+}
+```
+
+- The agent calls `propose_writes` with a label of up to 300 characters and up to 20 calls (`POST`, `PUT`, `PATCH` or `DELETE`, a path under `pathPrefix`, an optional JSON body of up to 20,000 characters). Paths with `..`, `//`, a query or a trailing slash are refused, and so are the `forbidden` calls; `:name` in a forbidden path matches one segment, and the match ignores case.
+- Propolis posts a card with Confirm and Cancel in the request thread. Nothing runs until the requester presses Confirm; the requester or one of `rules.operators` can cancel. The card expires after 24 hours, and a new card on the same request replaces a pending one.
+- On Confirm, Propolis takes the e-mail of whoever clicked from Slack, or from the person record, never from the agent, and refuses without one. It calls `{baseUrl}{path}` for each call in order with `keyHeader` set to the value of `keyEnv` and `actorEmailHeader` set to that e-mail, without following redirects, and stops at the first answer that is not 2xx. The card shows the result, and the agent gets a new turn with the `request.writes_settled` event and the status and message of each call.
+- `baseUrl` must be on `WRITES_ALLOWED_HOSTS`, both when the settings are saved and when a call runs. Without the list, or without the key, writes are off and the tool says so.
+- A run cut by a restart is marked as interrupted after 30 minutes, and the agent is told so it can check what changed.
 
 ## Screening messages before the agent
 

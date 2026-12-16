@@ -15,6 +15,31 @@ export interface Messages {
   form: FormMessages
   card: CardMessages
   approval: ApprovalMessages
+  writes: WriteMessages
+}
+
+export interface WriteMessages {
+  pendingTitle(system: string): string
+  pendingFooter(system: string, requesterSlackId: string | undefined, until: string): string
+  steps(count: number): string
+  confirm: string
+  cancel: string
+  open: string
+  running(by: string, system: string): string
+  done(by: string): string
+  failed(by: string, system: string, step: number, total: number): string
+  answered(system: string, message: string): string
+  nothingChanged(system: string): string
+  partlyDone(ran: number): string
+  cancelled(by: string, system: string): string
+  superseded(system: string): string
+  expired(system: string): string
+  interrupted(system: string): string
+  onlyRequester: string
+  onlyRequesterOrOperator: string
+  notPending: string
+  noEmail: string
+  writesOff: string
 }
 
 export interface ApprovalMessages {
@@ -107,6 +132,39 @@ const english: Messages = {
     replyHint: 'Reply in this thread to comment on the request.',
     imagesInThread: 'Images attached to the request',
   },
+  writes: {
+    pendingTitle: (system) => `*Ready to change ${system}*`,
+    pendingFooter: (system, requester, until) =>
+      `Nothing changes in ${system} until ${requester ? `<@${requester}>` : 'the person who asked'} presses Confirm. The change runs in the name of whoever confirms, with their permission in ${system}. Valid until ${until}.`,
+    steps: (count) => `${count} ${count === 1 ? 'step' : 'steps'}`,
+    confirm: 'Confirm',
+    cancel: 'Cancel',
+    open: 'Open the request',
+    running: (by, system) => `*Confirmed by ${by}. Changing ${system}...*`,
+    done: (by) => `*Done. Confirmed by ${by}.*`,
+    failed: (by, system, step, total) =>
+      `*Confirmed by ${by}, but ${system} refused step ${step} of ${total}.*`,
+    answered: (system, message) => `${system} answered: ${message}`,
+    nothingChanged: (system) => `Nothing changed in ${system}.`,
+    partlyDone: (ran) =>
+      ran === 1
+        ? 'The step before it stayed done; the next ones did not run.'
+        : `The ${ran} steps before it stayed done; the next ones did not run.`,
+    cancelled: (by, system) => `*Cancelled by ${by}.* Nothing changed in ${system}.`,
+    superseded: (system) => `*Replaced by a newer card on this request.* Nothing changed in ${system}.`,
+    expired: (system) => `*Expired without confirmation.* Nothing changed in ${system}.`,
+    interrupted: (system) =>
+      `*Propolis restarted while changing ${system}.* Check ${system} before asking again: some steps may have run.`,
+    onlyRequester:
+      'Only the person who opened the request can confirm this change. Your click was not recorded.',
+    onlyRequesterOrOperator:
+      'Only the person who opened the request or an operator of the board can cancel this change.',
+    notPending:
+      'This change was already confirmed, cancelled or expired. If you still need it, ask again in the thread.',
+    noEmail:
+      'I could not find your e-mail in Slack or in Propolis, so nothing changed. The change runs in the name of whoever confirms and needs that e-mail.',
+    writesOff: 'Changes are off on this board right now, so nothing changed. Tell an operator of the board.',
+  },
   approval: {
     heading: (requestId) => `${requestId} needs your approval`,
     approve: 'Approve',
@@ -160,6 +218,38 @@ const portuguese: Messages = {
     open: 'Abrir no Própolis',
     replyHint: 'Responda nesta thread para comentar no pedido.',
     imagesInThread: 'Imagens anexadas ao pedido',
+  },
+  writes: {
+    pendingTitle: (system) => `*Pronto para mudar no ${system}*`,
+    pendingFooter: (system, requester, until) =>
+      `Nada muda no ${system} até ${requester ? `<@${requester}>` : 'quem pediu'} clicar em Confirmar. A mudança roda em nome de quem confirma, com a permissão dessa pessoa no ${system}. Vale até ${until}.`,
+    steps: (count) => `${count} ${count === 1 ? 'passo' : 'passos'}`,
+    confirm: 'Confirmar',
+    cancel: 'Cancelar',
+    open: 'Abrir o pedido',
+    running: (by, system) => `*Confirmado por ${by}. Mudando o ${system}...*`,
+    done: (by) => `*Feito. Confirmado por ${by}.*`,
+    failed: (by, system, step, total) =>
+      `*Confirmado por ${by}, mas o ${system} recusou o passo ${step} de ${total}.*`,
+    answered: (system, message) => `O ${system} respondeu: ${message}`,
+    nothingChanged: (system) => `Nada mudou no ${system}.`,
+    partlyDone: (ran) =>
+      ran === 1
+        ? 'O passo anterior ficou feito; os seguintes não rodaram.'
+        : `Os ${ran} passos anteriores ficaram feitos; os seguintes não rodaram.`,
+    cancelled: (by, system) => `*Mudança cancelada por ${by}.* Nada mudou no ${system}.`,
+    superseded: (system) =>
+      `*Mudança trocada por um cartão mais novo neste pedido.* Nada mudou no ${system}.`,
+    expired: (system) => `*Mudança caducou sem confirmação.* Nada mudou no ${system}.`,
+    interrupted: (system) =>
+      `*O Própolis reiniciou no meio da mudança no ${system}.* Confira o ${system} antes de pedir de novo: alguns passos podem ter rodado.`,
+    onlyRequester: 'Só quem abriu o pedido confirma esta mudança. O clique não foi registrado.',
+    onlyRequesterOrOperator: 'Só quem abriu o pedido ou quem opera o quadro cancela esta mudança.',
+    notPending:
+      'Esta mudança já foi confirmada, cancelada ou caducou. Se ainda precisar dela, peça de novo na thread.',
+    noEmail:
+      'Não achei seu e-mail no Slack nem no Própolis, então nada mudou. A mudança roda em nome de quem confirma e precisa desse e-mail.',
+    writesOff: 'A mudança está desligada neste quadro agora, então nada mudou. Avise quem opera o quadro.',
   },
   approval: {
     heading: (requestId) => `${requestId} precisa da sua aprovação`,

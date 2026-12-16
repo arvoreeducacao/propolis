@@ -7,6 +7,8 @@ import { bearerChallenge, personForAccessToken } from '../auth/mcp-oauth.js'
 import type { Config } from '../config.js'
 import { type ApiToken, verifyApiToken } from '../domain/api-tokens.js'
 import { findPersonByEmail, upsertEmailPerson } from '../domain/people.js'
+import { WRITE_METHODS } from '../domain/types.js'
+import { MAX_WRITE_BODY_CHARS, MAX_WRITE_CALLS, MAX_WRITE_LABEL_CHARS } from '../writes/calls.js'
 import { registerInitiativeTools } from './initiative-tools.js'
 import {
   type Actor,
@@ -21,6 +23,7 @@ import {
   linkPullRequestTool,
   listRequestsTool,
   markDuplicateTool,
+  proposeWritesTool,
   replyToRequestTool,
   requestApprovalTool,
   sendForValidationTool,
@@ -258,6 +261,41 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
       },
     },
     (input) => run(() => getApprovalTool(token, input)),
+  )
+  server.registerTool(
+    'propose_writes',
+    {
+      description: `Propose changes in the system this board writes to, for the person who opened the request to confirm. Propolis posts a card with Confirm and Cancel in the request thread; nothing changes until that person presses Confirm, and the calls then run in order, in the name of whoever confirmed, stopping at the first failure. Only boards with writes turned on accept it. A new card on the same request replaces a pending one; a card expires after 24 hours. The result comes back as the request.writes_settled event, with the HTTP status and message of each call. Never tell the requester that something changed before that event.`,
+      inputSchema: {
+        id: z.string().describe('Request id'),
+        label: z
+          .string()
+          .min(1)
+          .max(MAX_WRITE_LABEL_CHARS)
+          .describe(
+            'What the change does, for the person who confirms, in their language and in one or two sentences, with the identifiers you checked',
+          ),
+        calls: z
+          .array(
+            z.object({
+              method: z.enum(WRITE_METHODS).describe('HTTP method'),
+              path: z
+                .string()
+                .min(1)
+                .max(500)
+                .describe('Route path under the board write prefix, with real ids'),
+              body: z
+                .union([z.record(z.string(), z.unknown()), z.array(z.unknown())])
+                .optional()
+                .describe(`JSON body the screen sends, up to ${MAX_WRITE_BODY_CHARS} characters`),
+            }),
+          )
+          .min(1)
+          .max(MAX_WRITE_CALLS)
+          .describe('The calls, in the order they must run'),
+      },
+    },
+    (input) => runAsync(() => proposeWritesTool(token, input)),
   )
   if (!token.boardId) registerInitiativeTools(server, actor)
   return server
