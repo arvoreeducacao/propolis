@@ -3,7 +3,7 @@ import { database } from '../db/database.js'
 import { getBoard } from '../domain/boards.js'
 import { onRequestEvent } from '../domain/events.js'
 import { insertActivity } from '../domain/requests.js'
-import type { BoardAgent, RequestEvent } from '../domain/types.js'
+import type { BoardAgent, Request, RequestEvent } from '../domain/types.js'
 import { messages as ruleMessages } from '../rules/i18n.js'
 import { reportAgentFailure } from '../rules/notices.js'
 import { readSecretEnv } from '../secret-env.js'
@@ -20,7 +20,7 @@ import { buildBriefing } from './briefing.js'
 import { agentEndpointIssue, agentFetch, endpointRefusal } from './endpoint-guard.js'
 import { type TriageVerdict, triageApplies, triageMessage } from './triage.js'
 
-export type DeliveryStatus = 'pending' | 'delivered' | 'failed' | 'refused' | 'skipped'
+export type DeliveryStatus = 'pending' | 'delivered' | 'failed' | 'refused' | 'skipped' | 'cancelled'
 
 export interface DeliveryOptions {
   fetchImpl?: typeof fetch
@@ -30,7 +30,10 @@ export interface DeliveryOptions {
   timeoutMs?: number
   download?: FileDownloader
   triageFetch?: typeof fetch
+  onAccepted?: AcceptedListener
 }
+
+export type AcceptedListener = (request: Request, agent: BoardAgent, responseId: string) => void
 
 export interface DeliveryRecord {
   id: string
@@ -327,7 +330,16 @@ export async function deliverEvent(
   const status: DeliveryStatus =
     last.outcome === 'delivered' ? 'delivered' : last.outcome === 'refused' ? 'refused' : 'failed'
   updateDelivery(id, { status, attempts, messageId: last.messageId, lastError: last.error })
+  if (status === 'delivered' && last.messageId) options.onAccepted?.(event.request, agent, last.messageId)
   return readDelivery(id)
+}
+
+export function markDeliveryCancelled(requestId: string, responseId: string): void {
+  database()
+    .prepare(
+      "UPDATE deliveries SET status = 'cancelled', updated_at = ? WHERE request_id = ? AND message_id = ? AND status = 'delivered'",
+    )
+    .run(new Date().toISOString(), requestId, responseId)
 }
 
 export interface AgentTestResult {
@@ -370,10 +382,13 @@ function defaultDownloader(boardId: string): FileDownloader {
   return slackFileDownloader(boardBotToken(boardId) ?? fallbackSlackToken)
 }
 
-export function startAgentDispatcher(config: Config): () => void {
+export function startAgentDispatcher(
+  config: Config,
+  hooks: { onAccepted?: AcceptedListener } = {},
+): () => void {
   fallbackSlackToken = config.slack.botToken
   return onRequestEvent(async (event) => {
-    const delivery = await deliverEvent(event)
+    const delivery = await deliverEvent(event, hooks.onAccepted ? { onAccepted: hooks.onAccepted } : {})
     if (delivery?.status === 'failed') {
       await reportAgentFailure(event.request.id, delivery.lastError ?? 'unknown error', config.baseUrl).catch(
         (error) => console.error('could not report the agent failure', error),

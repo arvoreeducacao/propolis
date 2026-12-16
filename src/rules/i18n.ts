@@ -33,6 +33,8 @@ interface Messages {
   handoffToOwner(input: { id: string; title: string; diagnosis: string; links: string }): string
   agentFailed(input: { id: string; title: string; agent: string; reason: string; links: string }): string
   triageSkipped(agent: string, reason: string): string
+  agentWorking: string
+  agentStopped(agent: string, stoppedBy: string | undefined, confirmed: boolean): string
   groupWaiting(mention: string, days: number): string
   groupOwnerAway(mention: string, owner: string, until: string): string
   shortDate(day: string, month: string, year: string): string
@@ -98,6 +100,11 @@ const en: Messages = {
       links,
     ),
   triageSkipped: (agent, reason) => `${agent || 'The agent'} was not woken for this message: ${reason}`,
+  agentWorking: 'reading the request…',
+  agentStopped: (agent, stoppedBy, confirmed) =>
+    confirmed
+      ? `${stoppedBy ?? 'Someone'} stopped ${agent || 'the agent'} in Slack. This answer will not come.`
+      : `${stoppedBy ?? 'Someone'} asked ${agent || 'the agent'} to stop in Slack, but the agent did not confirm. The answer may still come.`,
 }
 
 const ptBR: Messages = {
@@ -156,6 +163,11 @@ const ptBR: Messages = {
       links,
     ),
   triageSkipped: (agent, reason) => `${agent || 'O agente'} não foi acordado por esta mensagem: ${reason}`,
+  agentWorking: 'lendo o pedido…',
+  agentStopped: (agent, stoppedBy, confirmed) =>
+    confirmed
+      ? `${stoppedBy ?? 'Alguém'} parou ${agent || 'o agente'} no Slack. Esta resposta não vem mais.`
+      : `${stoppedBy ?? 'Alguém'} pediu no Slack para ${agent || 'o agente'} parar, mas o agente não confirmou. A resposta ainda pode chegar.`,
 }
 
 export function currentLocale(): Locale {

@@ -1,5 +1,6 @@
 import { serve } from '@hono/node-server'
 import { startAgentDispatcher } from './agents/dispatcher.js'
+import { configureAgentProgress, watchAgentResponse } from './agents/progress.js'
 import { bootstrapBoards } from './bootstrap.js'
 import { loadConfig } from './config.js'
 import { databaseLocation, openDatabase, postgresOptions, setDatabase } from './db/database.js'
@@ -17,6 +18,7 @@ const app = createApp(config)
 serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`propolis listening on ${info.port}`)
 })
-startAgentDispatcher(config)
+configureAgentProgress(config)
+startAgentDispatcher(config, { onAccepted: watchAgentResponse })
 startRules(config)
 await startSlack(config)

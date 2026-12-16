@@ -1,4 +1,5 @@
 import { App } from '@slack/bolt'
+import { stopAgentResponse } from '../agents/progress.js'
 import type { Config } from '../config.js'
 import { type DecisionResult, decideApproval } from '../domain/approvals.js'
 import { getBoard } from '../domain/boards.js'
@@ -7,7 +8,7 @@ import { findPersonBySlackId, getPerson } from '../domain/people.js'
 import { setNotifier } from '../notify.js'
 import { messages as ruleMessages } from '../rules/i18n.js'
 import { passFromNudge, resolveFromNudge } from '../rules/rotation.js'
-import { createBoltApi } from './api.js'
+import { createBoltApi, type SlackApi } from './api.js'
 import {
   APPROVE_ACTION,
   approvalCard,
@@ -147,6 +148,25 @@ interface SharedContext {
   createApp: SlackAppFactory
 }
 
+interface AgentSessionStoppedEvent {
+  channel?: string
+  thread_ts?: string
+  user?: string
+}
+
+function registerAgentStop(app: SlackApp, api: SlackApi): void {
+  app.event('agent_session_stopped', async ({ event }) => {
+    const stopped = event as unknown as AgentSessionStoppedEvent
+    if (!stopped.channel || !stopped.thread_ts) return
+    const person = stopped.user ? await api.fetchProfile(stopped.user).catch(() => undefined) : undefined
+    await stopAgentResponse({
+      channel: stopped.channel,
+      threadTs: stopped.thread_ts,
+      stoppedBy: person?.name,
+    }).catch((error) => console.error('could not stop the agent', error))
+  })
+}
+
 async function connectBoardApp(hosted: HostedBoardApp, shared: SharedContext): Promise<void> {
   const app = shared.createApp({ token: hosted.botToken, appToken: hosted.appToken })
   const identity = await app.client.auth.test()
@@ -162,6 +182,7 @@ async function connectBoardApp(hosted: HostedBoardApp, shared: SharedContext): P
     await handlers.onMessage(event as unknown as SlackMessageEvent)
   })
   registerRequestActions(app, { baseUrl: shared.baseUrl, messages: shared.messages })
+  registerAgentStop(app, createBoltApi(app.client))
   await app.start()
   console.log(`slack connected in socket mode for board ${hosted.boardId}`)
 }
@@ -196,6 +217,7 @@ export async function startSlack(config: Config, createApp: SlackAppFactory = so
   app.event('message', async ({ event }) => {
     await handlers.onMessage(event as unknown as SlackMessageEvent)
   })
+  registerAgentStop(app, api)
   app.shortcut(GLOBAL_SHORTCUT, async ({ ack, shortcut }) => {
     await ack()
     await shortcuts.openGlobal({ triggerId: shortcut.trigger_id }).catch(logShortcutError)
