@@ -162,6 +162,8 @@ A board can answer through a second Slack app, so people keep writing to the bot
 
 Direct messages to the main app never land on a board with its own app. The board app needs the same bot scopes and message events as the main app, and interactivity on for the nudge buttons it sent before.
 
+To show the board agent at work in the thread and give people a stop button, turn on the agent mode of the Slack app that serves the board (Agents & AI Apps), subscribe it to the `agent_session_stopped` event and reinstall it. Without that, Slack refuses the session calls, so the thread has no stop button; the status line and everything else work as before.
+
 ## Work hours, nudge buttons and operators
 
 - `rules.workHours` (`{ "start": 8, "end": 19 }`) is when the board writes to people: nudges, auto-close notices and "still needed?". Without it the window is four hours from `nudgeAtHour`.

@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { configureAgentProgress, watchAgentResponse } from '../agents/progress.js'
 import type { Config } from '../config.js'
 import { openTestDatabase } from '../db/test-database.js'
 import { findApproval, requestApproval } from '../domain/approvals.js'
-import { createBoard } from '../domain/boards.js'
+import { createBoard, getBoard, updateBoard } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
 import { upsertSlackPerson } from '../domain/people.js'
-import { assignOwner, createRequest, findRequestBySlackThread } from '../domain/requests.js'
+import { assignOwner, createRequest, findRequestBySlackThread, listActivities } from '../domain/requests.js'
 import { APPROVE_ACTION, approvalButtonValue, DECLINE_ACTION } from './approval-card.js'
 import { setSlackDirectory } from './directory.js'
 import { OPEN_REQUEST_ACTION, PASS_ACTION, RESOLVE_ACTION } from './handlers.js'
@@ -172,6 +173,41 @@ describe('startSlack', () => {
     expect(findRequestBySlackThread(PRODUCT_CHANNEL, '100.3')).toBeUndefined()
     expect(findRequestBySlackThread(PRODUCT_CHANNEL, '100.4')?.boardId).toBe('produto')
     expect(main?.posts.at(-1)).toMatchObject({ channel: PRODUCT_CHANNEL, thread_ts: '100.4' })
+  })
+
+  it('stops the board agent when someone presses stop in a thread of the board app', async () => {
+    const apps: FakeApp[] = []
+    await startSlack(config, fakeFactory(apps))
+    const [main, tech] = apps
+    expect(main?.events.has('agent_session_stopped')).toBe(true)
+    await deliver(tech, { ts: '100.2', channel: TECH_CHANNEL, user: 'U0PERSON1', text: 'Export is empty' })
+    const request = findRequestBySlackThread(TECH_CHANNEL, '100.2')
+    const board = getBoard('tech')
+    if (!request || !board) throw new Error('expected the request')
+    const agent = {
+      enabled: true,
+      name: 'Helper',
+      endpoint: 'https://agents.example.com/v1',
+      model: 'support',
+    }
+    updateBoard('tech', { settings: { ...board.settings, agent } })
+    const cancels: string[] = []
+    configureAgentProgress(config, {
+      pollMs: 60_000,
+      slackFetch: (async () => Response.json({ ok: true })) as unknown as typeof fetch,
+      agentFetch: (async (url: string | URL | Request) => {
+        cancels.push(String(url))
+        return Response.json({ id: 'resp_9', status: 'cancelled' })
+      }) as unknown as typeof fetch,
+    })
+    watchAgentResponse(request, agent, 'resp_9')
+
+    await tech?.events.get('agent_session_stopped')?.({
+      event: { channel: TECH_CHANNEL, thread_ts: '100.2', user: 'U0PERSON1' },
+    })
+    expect(cancels).toEqual(['https://agents.example.com/v1/responses/resp_9/cancel'])
+    const note = listActivities(request.id).find((activity) => activity.kind === 'internal_note')
+    expect(String(note?.data.text)).toMatch(/stopped Helper in Slack/)
   })
 
   it('answers the slash command on the main app only, with the form of the channel board', async () => {
