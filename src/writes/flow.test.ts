@@ -8,7 +8,7 @@ import type { BoardWrites, RequestEvent } from '../domain/types.js'
 import { setNotifier } from '../notify.js'
 import { WRITE_PROPOSAL_LIFETIME_MS } from './calls.js'
 import { clickWrites, proposeWrites, RUNNING_LIMIT_MS, sweepWriteProposals } from './flow.js'
-import { claimWriteProposal, getWriteProposal, type WriteProposal } from './proposals.js'
+import { claimWriteProposal, createWriteProposal, getWriteProposal, type WriteProposal } from './proposals.js'
 
 const REQUESTER = 'U0000000001'
 const OPERATOR = 'U0000000002'
@@ -370,6 +370,30 @@ describe('writes flow', () => {
     expect(await sweepWriteProposals(new Date(start.getTime() + RUNNING_LIMIT_MS))).toBe(1)
     expect(getWriteProposal(proposal.id)?.status).toBe('interrupted')
     expect(events.map((event) => event.name)).toEqual(['request.writes_settled'])
+    const settled = listActivities(requestId).find((activity) => activity.kind === 'writes_settled')
+    expect(settled?.data.calls).toEqual([{ method: 'PUT', path: swap.path, ran: 'unknown' }])
+  })
+
+  it('does not run an older card while a newer one is waiting on the same request', async () => {
+    const start = new Date('2026-12-16T12:00:00Z')
+    const older = await propose([swap], start)
+    createWriteProposal({
+      requestId,
+      label: 'Newer change',
+      calls: [swap],
+      proposedBy: 'orders-agent',
+      requesterId: `slack:${REQUESTER}`,
+      now: new Date(start.getTime() + 1000),
+    })
+    const api = fakeApi([200])
+    expect(
+      await clickWrites(
+        { proposalId: older.id, slackUserId: REQUESTER, decision: 'confirm' },
+        { emailOf: async () => 'ana@example.com', fetchImpl: api.fetchImpl, now: () => start },
+      ),
+    ).toBe('not_pending')
+    expect(api.sent).toHaveLength(0)
+    expect(getWriteProposal(older.id)?.status).toBe('pending')
   })
 
   it('refuses a closed request', async () => {

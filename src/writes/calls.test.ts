@@ -86,6 +86,8 @@ describe('writesTargetIssue', () => {
     expect(writesTargetIssue('https://evil.example.com')).toMatch(/not in WRITES_ALLOWED_HOSTS/)
     expect(writesTargetIssue('http://user:pass@backend.test')).toMatch(/credentials/)
     expect(writesTargetIssue('ftp://backend.test')).toMatch(/http/)
+    expect(writesTargetIssue('http://backend.test:3001?')).toMatch(/query/)
+    expect(writesTargetIssue('http://backend.test:3001#')).toMatch(/query/)
   })
 })
 

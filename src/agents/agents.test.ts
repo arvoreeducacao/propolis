@@ -158,6 +158,7 @@ describe('agent dispatcher', () => {
             { method: 'PUT', path: '/oms/purchases/1/items', ok: true, status: 200, message: 'ok' },
             { method: 'DELETE', path: '/oms/skus/2', ok: false, status: 409, message: 'has stock' },
             { method: 'POST', path: '/oms/skus/3', ran: false },
+            { method: 'POST', path: '/oms/skus/4', ran: 'unknown' },
           ],
         },
       },
@@ -172,6 +173,7 @@ describe('agent dispatcher', () => {
     expect(body.text).toContain('1. PUT /oms/purchases/1/items: done (HTTP 200) ok')
     expect(body.text).toContain('2. DELETE /oms/skus/2: failed (HTTP 409) has stock')
     expect(body.text).toContain('3. POST /oms/skus/3: not run')
+    expect(body.text).toContain('4. POST /oms/skus/4: may have run before the stop')
   })
 
   it('does not wake the agent for a quiet person in a thread they did not open, and stops the turn', async () => {

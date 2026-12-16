@@ -83,6 +83,7 @@ export function allowedWriteHosts(): Set<string> {
 }
 
 export function writesTargetIssue(baseUrl: string): string | undefined {
+  if (/[?#]/.test(baseUrl)) return 'must not carry a query or a fragment'
   let url: URL
   try {
     url = new URL(baseUrl)

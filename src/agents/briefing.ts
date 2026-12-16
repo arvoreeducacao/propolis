@@ -67,7 +67,7 @@ interface WriteCallLine {
   ok?: boolean
   status?: number
   message?: string
-  ran?: boolean
+  ran?: boolean | 'unknown'
 }
 
 function writeLines(activity: Activity): string[] {
@@ -79,6 +79,8 @@ function writeLines(activity: Activity): string[] {
     ...calls.map((call, index) => {
       const target = `${index + 1}. ${call.method ?? ''} ${call.path ?? ''}`
       if (call.ran === false) return `${target}: not run`
+      if (call.ran === 'unknown')
+        return `${target}: may have run before the stop, check it before proposing it again`
       return `${target}: ${call.ok ? 'done' : 'failed'} (HTTP ${call.status ?? 0}) ${clip(call.message ?? '')}`
     }),
   ]

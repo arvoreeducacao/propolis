@@ -420,6 +420,7 @@ describe('startSlack', () => {
       const card = main.posts.at(-1) as { channel: string; thread_ts: string; blocks: unknown[] }
       expect(card).toMatchObject({ channel: OMS_CHANNEL, thread_ts: '500.1' })
       expect(JSON.stringify(card.blocks)).toContain(CONFIRM_WRITES_ACTION)
+      expect(JSON.stringify(card.blocks)).toContain('1. `PUT /api/admin/orders/purchases/125/items`')
       expect(JSON.stringify(card.blocks)).toContain('<@U0000000020>')
 
       const outsider = await click(main, CONFIRM_WRITES_ACTION, 'U0000000021', proposal.id)

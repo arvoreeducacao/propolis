@@ -45,14 +45,22 @@ export interface WriteClickDeps {
 }
 
 function callResults(proposal: WriteProposal): Record<string, unknown>[] {
+  const inFlight = proposal.status === 'interrupted' ? proposal.outcomes.length : -1
   return proposal.calls.map((call, index) => {
     const outcome = proposal.outcomes[index]
+    const unrun = index === inFlight ? { ran: 'unknown' } : { ran: false }
     return {
       method: call.method,
       path: call.path,
-      ...(outcome ? { ok: outcome.ok, status: outcome.status, message: outcome.message } : { ran: false }),
+      ...(outcome ? { ok: outcome.ok, status: outcome.status, message: outcome.message } : unrun),
     }
   })
+}
+
+function hasNewerPending(proposal: WriteProposal): boolean {
+  return pendingWriteProposals(proposal.requestId).some(
+    (other) => other.id !== proposal.id && other.createdAt >= proposal.createdAt,
+  )
 }
 
 function recordSettled(proposal: WriteProposal, at: Date): Activity | undefined {
@@ -191,24 +199,32 @@ export async function clickWrites(
   if (!writes || writesUnavailable(writes)) return 'writes_off'
   const email = await emailFor(personId, input.slackUserId, deps)
   if (!email) return 'no_email'
+  if (hasNewerPending(proposal)) return 'not_pending'
   const running = claimWriteProposal(proposal.id, 'pending', 'running', {
     decidedBy: personId,
     actorEmail: email,
     at: now(),
   })
   if (!running) return 'not_pending'
-  await refreshWriteProposal(running)
-  const outcomes = await runWriteCalls({
-    writes,
-    calls: running.calls,
-    actorEmail: email,
-    fetchImpl: deps.fetchImpl,
-    onOutcome: (partial) => recordWriteOutcomes(running.id, partial),
-  })
-  const status =
-    outcomes.every((outcome) => outcome.ok) && outcomes.length === running.calls.length ? 'done' : 'failed'
-  const finished = finishWriteProposal(running.id, status, outcomes, now())
-  if (finished) await settle(finished, now())
+  try {
+    await refreshWriteProposal(running)
+    const outcomes = await runWriteCalls({
+      writes,
+      calls: running.calls,
+      actorEmail: email,
+      fetchImpl: deps.fetchImpl,
+      onOutcome: (partial) => recordWriteOutcomes(running.id, partial),
+    })
+    const status =
+      outcomes.every((outcome) => outcome.ok) && outcomes.length === running.calls.length ? 'done' : 'failed'
+    const finished = finishWriteProposal(running.id, status, outcomes, now())
+    if (finished) await settle(finished, now())
+  } catch (error) {
+    console.error('write run broke before it finished', error instanceof Error ? error.message : error)
+    const recorded = getWriteProposal(running.id)?.outcomes ?? []
+    const interrupted = finishWriteProposal(running.id, 'interrupted', recorded, now())
+    if (interrupted) await settle(interrupted, now())
+  }
   return 'ran'
 }
 

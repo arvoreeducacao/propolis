@@ -65,6 +65,11 @@ function settledLines(input: WriteCardInput): string[] {
   ]
 }
 
+function callList(proposal: WriteProposal): Block {
+  const lines = proposal.calls.map((call, index) => `${index + 1}. \`${call.method} ${call.path}\``)
+  return { type: 'context', elements: [{ type: 'mrkdwn', text: cut(lines.join('\n')) }] }
+}
+
 export function writeCard(input: WriteCardInput): WriteCard {
   const { proposal, system, messages } = input
   const baseUrl = input.baseUrl.replace(/\/$/, '')
@@ -94,6 +99,7 @@ export function writeCard(input: WriteCardInput): WriteCard {
     text: lines.join('\n'),
     blocks: [
       section(lines.join('\n')),
+      callList(proposal),
       context,
       {
         type: 'actions',
