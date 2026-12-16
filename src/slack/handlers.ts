@@ -4,6 +4,7 @@ import {
   directMessageChannel,
   findBoardBySlackChannel,
   getBoard,
+  postsSlackNotices,
 } from '../domain/boards.js'
 import {
   findPersonByEmail,
@@ -351,6 +352,7 @@ export function createHandlers(deps: HandlerDeps) {
       attachments: files,
       origin: 'slack',
     })
+    if (!postsSlackNotices(boardId)) return
     await confirm(
       event.channel,
       event.ts,
@@ -386,6 +388,7 @@ export function createHandlers(deps: HandlerDeps) {
       attachments: files,
       origin: 'slack',
     })
+    if (!postsSlackNotices(boardId)) return
     await confirm(
       event.channel,
       event.ts,
@@ -515,6 +518,7 @@ export function createHandlers(deps: HandlerDeps) {
   async function handleDirect(event: SlackMessageEvent): Promise<void> {
     const board = directMessageBoard()
     if (!board) {
+      if (deps.board && !postsSlackNotices(deps.board)) return
       await confirm(event.channel, event.ts, messages.directMessagesDisabled)
       return
     }
@@ -644,6 +648,7 @@ export function createHandlers(deps: HandlerDeps) {
     const request = await currentThread(event.request)
     if (!request.slack) return
     if (getBoard(request.boardId)?.settings.rules?.closeNoticeInThread === false) return
+    if (!postsSlackNotices(request.boardId)) return
     const actor = event.actorId ? getPerson(event.actorId) : undefined
     await api.postMessage({
       channel: request.slack.channel,
@@ -730,7 +735,7 @@ export function createHandlers(deps: HandlerDeps) {
   }
 
   async function announceCreated(event: RequestEvent): Promise<void> {
-    if (event.request.slack) return
+    if (event.request.slack || !postsSlackNotices(event.request.boardId)) return
     const work = postCard(event.request).catch((error) =>
       console.error('could not post the request card in the board channel', errorText(error)),
     )

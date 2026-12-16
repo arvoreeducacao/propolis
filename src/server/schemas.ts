@@ -133,6 +133,7 @@ const rules = z.object({
   autoCloseAfterBusinessDays: z.number().int().min(0).max(365).optional(),
   stillNeededAfterDays: z.number().int().min(0).max(365).optional(),
   closeNoticeInThread: z.boolean().optional(),
+  slackNotices: z.boolean().optional(),
   timeZone: z.string().max(64).optional(),
   workHours: z
     .object({ start: z.number().int().min(0).max(23), end: z.number().int().min(1).max(24) })

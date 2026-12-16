@@ -143,6 +143,19 @@ describe('owner by type and group mention', () => {
     ])
   })
 
+  it('keeps the mention out of the thread on a board without Slack notices', async () => {
+    const board = getBoardOrThrow('conteudo')
+    updateBoard('conteudo', {
+      settings: { ...board.settings, rules: { ...board.settings.rules, slackNotices: false } },
+    })
+    const request = newRequest('collection')
+    recordHandoff({ requestId: request.id, title: 'Acervo', diagnosis: 'Fora do catálogo' })
+    await flush()
+    vi.setSystemTime(new Date('2026-03-02T20:00:00Z'))
+    await runRulesTick(new Date('2026-03-03T13:00:00Z'))
+    expect(posts).toHaveLength(0)
+  })
+
   it('stops after the team answers and starts again when the requester writes', async () => {
     const request = newRequest('collection')
     recordHandoff({ requestId: request.id, title: 'Acervo', diagnosis: 'Fora do catálogo' })

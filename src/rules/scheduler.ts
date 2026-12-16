@@ -1,5 +1,5 @@
 import type { Config } from '../config.js'
-import { listBoards } from '../domain/boards.js'
+import { listBoards, postsSlackNotices } from '../domain/boards.js'
 import { onRequestEvent } from '../domain/events.js'
 import { addInternalNote, changeStage, listRequests } from '../domain/requests.js'
 import type { Board, Request, RequestEvent } from '../domain/types.js'
@@ -31,7 +31,7 @@ function timeZoneOf(board: Board): string {
 }
 
 async function postNotice(request: Request, text: string): Promise<void> {
-  await notifier().postToRequestThread(request.id, text)
+  if (postsSlackNotices(request.boardId)) await notifier().postToRequestThread(request.id, text)
   addInternalNote(request.id, messages().noticeRecord(text))
 }
 

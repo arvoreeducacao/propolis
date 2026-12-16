@@ -168,6 +168,8 @@ A board agent with `agent.model` gets the files people attach in Slack: images, 
 
 When a request closes, Própolis tells the Slack thread. Set `rules.closeNoticeInThread` to `false` on a board where the agent already says what happened, so the thread does not get a second message.
 
+Set `rules.slackNotices` to `false` on a board whose channel should only see the agent: Própolis then posts none of its own messages there. That covers the "request opened" reply, the card for a request opened outside Slack, the auto-close warning and note, the "still needed?" question, the team mention, the close note and the reply to a direct message the board does not take. The rules still run and leave internal notes, and the agent's replies, its live status, the stop button and the change cards still show.
+
 ## Channels and people in the settings
 
 The board settings list the Slack channels the bot can see (`conversations.list`, cached for five minutes) and search people from the workspace (`users.list`, cached for ten minutes). Names and photos of people the board only knows by Slack id are fetched with `users.info` and stored, at start and whenever the settings show someone without a name.
