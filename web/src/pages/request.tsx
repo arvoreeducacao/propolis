@@ -14,6 +14,14 @@ import { MoveSheet } from './move-sheet.js'
 
 const PRIORITIES = ['high', 'medium', 'low'] as const
 const RESOLUTIONS = ['resolved', 'canceled', 'duplicate', 'unanswered'] as const
+const WRITE_EVENTS: Record<string, MessageKey> = {
+  done: 'ev.writesDone',
+  failed: 'ev.writesFailed',
+  cancelled: 'ev.writesCancelled',
+  superseded: 'ev.writesSuperseded',
+  expired: 'ev.writesExpired',
+  interrupted: 'ev.writesInterrupted',
+}
 
 function text(activity: Activity, key: string): string | undefined {
   const value = activity.data[key]
@@ -345,6 +353,15 @@ export function RequestPage({ requestId }: { requestId: string }) {
           actor,
           title: text(activity, 'title') ?? '',
         })
+      case 'writes_proposed':
+        return t('ev.writesProposed', {
+          requester: personById(request.requesterId)?.name ?? t('ev.someone'),
+          label: text(activity, 'label') ?? '',
+        })
+      case 'writes_settled': {
+        const key = WRITE_EVENTS[text(activity, 'status') ?? '']
+        return key ? t(key, { actor, label: text(activity, 'label') ?? '' }) : null
+      }
       default:
         return null
     }

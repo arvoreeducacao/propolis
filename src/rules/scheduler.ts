@@ -5,6 +5,7 @@ import { addInternalNote, changeStage, listRequests } from '../domain/requests.j
 import type { Board, Request, RequestEvent } from '../domain/types.js'
 import { type NudgeItem, notifier, sendNudge } from '../notify.js'
 import { escapeSlackText, slackMrkdwn } from '../slack/text.js'
+import { sweepWriteProposals } from '../writes/flow.js'
 import {
   autoCloseDecision,
   inWorkWindow,
@@ -120,6 +121,7 @@ async function runStillNeeded(board: Board, now: Date): Promise<void> {
 }
 
 export async function runRulesTick(now: Date = new Date()): Promise<void> {
+  await sweepWriteProposals(now).catch((error: unknown) => console.error('write sweep failed', error))
   for (const board of listBoards()) {
     const window = workWindowOf(board.settings.rules)
     if (!inWorkWindow(now, timeZoneOf(board), window.start, window.end)) continue

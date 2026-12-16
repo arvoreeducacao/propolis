@@ -1,3 +1,5 @@
+import type { WriteProposal } from './writes/proposals.js'
+
 export interface NudgeItem {
   requestId: string
   line: string
@@ -40,6 +42,13 @@ export interface Notifier {
   postToChannel(post: ChannelPost): Promise<string | undefined>
   threadLink(requestId: string): Promise<string | undefined>
   uploadToRequestThread?(requestId: string, files: ThreadFile[]): Promise<ThreadUpload[]>
+  showWriteProposal?(proposal: WriteProposal): Promise<PostedCard | undefined>
+  refreshWriteProposal?(proposal: WriteProposal): Promise<void>
+}
+
+export interface PostedCard {
+  channel: string
+  ts: string
 }
 
 const silent: Notifier = {
@@ -87,4 +96,17 @@ export async function sendApproval(personId: string, notice: ApprovalNotice): Pr
   const current = notifier()
   if (current.sendApproval) return current.sendApproval(personId, notice)
   return false
+}
+
+export async function showWriteProposal(proposal: WriteProposal): Promise<PostedCard | undefined> {
+  const current = notifier()
+  return current.showWriteProposal ? current.showWriteProposal(proposal) : undefined
+}
+
+export async function refreshWriteProposal(proposal: WriteProposal): Promise<void> {
+  const current = notifier()
+  if (!current.refreshWriteProposal) return
+  await current.refreshWriteProposal(proposal).catch((error: unknown) => {
+    console.error('could not update the write card', error instanceof Error ? error.message : error)
+  })
 }

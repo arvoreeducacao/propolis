@@ -256,5 +256,27 @@ export function migrations(dialect: Dialect): string[] {
   );
   CREATE INDEX oauth_tokens_person ON oauth_tokens (person_id);
   `,
+    `
+  CREATE TABLE write_proposals (
+    id TEXT PRIMARY KEY,
+    request_id TEXT NOT NULL REFERENCES requests(id),
+    status TEXT NOT NULL,
+    label TEXT NOT NULL,
+    calls TEXT NOT NULL,
+    proposed_by TEXT NOT NULL,
+    requester_id TEXT NOT NULL,
+    card_channel TEXT,
+    card_ts TEXT,
+    decided_by TEXT,
+    actor_email TEXT,
+    outcomes TEXT,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    decided_at TEXT,
+    finished_at TEXT
+  );
+  CREATE INDEX write_proposals_request ON write_proposals (request_id, status);
+  CREATE INDEX write_proposals_status ON write_proposals (status, expires_at);
+  `,
   ]
 }

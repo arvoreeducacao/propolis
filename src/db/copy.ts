@@ -5,6 +5,7 @@ export const COPY_ORDER = [
   'people',
   'requests',
   'activities',
+  'write_proposals',
   'sessions',
   'api_tokens',
   'oauth_codes',

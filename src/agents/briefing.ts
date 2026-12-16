@@ -11,6 +11,7 @@ const EVENT_LABELS: Record<RequestEventName, string> = {
   'request.handed_off': 'the request was handed off',
   'request.closed': 'the request was closed',
   'request.approval_decided': 'an approval was decided',
+  'request.writes_settled': 'the changes you proposed ran',
 }
 
 const MAX_TEXT = 4000
@@ -53,10 +54,36 @@ function activityLines(event: RequestEvent): string[] {
       `Subject: ${JSON.stringify(data.subject ?? {})}`,
     ]
   }
+  if (event.name === 'request.writes_settled') return writeLines(activity)
   if (event.name === 'request.handed_off') {
     return [`Handoff title: ${String(data.title ?? '')}`, `Diagnosis: ${clip(String(data.diagnosis ?? ''))}`]
   }
   return []
+}
+
+interface WriteCallLine {
+  method?: string
+  path?: string
+  ok?: boolean
+  status?: number
+  message?: string
+  ran?: boolean | 'unknown'
+}
+
+function writeLines(activity: Activity): string[] {
+  const data = activity.data
+  const calls = Array.isArray(data.calls) ? (data.calls as WriteCallLine[]) : []
+  return [
+    `Changes ${String(data.proposalId ?? '')}: ${String(data.label ?? '')}`,
+    `Result: ${String(data.status ?? '')}, confirmed by ${personName(activity.actorId)}`,
+    ...calls.map((call, index) => {
+      const target = `${index + 1}. ${call.method ?? ''} ${call.path ?? ''}`
+      if (call.ran === false) return `${target}: not run`
+      if (call.ran === 'unknown')
+        return `${target}: may have run before the stop, check it before proposing it again`
+      return `${target}: ${call.ok ? 'done' : 'failed'} (HTTP ${call.status ?? 0}) ${clip(call.message ?? '')}`
+    }),
+  ]
 }
 
 function fieldLines(request: Request): string[] {

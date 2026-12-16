@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { agentEndpointIssue } from '../agents/endpoint-guard.js'
-import { STAGES } from '../domain/types.js'
+import { STAGES, WRITE_METHODS } from '../domain/types.js'
 import { isSecretEnvName, SECRET_ENV_PREFIXES, type SecretEnvKind } from '../secret-env.js'
+import { headerNameIssue, writesTargetIssue } from '../writes/calls.js'
 
 const envName = (kind: SecretEnvKind) =>
   z.string().refine((name) => isSecretEnvName(kind, name), {
@@ -56,6 +57,51 @@ const agent = z.object({
         .max(10),
       threshold: z.number().min(0.5).max(1).optional(),
     })
+    .optional(),
+  quietPeople: z.array(z.string().min(1).max(120)).max(20).optional(),
+  replyRules: z
+    .object({
+      linkOrigins: z
+        .array(
+          z
+            .string()
+            .max(200)
+            .refine((value) => URL.canParse(value) && new URL(value).origin === value, {
+              message: 'must be an origin such as https://example.com',
+            }),
+        )
+        .max(20)
+        .optional(),
+      blockedPhrases: z.array(z.string().trim().min(1).max(60)).max(100).optional(),
+    })
+    .optional(),
+})
+
+const headerName = z.string().superRefine((name, ctx) => {
+  const issue = headerNameIssue(name)
+  if (issue) ctx.addIssue({ code: 'custom', message: issue })
+})
+
+const writes = z.object({
+  enabled: z.boolean(),
+  name: z.string().trim().min(1).max(40),
+  baseUrl: z.string().max(500),
+  pathPrefix: z.string().regex(/^\/[A-Za-z0-9_\-/.]*\/$/),
+  keyEnv: envName('writes'),
+  keyHeader: headerName,
+  actorEmailHeader: headerName,
+  forbidden: z
+    .array(
+      z.object({
+        method: z.enum(WRITE_METHODS),
+        path: z
+          .string()
+          .max(300)
+          .regex(/^\/[A-Za-z0-9_\-/.:]+$/),
+        reason: z.string().trim().min(1).max(300),
+      }),
+    )
+    .max(30)
     .optional(),
 })
 
@@ -125,6 +171,7 @@ export const boardSettingsSchema = z
     fields: z.array(fieldDefinition).max(30),
     defaultGroupBy: z.string().optional(),
     agent: agent.optional(),
+    writes: writes.optional(),
     intakes: z.array(intake).max(20).optional(),
     rotation: z.array(z.object({ personId: z.string().min(1), awayUntil: z.string().optional() })).max(50),
     rules,
@@ -178,6 +225,10 @@ export const boardSettingsSchema = z
       if (entry.type && !typeKeys.has(entry.type)) {
         ctx.addIssue({ code: 'custom', path: ['intakes', index, 'type'], message: 'unknown type' })
       }
+    }
+    if (settings.writes?.enabled) {
+      const issue = writesTargetIssue(settings.writes.baseUrl)
+      if (issue) ctx.addIssue({ code: 'custom', path: ['writes', 'baseUrl'], message: issue })
     }
     if (settings.agent?.enabled || settings.agent?.endpoint) {
       const issue = agentEndpointIssue(settings.agent.endpoint)

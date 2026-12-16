@@ -31,7 +31,10 @@ export interface DeliveryOptions {
   download?: FileDownloader
   triageFetch?: typeof fetch
   onAccepted?: AcceptedListener
+  onQuiet?: QuietListener
 }
+
+export type QuietListener = (request: Request, personId: string) => void
 
 export type AcceptedListener = (request: Request, agent: BoardAgent, responseId: string) => void
 
@@ -71,6 +74,7 @@ const EVENTS_THAT_NEED_ACTION = new Set<RequestEvent['name']>([
   'request.created',
   'request.commented',
   'request.approval_decided',
+  'request.writes_settled',
 ])
 
 export function shouldDispatch(event: RequestEvent): boolean {
@@ -84,6 +88,13 @@ export function shouldDispatch(event: RequestEvent): boolean {
 }
 
 const FINAL_STATUSES = new Set<DeliveryStatus>(['delivered', 'refused', 'skipped'])
+
+export function quietAuthor(agent: BoardAgent, event: RequestEvent): string | undefined {
+  if (event.name !== 'request.commented') return undefined
+  const actorId = event.activity?.actorId
+  if (!actorId || actorId === event.request.requesterId) return undefined
+  return agent.quietPeople?.includes(actorId) ? actorId : undefined
+}
 
 function recordSkip(
   id: string,
@@ -281,6 +292,13 @@ export async function deliverEvent(
   const id = idempotencyKey(event)
   const existing = readDelivery(id)
   if (existing && FINAL_STATUSES.has(existing.status)) return existing
+  const quiet = quietAuthor(agent, event)
+  if (quiet) {
+    insertDelivery(id, event, 'quiet')
+    updateDelivery(id, { status: 'skipped', attempts: 0 })
+    options.onQuiet?.(event.request, quiet)
+    return readDelivery(id)
+  }
   if (!existing && triageApplies(agent, event)) {
     const verdict = await triageMessage(agent, event, { fetchImpl: options.triageFetch })
     if (!verdict.wake) return recordSkip(id, event, agent, verdict)
@@ -384,11 +402,11 @@ function defaultDownloader(boardId: string): FileDownloader {
 
 export function startAgentDispatcher(
   config: Config,
-  hooks: { onAccepted?: AcceptedListener } = {},
+  hooks: { onAccepted?: AcceptedListener; onQuiet?: QuietListener } = {},
 ): () => void {
   fallbackSlackToken = config.slack.botToken
   return onRequestEvent(async (event) => {
-    const delivery = await deliverEvent(event, hooks.onAccepted ? { onAccepted: hooks.onAccepted } : {})
+    const delivery = await deliverEvent(event, hooks)
     if (delivery?.status === 'failed') {
       await reportAgentFailure(event.request.id, delivery.lastError ?? 'unknown error', config.baseUrl).catch(
         (error) => console.error('could not report the agent failure', error),
