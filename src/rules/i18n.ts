@@ -14,6 +14,8 @@ interface Messages {
   autoCloseWarning(): string
   autoCloseNote(days: number): string
   autoCloseReason(days: number): string
+  autoCloseNoteReopens(days: number): string
+  reopenReason(): string
   validatedCloseWarning(): string
   validatedCloseNote(days: number): string
   validatedCloseReason(days: number): string
@@ -66,6 +68,9 @@ const en: Messages = {
   autoCloseNote: (days) =>
     `Closed automatically after ${days} business days without a reply. If you still need this, open a new request.`,
   autoCloseReason: (days) => `No reply from the requester in ${days} business days`,
+  autoCloseNoteReopens: (days) =>
+    `Closed automatically after ${days} business days without a reply. If you still need this, reply here and the request opens again.`,
+  reopenReason: () => 'The requester replied after the request closed without an answer',
   validatedCloseWarning: () =>
     'We have not heard back about the fix. If there is no reply by tomorrow, this request will be closed as resolved.',
   validatedCloseNote: (days) =>
@@ -129,6 +134,9 @@ const ptBR: Messages = {
   autoCloseNote: (days) =>
     `Encerrado automaticamente após ${days} dias úteis sem resposta. Se ainda precisar, abra um novo pedido.`,
   autoCloseReason: (days) => `Sem resposta de quem pediu em ${days} dias úteis`,
+  autoCloseNoteReopens: (days) =>
+    `Encerrado automaticamente após ${days} dias úteis sem resposta. Se ainda precisar, responda aqui e o pedido volta a abrir.`,
+  reopenReason: () => 'Quem pediu respondeu depois que o pedido fechou sem resposta',
   validatedCloseWarning: () =>
     'Ainda não tivemos retorno sobre a correção. Se não houver resposta até amanhã, este pedido será encerrado como resolvido.',
   validatedCloseNote: (days) =>

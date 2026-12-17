@@ -131,6 +131,7 @@ const rules = z.object({
   notifyOwnerOnReply: z.boolean().optional(),
   notifyOwnerOnAssign: z.boolean().optional(),
   autoCloseAfterBusinessDays: z.number().int().min(0).max(365).optional(),
+  reopenOnReply: z.boolean().optional(),
   stillNeededAfterDays: z.number().int().min(0).max(365).optional(),
   closeNoticeInThread: z.boolean().optional(),
   slackNotices: z.boolean().optional(),

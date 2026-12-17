@@ -13,7 +13,7 @@ Propolis does not run agents. Any agent can join a board through two standard pi
 - **Stages:** every board has the same five stages: new, investigating, doing, waiting for the requester, done.
 - **Fields:** each board defines its own fields. A select field can group the board into swimlanes.
 - **Initiatives:** a period of planned work, split into weeks. Each initiative has streams, tasks with an owner and a week, milestones, and links from tasks to requests on any board. See `docs/initiatives.md`.
-- **Rules:** a morning nudge for stalled requests, a notice to the owner when the requester replies, auto-close when the requester goes quiet (as resolved when the fix was sent for validation, as unanswered otherwise), and a "still needed?" question for old requests without an owner.
+- **Rules:** a morning nudge for stalled requests, a notice to the owner when the requester replies, auto-close when the requester goes quiet (as resolved when the fix was sent for validation, as unanswered otherwise, and opened again when the requester replies if the board asks for it), and a "still needed?" question for old requests without an owner.
 
 ## Run
 

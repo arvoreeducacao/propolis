@@ -296,6 +296,14 @@ export function RulesSection({ rules, onChange }: { rules: Rules; onChange: (pat
         />
       </RuleRow>
       <RuleRow
+        icon="chat"
+        title={t('settings.rules.reopen')}
+        enabled={Boolean(rules.reopenOnReply)}
+        onToggle={(next) => onChange({ reopenOnReply: next || undefined })}
+      >
+        {t('settings.rules.reopenText')}
+      </RuleRow>
+      <RuleRow
         icon="question"
         title={t('settings.rules.stillNeeded')}
         enabled={stillNeeded}
