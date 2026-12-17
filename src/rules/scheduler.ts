@@ -92,7 +92,10 @@ async function runAutoClose(board: Board, now: Date): Promise<void> {
       addMark(request.id, 'auto_close_warning', now)
       await postNotice(request, validated ? text.validatedCloseWarning() : text.autoCloseWarning())
     } else if (decision === 'close') {
-      await postNotice(request, validated ? text.validatedCloseNote(days) : text.autoCloseNote(days))
+      const closeNote = board.settings.rules.reopenOnReply
+        ? text.autoCloseNoteReopens(days)
+        : text.autoCloseNote(days)
+      await postNotice(request, validated ? text.validatedCloseNote(days) : closeNote)
       changeStage({
         requestId: request.id,
         stage: 'done',
@@ -152,6 +155,22 @@ export async function notifyOwnerOfReply(event: RequestEvent, nowMs: number = Da
   return true
 }
 
+export function reopenOnReply(event: RequestEvent): boolean {
+  if (event.name !== 'request.commented' || event.activity?.voice !== 'requester') return false
+  const { request } = event
+  if (request.stage !== 'done' || request.resolution !== 'unanswered') return false
+  const board = listBoards().find((candidate) => candidate.id === request.boardId)
+  if (!board?.settings.rules.reopenOnReply) return false
+  changeStage({
+    requestId: request.id,
+    stage: 'doing',
+    origin: 'system',
+    actorId: event.activity.actorId,
+    reason: messages().reopenReason(),
+  })
+  return true
+}
+
 export function resetReplyDebounce(): void {
   replyNotifiedAt.clear()
 }
@@ -160,6 +179,7 @@ export function startRules(config: Config): () => void {
   const stopEvents = onRequestEvent(async (event) => {
     assignFromRotation(event)
     const notices = [
+      async () => reopenOnReply(event),
       () => notifyOwnerOfReply(event),
       () => notifyOwnerOfAssignment(event, config.baseUrl),
       () => announceHandoff(event, config.baseUrl),

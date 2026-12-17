@@ -107,6 +107,7 @@ export interface BoardRules {
   notifyOwnerOnReply?: boolean
   notifyOwnerOnAssign?: boolean
   autoCloseAfterBusinessDays?: number
+  reopenOnReply?: boolean
   stillNeededAfterDays?: number
   closeNoticeInThread?: boolean
   slackNotices?: boolean

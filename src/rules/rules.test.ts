@@ -20,7 +20,13 @@ import {
   stalledByOwner,
 } from './decisions.js'
 import { markAwaitingValidation } from './marks.js'
-import { notifyOwnerOfReply, resetReplyDebounce, runRulesTick, startRules } from './scheduler.js'
+import {
+  notifyOwnerOfReply,
+  reopenOnReply,
+  resetReplyDebounce,
+  runRulesTick,
+  startRules,
+} from './scheduler.js'
 import { businessDaysBetween, isBusinessDay, localParts } from './time.js'
 
 const NY = 'America/New_York'
@@ -280,6 +286,68 @@ describe('scheduler', () => {
     expect(closed.stage).toBe('done')
     expect(closed.resolution).toBe('resolved')
     expect(posts[1]?.text).toContain('Closed as resolved')
+  })
+
+  it('opens a request closed without an answer again when its requester replies', async () => {
+    createBoard({
+      id: 'assets',
+      name: 'Assets',
+      prefix: 'AST-',
+      settings: {
+        ...defaultSettings(),
+        rotation: [{ personId: 'slack:A' }],
+        rules: { autoCloseAfterBusinessDays: 3, reopenOnReply: true, timeZone: NY },
+      },
+    })
+    const reply = (requestId: string, voice: 'requester' | 'team') => {
+      const activity = addMessage({
+        requestId,
+        text: 'Still need it',
+        voice,
+        actorId: 'slack:U1',
+        origin: 'slack',
+      })
+      return { name: 'request.commented' as const, request: getRequestOrThrow(requestId), activity }
+    }
+    const quiet = createRequest({
+      boardId: 'assets',
+      title: 'Video',
+      requesterId: 'slack:U1',
+      ownerId: 'slack:A',
+    })
+    changeStage({ requestId: quiet.id, stage: 'waiting_requester' })
+    addMessage({ requestId: quiet.id, text: 'Here is the preview', voice: 'team', origin: 'board' })
+    for (const day of ['2026-03-04T14:00:00Z', '2026-03-05T14:00:00Z']) {
+      vi.setSystemTime(at(day))
+      await runRulesTick(new Date())
+    }
+    expect(getRequestOrThrow(quiet.id).resolution).toBe('unanswered')
+    expect(posts.at(-1)?.text).toContain('reply here')
+    expect(reopenOnReply(reply(quiet.id, 'team'))).toBe(false)
+    expect(reopenOnReply(reply(quiet.id, 'requester'))).toBe(true)
+    const reopened = getRequestOrThrow(quiet.id)
+    expect(reopened.stage).toBe('doing')
+    expect(reopened.resolution).toBeUndefined()
+    expect(reopened.closedAt).toBeUndefined()
+
+    const resolved = createRequest({
+      boardId: 'assets',
+      title: 'Done',
+      requesterId: 'slack:U1',
+      ownerId: 'slack:A',
+    })
+    changeStage({ requestId: resolved.id, stage: 'done', resolution: 'resolved' })
+    expect(reopenOnReply(reply(resolved.id, 'requester'))).toBe(false)
+
+    const elsewhere = createRequest({
+      boardId: 'tech',
+      title: 'Other',
+      requesterId: 'slack:U1',
+      ownerId: 'slack:A',
+    })
+    changeStage({ requestId: elsewhere.id, stage: 'done', resolution: 'unanswered' })
+    expect(reopenOnReply(reply(elsewhere.id, 'requester'))).toBe(false)
+    expect(getRequestOrThrow(elsewhere.id).stage).toBe('done')
   })
 
   it('closes as unanswered when the request went back to waiting after the validation', async () => {
