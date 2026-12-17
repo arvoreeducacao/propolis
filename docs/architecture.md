@@ -67,7 +67,7 @@ While an Open Responses agent works on a request that has a Slack thread, Propol
 
 The session gives the thread a stop button. Slack sends `agent_session_stopped` with the channel and the thread; Propolis finds the request of that thread, calls `POST {agent.endpoint}/responses/{id}/cancel` with the agent token, clears the status and adds an internal note with the name of who stopped it. When the agent answers `cancelled`, the delivery becomes `cancelled`, so the request no longer counts as being worked on; otherwise the note says the agent did not confirm and the answer may still come. A stop in a thread with no running response does nothing.
 
-MCP tools: `create_request`, `get_request`, `comment_request`, `reply_to_request`, `classify_request`, `update_request_status`, `list_requests`, `handoff_request`, `assign_request`, `start_work`, `link_pull_request`, `send_for_validation`, `close_request`, `mark_duplicate`, `request_approval`, `get_approval`, `propose_writes`.
+MCP tools: `create_request`, `get_request`, `find_request_by_thread`, `comment_request`, `reply_to_request`, `classify_request`, `update_request_status`, `list_requests`, `handoff_request`, `assign_request`, `start_work`, `link_pull_request`, `send_for_validation`, `close_request`, `mark_duplicate`, `request_approval`, `get_approval`, `propose_writes`.
 
 ## Approvals
 

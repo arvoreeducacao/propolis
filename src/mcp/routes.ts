@@ -17,6 +17,7 @@ import {
   closeRequestTool,
   commentRequestTool,
   createRequestTool,
+  findRequestByThreadTool,
   getApprovalTool,
   getRequestTool,
   handoffRequestTool,
@@ -84,6 +85,18 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
       inputSchema: { id: z.string().describe('Request id, for example REQ-12') },
     },
     (input) => run(() => getRequestTool(token, input)),
+  )
+  server.registerTool(
+    'find_request_by_thread',
+    {
+      description:
+        'Find the request opened from a Slack thread, by the channel and the ts of the thread root. Use it when you hold the Slack thread and not the request id.',
+      inputSchema: {
+        channel: z.string().min(1).describe('Slack channel id, for example C0123456789'),
+        thread_ts: z.string().min(1).describe('ts of the thread root message'),
+      },
+    },
+    (input) => run(() => findRequestByThreadTool(token, input)),
   )
   server.registerTool(
     'comment_request',

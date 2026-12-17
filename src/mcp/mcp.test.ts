@@ -93,6 +93,7 @@ describe('mcp server', () => {
       'close_request',
       'comment_request',
       'create_request',
+      'find_request_by_thread',
       'get_approval',
       'get_request',
       'handoff_request',
@@ -234,6 +235,29 @@ describe('mcp server', () => {
       count: number
     }
     expect(open.count).toBe(1)
+  })
+
+  it('finds the request of a Slack thread and keeps a board token on its board', async () => {
+    const own = createRequest({
+      boardId: 'tech',
+      title: 'Video',
+      requesterId: 'slack:U1',
+      slack: { channel: 'C1', threadTs: '100.1', source: 'channel' },
+    })
+    createRequest({
+      boardId: 'it',
+      title: 'Laptop',
+      requesterId: 'slack:U1',
+      slack: { channel: 'C2', threadTs: '200.1', source: 'channel' },
+    })
+    const found = await tool(scoped, 'find_request_by_thread', { channel: 'C1', thread_ts: '100.1' })
+    expect(JSON.parse(found.text)).toMatchObject({ id: own.id, stage: 'new' })
+    expect(
+      (await tool(scoped, 'find_request_by_thread', { channel: 'C2', thread_ts: '200.1' })).isError,
+    ).toBe(true)
+    const missing = await tool(token, 'find_request_by_thread', { channel: 'C1', thread_ts: '999.1' })
+    expect(missing).toMatchObject({ isError: true })
+    expect(missing.text).toContain('no request for thread')
   })
 
   it('rejects a resolution outside done', async () => {

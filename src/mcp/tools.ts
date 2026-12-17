@@ -15,6 +15,7 @@ import {
   assignOwner,
   changeStage,
   createRequest,
+  findRequestBySlackThread,
   getRequest,
   insertActivity,
   listActivities,
@@ -219,6 +220,16 @@ export function updateStatusTool(
     origin: 'api',
   })
   return summarize(updated)
+}
+
+export function findRequestByThreadTool(
+  token: ApiToken,
+  input: { channel: string; thread_ts: string },
+): Record<string, unknown> {
+  const request = findRequestBySlackThread(input.channel, input.thread_ts)
+  if (!request) throw new ToolError(`no request for thread ${input.channel}/${input.thread_ts}`)
+  assertBoardAllowed(token, request.boardId)
+  return summarize(request)
 }
 
 export function listRequestsTool(
