@@ -23,7 +23,7 @@ export function Nav() {
   return (
     <nav className="nav" aria-label={t('nav.main')}>
       <Link to="/" className="brand">
-        <Logo />
+        <Logo size={28} />
         <span>{t('app.name')}</span>
       </Link>
       <Link to="/new" className={`nav-new ${path === '/new' ? 'active' : ''}`}>
