@@ -19,6 +19,7 @@ Própolis reads its configuration from environment variables.
 | `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`                      | for Slack          | Bot token and Socket Mode app token.                                                             |
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_TEAM_ID` | for Slack sign-in  | OAuth app for signing in with Slack.                                                             |
 | `MCP_SERVICE_TOKENS` | no | Comma list of shared tokens for `/mcp`. With one, the header `X-Propolis-Actor-Email` says which person acts. |
+| `COLMEIA_API_KEY` | no | Key for the read-only `GET /internal/colmeia/users` route, sent in the `x-api-key` header. It lists the people who ever signed in. Empty: the route answers 401. |
 | `AGENT_SIGNATURE_HEADER_PREFIX`                           | no                 | Header prefix of the first webhook format, default `x-agent`. Standard Webhooks need no setting. |
 | `AGENT_ALLOWED_HOSTS`                                     | no                 | Comma list of the only hosts a board agent may call. See [Agent endpoint](#agent-endpoint).      |
 | `AGENT_TRIAGE_URL`, `AGENT_TRIAGE_API_KEY`                | for triage         | Base URL and key of the API the triage classifiers call. See [Screening messages before the agent](#screening-messages-before-the-agent). |

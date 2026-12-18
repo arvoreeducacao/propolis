@@ -7,6 +7,7 @@ import { googleRoutes } from '../auth/google-routes.js'
 import { mcpOAuthRoutes } from '../auth/mcp-oauth.js'
 import { authRoutes } from '../auth/routes.js'
 import type { Config } from '../config.js'
+import { colmeiaRoutes } from '../internal/colmeia.js'
 import { intakePathRoutes, intakeRoutes } from '../intake/routes.js'
 import { mcpRoutes } from '../mcp/routes.js'
 import { slackRelayRoutes } from '../slack/relay.js'
@@ -18,6 +19,7 @@ export function createApp(config: Config): Hono {
   app.route('/', googleRoutes(config))
   app.route('/', mcpOAuthRoutes(config))
   app.route('/auth', authRoutes(config))
+  app.route('/internal/colmeia', colmeiaRoutes())
   app.route('/api/intake', intakeRoutes(config))
   app.route('/api', apiRoutes(config))
   app.route('/mcp', mcpRoutes(config))
@@ -31,7 +33,7 @@ export function createApp(config: Config): Hono {
     app.get('*', (c) => {
       const path = c.req.path
       if (
-        ['/api', '/auth', '/mcp', '/webhooks', '/oauth', '/.well-known'].some(
+        ['/api', '/auth', '/mcp', '/webhooks', '/internal', '/oauth', '/.well-known'].some(
           (prefix) => path === prefix || path.startsWith(`${prefix}/`),
         )
       ) {
