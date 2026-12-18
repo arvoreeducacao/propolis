@@ -1,0 +1,336 @@
+:root {
+  --cera-ok: #0E9384;
+  --cera-warning: #C7861C;
+  --cera-error: #C2372B;
+  --cera-info: #2F6FE0;
+}
+
+[data-cera-palette="honey"] {
+  --cera-bg: #F4F4F2;
+  --cera-surface: #FEFEFC;
+  --cera-line: #ECEBE6;
+  --cera-line-soft: #F1F0EC;
+  --cera-empty: #D9D7D0;
+  --cera-ink-3: #726F67;
+  --cera-ink-2: #66635B;
+  --cera-ink: #1F1D18;
+  --cera-action: #FFC21A;
+  --cera-on-action: #1F1D18;
+  --cera-action-text: #805800;
+  --cera-action-soft: #FFF3CC;
+}
+
+[data-theme="dark"] [data-cera-palette="honey"], [data-theme="dark"][data-cera-palette="honey"], .dark [data-cera-palette="honey"], .dark[data-cera-palette="honey"] {
+  --cera-bg: #121210;
+  --cera-surface: #1C1B18;
+  --cera-line: #2A2823;
+  --cera-line-soft: #24221E;
+  --cera-empty: #3A3832;
+  --cera-ink-3: #8C887E;
+  --cera-ink-2: #A8A49A;
+  --cera-ink: #F2F0E9;
+  --cera-action: #FFC21A;
+  --cera-on-action: #1F1D18;
+  --cera-action-text: #FFD15C;
+  --cera-action-soft: #3A2F12;
+}
+
+[data-cera-palette="indigo"] {
+  --cera-bg: #F3F4F7;
+  --cera-surface: #FEFEFE;
+  --cera-line: #E9EBF0;
+  --cera-line-soft: #EEF0F4;
+  --cera-empty: #D4D7DF;
+  --cera-ink-3: #6C6F78;
+  --cera-ink-2: #60636C;
+  --cera-ink: #1B1D23;
+  --cera-action: #26326B;
+  --cera-on-action: #FFFFFF;
+  --cera-action-text: #26326B;
+  --cera-action-soft: #E9EEFC;
+}
+
+[data-theme="dark"] [data-cera-palette="indigo"], [data-theme="dark"][data-cera-palette="indigo"], .dark [data-cera-palette="indigo"], .dark[data-cera-palette="indigo"] {
+  --cera-bg: #111214;
+  --cera-surface: #1A1B1E;
+  --cera-line: #26282E;
+  --cera-line-soft: #212227;
+  --cera-empty: #36383F;
+  --cera-ink-3: #848893;
+  --cera-ink-2: #A0A4AF;
+  --cera-ink: #EDF0F8;
+  --cera-action: #26326B;
+  --cera-on-action: #FFFFFF;
+  --cera-action-text: #AFC1FE;
+  --cera-action-soft: #252C47;
+}
+
+[data-cera-palette="grape"] {
+  --cera-bg: #F4F3F7;
+  --cera-surface: #FEFEFE;
+  --cera-line: #ECEAEF;
+  --cera-line-soft: #F0EFF4;
+  --cera-empty: #D8D5DD;
+  --cera-ink-3: #706D77;
+  --cera-ink-2: #64616B;
+  --cera-ink: #1E1C22;
+  --cera-action: #6A499B;
+  --cera-on-action: #FFFFFF;
+  --cera-action-text: #6A499B;
+  --cera-action-soft: #F0ECFA;
+}
+
+[data-theme="dark"] [data-cera-palette="grape"], [data-theme="dark"][data-cera-palette="grape"], .dark [data-cera-palette="grape"], .dark[data-cera-palette="grape"] {
+  --cera-bg: #121114;
+  --cera-surface: #1B1A1E;
+  --cera-line: #29272D;
+  --cera-line-soft: #232126;
+  --cera-empty: #39373E;
+  --cera-ink-3: #8A8692;
+  --cera-ink-2: #A6A2AE;
+  --cera-ink: #F1EEF7;
+  --cera-action: #6A499B;
+  --cera-on-action: #FFFFFF;
+  --cera-action-text: #CEB6FC;
+  --cera-action-soft: #322843;
+}
+
+[data-cera-palette="wine"] {
+  --cera-bg: #F7F3F4;
+  --cera-surface: #FEFEFE;
+  --cera-line: #F0E9EB;
+  --cera-line-soft: #F4EEF0;
+  --cera-empty: #DED4D7;
+  --cera-ink-3: #776C6F;
+  --cera-ink-2: #6B6063;
+  --cera-ink: #221B1D;
+  --cera-action: #81254A;
+  --cera-on-action: #FFFFFF;
+  --cera-action-text: #81254A;
+  --cera-action-soft: #FBE9EE;
+}
+
+[data-theme="dark"] [data-cera-palette="wine"], [data-theme="dark"][data-cera-palette="wine"], .dark [data-cera-palette="wine"], .dark[data-cera-palette="wine"] {
+  --cera-bg: #141112;
+  --cera-surface: #1E1A1B;
+  --cera-line: #2D2628;
+  --cera-line-soft: #262022;
+  --cera-empty: #3E3638;
+  --cera-ink-3: #928488;
+  --cera-ink-2: #AEA0A4;
+  --cera-ink: #F7EDF0;
+  --cera-action: #81254A;
+  --cera-on-action: #FFFFFF;
+  --cera-action-text: #FAA9C2;
+  --cera-action-soft: #42232D;
+}
+
+[data-cera-palette="petrol"] {
+  --cera-bg: #F1F5F5;
+  --cera-surface: #FCFEFF;
+  --cera-line: #E5EDED;
+  --cera-line-soft: #EBF1F2;
+  --cera-empty: #CFD9DA;
+  --cera-ink-3: #667273;
+  --cera-ink-2: #5A6667;
+  --cera-ink: #171F20;
+  --cera-action: #05585F;
+  --cera-on-action: #FFFFFF;
+  --cera-action-text: #05585F;
+  --cera-action-soft: #E0F3F5;
+}
+
+[data-theme="dark"] [data-cera-palette="petrol"], [data-theme="dark"][data-cera-palette="petrol"], .dark [data-cera-palette="petrol"], .dark[data-cera-palette="petrol"] {
+  --cera-bg: #101213;
+  --cera-surface: #181C1C;
+  --cera-line: #222A2B;
+  --cera-line-soft: #1D2424;
+  --cera-empty: #313A3B;
+  --cera-ink-3: #7D8C8D;
+  --cera-ink-2: #99A8A9;
+  --cera-ink: #E8F2F3;
+  --cera-action: #05585F;
+  --cera-on-action: #FFFFFF;
+  --cera-action-text: #8DD2D9;
+  --cera-action-soft: #023539;
+}
+
+[data-cera-palette="cocoa"] {
+  --cera-bg: #F7F3F1;
+  --cera-surface: #FEFEFD;
+  --cera-line: #F0E9E7;
+  --cera-line-soft: #F4EFEC;
+  --cera-empty: #DED5D1;
+  --cera-ink-3: #776D68;
+  --cera-ink-2: #6B615C;
+  --cera-ink: #221C19;
+  --cera-action: #53270E;
+  --cera-on-action: #FFFFFF;
+  --cera-action-text: #53270E;
+  --cera-action-soft: #FBEBE3;
+}
+
+[data-theme="dark"] [data-cera-palette="cocoa"], [data-theme="dark"][data-cera-palette="cocoa"], .dark [data-cera-palette="cocoa"], .dark[data-cera-palette="cocoa"] {
+  --cera-bg: #141110;
+  --cera-surface: #1E1A18;
+  --cera-line: #2D2724;
+  --cera-line-soft: #26211F;
+  --cera-empty: #3E3633;
+  --cera-ink-3: #92857F;
+  --cera-ink-2: #AEA19B;
+  --cera-ink: #F7EEEA;
+  --cera-action: #53270E;
+  --cera-on-action: #FFFFFF;
+  --cera-action-text: #EDB69B;
+  --cera-action-soft: #422617;
+}
+
+[data-cera-palette="graphite"] {
+  --cera-bg: #F4F4F4;
+  --cera-surface: #FEFEFE;
+  --cera-line: #EBEBEB;
+  --cera-line-soft: #F0F0F0;
+  --cera-empty: #D7D7D7;
+  --cera-ink-3: #6F6F6F;
+  --cera-ink-2: #636363;
+  --cera-ink: #1D1D1D;
+  --cera-action: #1D1D1D;
+  --cera-on-action: #FEFEFE;
+  --cera-action-text: #1D1D1D;
+  --cera-action-soft: #EBEBEB;
+}
+
+[data-theme="dark"] [data-cera-palette="graphite"], [data-theme="dark"][data-cera-palette="graphite"], .dark [data-cera-palette="graphite"], .dark[data-cera-palette="graphite"] {
+  --cera-bg: #121212;
+  --cera-surface: #1B1B1B;
+  --cera-line: #282828;
+  --cera-line-soft: #222222;
+  --cera-empty: #383838;
+  --cera-ink-3: #888888;
+  --cera-ink-2: #A4A4A4;
+  --cera-ink: #F0F0F0;
+  --cera-action: #F0F0F0;
+  --cera-on-action: #121212;
+  --cera-action-text: #F0F0F0;
+  --cera-action-soft: #282828;
+}
+
+[data-cera-palette="orange"] {
+  --cera-bg: #F7F3F1;
+  --cera-surface: #FEFEFD;
+  --cera-line: #EFEAE6;
+  --cera-line-soft: #F4EFEC;
+  --cera-empty: #DDD5D0;
+  --cera-ink-3: #776D68;
+  --cera-ink-2: #6B615C;
+  --cera-ink: #221C18;
+  --cera-action: #F88A3D;
+  --cera-on-action: #221C18;
+  --cera-action-text: #974C11;
+  --cera-action-soft: #FFEADE;
+}
+
+[data-theme="dark"] [data-cera-palette="orange"], [data-theme="dark"][data-cera-palette="orange"], .dark [data-cera-palette="orange"], .dark[data-cera-palette="orange"] {
+  --cera-bg: #141110;
+  --cera-surface: #1E1A18;
+  --cera-line: #2D2723;
+  --cera-line-soft: #26211E;
+  --cera-empty: #3D3632;
+  --cera-ink-3: #92867F;
+  --cera-ink-2: #AEA29B;
+  --cera-ink: #F6EEE9;
+  --cera-action: #F88A3D;
+  --cera-on-action: #221C18;
+  --cera-action-text: #FEB98F;
+  --cera-action-soft: #412615;
+}
+
+[data-cera-palette="sky"] {
+  --cera-bg: #F1F4F7;
+  --cera-surface: #FDFEFE;
+  --cera-line: #E6ECF0;
+  --cera-line-soft: #ECF1F4;
+  --cera-empty: #D1D8DE;
+  --cera-ink-3: #687177;
+  --cera-ink-2: #5C656B;
+  --cera-ink: #181E22;
+  --cera-action: #79C0F1;
+  --cera-on-action: #181E22;
+  --cera-action-text: #1F6A96;
+  --cera-action-soft: #E0F1FF;
+}
+
+[data-theme="dark"] [data-cera-palette="sky"], [data-theme="dark"][data-cera-palette="sky"], .dark [data-cera-palette="sky"], .dark[data-cera-palette="sky"] {
+  --cera-bg: #101214;
+  --cera-surface: #181C1E;
+  --cera-line: #24292D;
+  --cera-line-soft: #1E2326;
+  --cera-empty: #33393E;
+  --cera-ink-3: #7F8A92;
+  --cera-ink-2: #9BA6AE;
+  --cera-ink: #EAF1F7;
+  --cera-action: #79C0F1;
+  --cera-on-action: #181E22;
+  --cera-action-text: #95D3FE;
+  --cera-action-soft: #133144;
+}
+
+[data-cera-palette="lime"] {
+  --cera-bg: #F3F5F2;
+  --cera-surface: #FDFFFC;
+  --cera-line: #E9ECE7;
+  --cera-line-soft: #EEF1ED;
+  --cera-empty: #D4D9D1;
+  --cera-ink-3: #6C7169;
+  --cera-ink-2: #60655D;
+  --cera-ink: #1B1E19;
+  --cera-action: #A2E37C;
+  --cera-on-action: #1B1E19;
+  --cera-action-text: #437224;
+  --cera-action-soft: #E6F3DF;
+}
+
+[data-theme="dark"] [data-cera-palette="lime"], [data-theme="dark"][data-cera-palette="lime"], .dark [data-cera-palette="lime"], .dark[data-cera-palette="lime"] {
+  --cera-bg: #111210;
+  --cera-surface: #1A1C19;
+  --cera-line: #262924;
+  --cera-line-soft: #20231F;
+  --cera-empty: #353A33;
+  --cera-ink-3: #848B80;
+  --cera-ink-2: #A0A79C;
+  --cera-ink: #EDF2EA;
+  --cera-action: #A2E37C;
+  --cera-on-action: #1B1E19;
+  --cera-action-text: #AFDA97;
+  --cera-action-soft: #233319;
+}
+
+[data-cera-palette="rose"] {
+  --cera-bg: #F6F3F5;
+  --cera-surface: #FEFEFE;
+  --cera-line: #EFE9ED;
+  --cera-line-soft: #F3EEF1;
+  --cera-empty: #DCD4D9;
+  --cera-ink-3: #756C72;
+  --cera-ink-2: #696066;
+  --cera-ink: #211B1F;
+  --cera-action: #FBAEE1;
+  --cera-on-action: #211B1F;
+  --cera-action-text: #8C4877;
+  --cera-action-soft: #FDE7F5;
+}
+
+[data-theme="dark"] [data-cera-palette="rose"], [data-theme="dark"][data-cera-palette="rose"], .dark [data-cera-palette="rose"], .dark[data-cera-palette="rose"] {
+  --cera-bg: #131112;
+  --cera-surface: #1D1A1C;
+  --cera-line: #2C262A;
+  --cera-line-soft: #252124;
+  --cera-empty: #3D363A;
+  --cera-ink-3: #90848C;
+  --cera-ink-2: #ACA0A8;
+  --cera-ink: #F5EDF2;
+  --cera-action: #FBAEE1;
+  --cera-on-action: #211B1F;
+  --cera-action-text: #F7B1DF;
+  --cera-action-soft: #3E2336;
+}
