@@ -160,6 +160,28 @@ Every new message from people wakes the board agent for a full turn, even a bare
 
 Only new messages are screened. New requests, approval decisions and every other event reach the agent as before. Calibrate `threshold` on real messages before turning it on: the highest probability among messages that need the agent must stay below it.
 
+### Screening channel messages before a request opens
+
+Every top-level message in the board channel opens a request, even an announcement to the channel. Add `intakeQuestions` to the same `agent.triage` and the classifiers screen that message first:
+
+```json
+"triage": {
+  "enabled": true,
+  "classifiers": [{ "kind": "decisions", "model": "decision-model" }],
+  "questions": [],
+  "intakeQuestions": [
+    { "name": "announcement", "instructions": "Is the message a notice to the channel, such as a change in how the team works, with nothing asked of the team?" },
+    { "name": "chatter", "instructions": "Is the message people talking to each other, with no request, question or problem for the team?" }
+  ]
+}
+```
+
+- The classifier gets the board name, the author and the message, and gives each intake question the probability that the answer is yes. When the highest one reaches `threshold`, Propolis opens no request and posts nothing in the channel. The server log records the message, the question, the probability and the model (`slack message held by intake triage`).
+- A message with files, or that names the agent, opens its request without asking the classifier. Direct messages, e-mail and posts of the bots in `inputs.slackBotUserIds` are never screened.
+- It fails open, as the screen for new messages does: with no `AGENT_TRIAGE_URL` or `AGENT_TRIAGE_API_KEY`, or when every classifier fails, the request opens.
+- A person whose message was held opens the request with the message shortcut or `/pedido`, or posts again naming the agent.
+- `questions` may be empty when the board only wants intake screening, but the triage needs at least one question in one of the two lists.
+
 ## Attachments for the agent
 
 A board agent with `agent.model` gets the files people attach in Slack: images, PDFs and every other file, sent inline in the Open Responses call (see `docs/architecture.md`). Própolis downloads them with the bot token of the board's own Slack app, or of the main app, so that app needs the `files:read` scope and must be in the channel.

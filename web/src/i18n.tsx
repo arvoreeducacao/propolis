@@ -297,7 +297,7 @@ const en = {
     'With reply_to_request, a turn without the call stays silent and the final answer becomes a team note.',
   'settings.agent.triage': 'Screen messages before the agent',
   'settings.agent.triageHint':
-    'Before each new message from people wakes the agent, a classifier answers the yes or no questions of the board. When one reaches the threshold, the message becomes a team note instead. Set the classifiers and questions through the board settings API; without AGENT_TRIAGE_URL and AGENT_TRIAGE_API_KEY on the server, or when every classifier fails, every message wakes the agent.',
+    'Before each new message from people wakes the agent, a classifier answers the yes or no questions of the board. When one reaches the threshold, the message becomes a team note instead. With intake questions, a new message in the board channel opens no request when one of them reaches the threshold. Set the classifiers and questions through the board settings API; without AGENT_TRIAGE_URL and AGENT_TRIAGE_API_KEY on the server, or when every classifier fails, every message wakes the agent and opens its request.',
   'settings.rotation.title': 'Rotation',
   'settings.rotation.hint': 'Who receives a request when nobody picked it up.',
   'settings.rotation.add': 'Person',
@@ -820,7 +820,7 @@ const pt: Record<MessageKey, string> = {
     'Com reply_to_request, a vez sem a chamada fica em silêncio e a resposta final vira nota do time.',
   'settings.agent.triage': 'Triar mensagens antes do agente',
   'settings.agent.triageHint':
-    'Antes de cada mensagem nova de pessoas acordar o agente, um classificador responde as perguntas de sim ou não do quadro. Quando uma passa do corte, a mensagem vira nota do time. Classificadores e perguntas se configuram pela API de ajustes do quadro; sem AGENT_TRIAGE_URL e AGENT_TRIAGE_API_KEY no servidor, ou se todo classificador falhar, toda mensagem acorda o agente.',
+    'Antes de cada mensagem nova de pessoas acordar o agente, um classificador responde as perguntas de sim ou não do quadro. Quando uma passa do corte, a mensagem vira nota do time. Com perguntas de entrada, uma mensagem nova no canal do quadro não abre pedido quando uma delas passa do corte. Classificadores e perguntas se configuram pela API de ajustes do quadro; sem AGENT_TRIAGE_URL e AGENT_TRIAGE_API_KEY no servidor, ou se todo classificador falhar, toda mensagem acorda o agente e abre o seu pedido.',
   'settings.rotation.title': 'Rodízio',
   'settings.rotation.hint': 'Quem recebe quando ninguém pegou.',
   'settings.rotation.add': 'Pessoa',

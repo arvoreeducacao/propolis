@@ -1,4 +1,5 @@
 import { fileDetail } from '../agents/attachments.js'
+import { intakeTriageApplies, triageIntake } from '../agents/triage.js'
 import {
   boardsWithDirectMessages,
   directMessageChannel,
@@ -93,6 +94,7 @@ export interface HandlerDeps {
   pending?: PendingWork
   cardImageWaits?: number[]
   fileInfoWaits?: number[]
+  triageFetch?: typeof fetch
 }
 
 export interface BoardSender {
@@ -361,6 +363,46 @@ export function createHandlers(deps: HandlerDeps) {
     )
   }
 
+  function isBotPost(event: SlackMessageEvent): boolean {
+    return Boolean(event.bot_id) || event.subtype === 'bot_message'
+  }
+
+  async function notARequest(
+    event: SlackMessageEvent,
+    boardId: string,
+    requesterId: string,
+    text: string,
+    hasFiles: boolean,
+  ): Promise<boolean> {
+    if (isBotPost(event)) return false
+    const board = getBoard(boardId)
+    const agent = board?.settings.agent
+    if (!intakeTriageApplies(agent)) return false
+    const verdict = await triageIntake(
+      agent,
+      {
+        boardName: board?.name ?? boardId,
+        authorName: getPerson(requesterId)?.name ?? requesterId,
+        text,
+        hasFiles,
+      },
+      { fetchImpl: deps.triageFetch },
+    )
+    if (verdict.wake) return false
+    console.info(
+      'slack message held by intake triage',
+      JSON.stringify({
+        boardId,
+        channel: event.channel,
+        ts: event.ts,
+        question: verdict.question,
+        probability: verdict.probability,
+        model: verdict.model,
+      }),
+    )
+    return true
+  }
+
   async function intake(event: SlackMessageEvent, boardId: string, source: 'channel' | 'dm'): Promise<void> {
     if (source === 'channel' && isEmailPost(event)) {
       await emailIntake(event, boardId)
@@ -378,6 +420,8 @@ export function createHandlers(deps: HandlerDeps) {
     ]
       .filter((part) => part.length > 0)
       .join('\n\n')
+    const hasFiles = resolved.files.length > 0 || resolved.unreadable.length > 0
+    if (source === 'channel' && (await notARequest(event, boardId, requesterId, text, hasFiles))) return
     if (findRequestBySlackThread(event.channel, event.ts)) return
     const request = createRequest({
       boardId,
