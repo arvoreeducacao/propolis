@@ -43,6 +43,73 @@ export function listColmeiaUsers(): ColmeiaUser[] {
   }))
 }
 
+interface WorkTaskRow {
+  title: string
+  initiative: string
+  done_at: string
+  pull_request_url: string | null
+}
+
+interface WorkRequestRow {
+  board: string
+  number: number
+  data: string
+  closed_at: string
+}
+
+export interface ColmeiaWork {
+  tasks: { title: string; initiative: string; doneAt: string; pullRequestUrl: string | null }[]
+  requests: { board: string; number: number; title: string; closedAt: string }[]
+}
+
+const WORK_LIMIT = 100
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+function titleOf(data: string): string {
+  try {
+    const parsed = JSON.parse(data) as { title?: unknown }
+    return typeof parsed.title === 'string' ? parsed.title.slice(0, 200) : ''
+  } catch {
+    return ''
+  }
+}
+
+export function colmeiaWorkOf(email: string, from: string, to: string): ColmeiaWork {
+  const since = `${from}T00:00:00.000Z`
+  const until = `${to}T23:59:59.999Z`
+  const owner = `SELECT id FROM people WHERE lower(email) = lower(?)`
+  const tasks = database()
+    .prepare(
+      `SELECT t.title AS title, i.name AS initiative, t.updated_at AS done_at, t.pull_request_url AS pull_request_url
+       FROM initiative_tasks t JOIN initiatives i ON i.id = t.initiative_id
+       WHERE t.status = 'done' AND t.owner_id IN (${owner}) AND t.updated_at >= ? AND t.updated_at <= ?
+       ORDER BY t.updated_at DESC LIMIT ${WORK_LIMIT}`,
+    )
+    .all(email, since, until) as unknown as WorkTaskRow[]
+  const requests = database()
+    .prepare(
+      `SELECT b.name AS board, r.number AS number, r.data AS data, r.closed_at AS closed_at
+       FROM requests r JOIN boards b ON b.id = r.board_id
+       WHERE r.stage = 'done' AND r.owner_id IN (${owner}) AND r.closed_at >= ? AND r.closed_at <= ?
+       ORDER BY r.closed_at DESC LIMIT ${WORK_LIMIT}`,
+    )
+    .all(email, since, until) as unknown as WorkRequestRow[]
+  return {
+    tasks: tasks.map((row) => ({
+      title: row.title,
+      initiative: row.initiative,
+      doneAt: row.done_at,
+      pullRequestUrl: row.pull_request_url,
+    })),
+    requests: requests.map((row) => ({
+      board: row.board,
+      number: row.number,
+      title: titleOf(row.data),
+      closedAt: row.closed_at,
+    })),
+  }
+}
+
 export function colmeiaRoutes(): Hono {
   const app = new Hono()
   app.get('/users', (c) => {
@@ -50,6 +117,18 @@ export function colmeiaRoutes(): Hono {
       return c.json({ error: 'unauthorized' }, 401)
     }
     return c.json({ users: listColmeiaUsers() })
+  })
+  app.get('/work', (c) => {
+    if (!colmeiaKeyMatches(c.req.header('x-api-key'))) {
+      return c.json({ error: 'unauthorized' }, 401)
+    }
+    const email = c.req.query('email')?.trim() ?? ''
+    const from = c.req.query('from') ?? ''
+    const to = c.req.query('to') ?? ''
+    if (!email.includes('@') || email.length > 320 || !DAY.test(from) || !DAY.test(to) || from > to) {
+      return c.json({ error: 'invalid_input' }, 400)
+    }
+    return c.json(colmeiaWorkOf(email, from, to))
   })
   return app
 }
