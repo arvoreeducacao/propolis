@@ -3,6 +3,7 @@ import { getPerson } from '../domain/people.js'
 import { listActivities } from '../domain/requests.js'
 import type {
   Activity,
+  AgentTriage,
   BoardAgent,
   RequestEvent,
   TriageClassifier,
@@ -241,31 +242,23 @@ async function classify(
   })
 }
 
-export async function triageMessage(
-  agent: BoardAgent,
-  event: RequestEvent,
-  options: TriageOptions = {},
+async function screen(
+  triage: AgentTriage,
+  questions: TriageQuestion[],
+  input: string,
+  options: TriageOptions,
 ): Promise<TriageVerdict> {
-  const triage = agent.triage
-  if (!triage) return wake('triage is off', 'rule')
-  const text = String(event.activity?.data.text ?? '').trim()
-  if (!text) return wake('the message has no text', 'rule')
-  if (eventAttachments(event).length > 0 || eventUnreadableFiles(event).length > 0) {
-    return wake('the message has files', 'rule')
-  }
-  if (mentionsAgent(agent, text)) return wake('the message mentions the agent', 'rule')
   const server = triageServer()
   if (!server) {
     console.error('agent triage is on but AGENT_TRIAGE_URL or AGENT_TRIAGE_API_KEY is not set')
     return wake('triage is not configured on the server', 'fallback')
   }
-  const input = triageInput(event, agent)
   const threshold = triage.threshold ?? DEFAULT_THRESHOLD
   const failures: string[] = []
   for (const classifier of triage.classifiers) {
     let probabilities: Record<string, number>
     try {
-      probabilities = await classify(classifier, server, input, triage.questions, options)
+      probabilities = await classify(classifier, server, input, questions, options)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       failures.push(`${classifier.model}: ${message}`)
@@ -288,4 +281,63 @@ export async function triageMessage(
     return { wake: true, reason: `no question reached ${threshold}`, source: 'classifier', ...found }
   }
   return wake(`every classifier failed: ${failures.join('; ')}`, 'fallback')
+}
+
+export async function triageMessage(
+  agent: BoardAgent,
+  event: RequestEvent,
+  options: TriageOptions = {},
+): Promise<TriageVerdict> {
+  const triage = agent.triage
+  if (!triage) return wake('triage is off', 'rule')
+  const text = String(event.activity?.data.text ?? '').trim()
+  if (!text) return wake('the message has no text', 'rule')
+  if (eventAttachments(event).length > 0 || eventUnreadableFiles(event).length > 0) {
+    return wake('the message has files', 'rule')
+  }
+  if (mentionsAgent(agent, text)) return wake('the message mentions the agent', 'rule')
+  return screen(triage, triage.questions, triageInput(event, agent), options)
+}
+
+export interface IntakeMessage {
+  boardName: string
+  authorName: string
+  text: string
+  hasFiles: boolean
+}
+
+export function intakeTriageApplies(agent: BoardAgent | undefined): agent is BoardAgent {
+  const triage = agent?.triage
+  return Boolean(
+    triage?.enabled && triage.classifiers.length > 0 && (triage.intakeQuestions?.length ?? 0) > 0,
+  )
+}
+
+export function intakeInput(message: IntakeMessage, agent: BoardAgent): string {
+  return [
+    `The agent of this board is "${agent.name}".`,
+    `Board: ${message.boardName}`,
+    'A new message was posted in the Slack channel of the board, outside any request thread.',
+    'Propolis opens a request for every such message unless it is not a request.',
+    '',
+    `New message from ${message.authorName}:`,
+    '"""',
+    clip(message.text, MAX_NEW_MESSAGE),
+    '"""',
+  ].join('\n')
+}
+
+export async function triageIntake(
+  agent: BoardAgent,
+  message: IntakeMessage,
+  options: TriageOptions = {},
+): Promise<TriageVerdict> {
+  const triage = agent.triage
+  const questions = triage?.intakeQuestions ?? []
+  if (!triage || questions.length === 0) return wake('intake triage is off', 'rule')
+  const text = message.text.trim()
+  if (!text) return wake('the message has no text', 'rule')
+  if (message.hasFiles) return wake('the message has files', 'rule')
+  if (mentionsAgent(agent, text)) return wake('the message mentions the agent', 'rule')
+  return screen(triage, questions, intakeInput({ ...message, text }, agent), options)
 }

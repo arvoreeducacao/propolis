@@ -214,7 +214,9 @@ export function AgentSection({
                       <div className="field-hint mono">
                         {agent.triage.classifiers.map((classifier) => classifier.model).join(' → ')}
                         {' · '}
-                        {agent.triage.questions.map((question) => question.name).join(', ')}
+                        {[...agent.triage.questions, ...(agent.triage.intakeQuestions ?? [])]
+                          .map((question) => question.name)
+                          .join(', ')}
                       </div>
                     </div>
                     <Toggle

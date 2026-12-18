@@ -29,6 +29,11 @@ const requestType = z.object({
   ownerId: z.string().min(1).max(120).optional(),
 })
 
+const triageQuestion = z.object({
+  name: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/),
+  instructions: z.string().trim().min(1).max(2000),
+})
+
 const agent = z.object({
   enabled: z.boolean(),
   name: z.string().max(80),
@@ -46,16 +51,13 @@ const agent = z.object({
         .array(z.object({ kind: z.enum(['decisions', 'chat']), model: z.string().trim().min(1).max(120) }))
         .min(1)
         .max(5),
-      questions: z
-        .array(
-          z.object({
-            name: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/),
-            instructions: z.string().trim().min(1).max(2000),
-          }),
-        )
-        .min(1)
-        .max(10),
+      questions: z.array(triageQuestion).max(10),
+      intakeQuestions: z.array(triageQuestion).max(10).optional(),
       threshold: z.number().min(0.5).max(1).optional(),
+    })
+    .refine((triage) => triage.questions.length > 0 || (triage.intakeQuestions?.length ?? 0) > 0, {
+      message: 'needs at least one question or intake question',
+      path: ['questions'],
     })
     .optional(),
   quietPeople: z.array(z.string().min(1).max(120)).max(20).optional(),

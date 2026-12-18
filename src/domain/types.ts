@@ -96,6 +96,7 @@ export interface AgentTriage {
   enabled: boolean
   classifiers: TriageClassifier[]
   questions: TriageQuestion[]
+  intakeQuestions?: TriageQuestion[]
   threshold?: number
 }
 
