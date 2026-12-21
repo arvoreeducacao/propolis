@@ -89,8 +89,12 @@ export function shouldDispatch(event: RequestEvent): boolean {
 
 const FINAL_STATUSES = new Set<DeliveryStatus>(['delivered', 'refused', 'skipped'])
 
+export function wasSummoned(event: RequestEvent): boolean {
+  return event.activity?.data.summoned === true
+}
+
 export function quietAuthor(agent: BoardAgent, event: RequestEvent): string | undefined {
-  if (event.name !== 'request.commented') return undefined
+  if (event.name !== 'request.commented' || wasSummoned(event)) return undefined
   const actorId = event.activity?.actorId
   if (!actorId || actorId === event.request.requesterId) return undefined
   return agent.quietPeople?.includes(actorId) ? actorId : undefined
@@ -299,7 +303,7 @@ export async function deliverEvent(
     options.onQuiet?.(event.request, quiet)
     return readDelivery(id)
   }
-  if (!existing && triageApplies(agent, event)) {
+  if (!existing && !wasSummoned(event) && triageApplies(agent, event)) {
     const verdict = await triageMessage(agent, event, { fetchImpl: options.triageFetch })
     if (!verdict.wake) return recordSkip(id, event, agent, verdict)
   }

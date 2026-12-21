@@ -73,6 +73,9 @@ function fakeApi() {
     async uploadFiles() {
       return []
     },
+    async threadRoot(_channel, threadTs) {
+      return threadTs === '300.1' ? 'Who checks the new <@U0000000002> titles?' : undefined
+    },
   }
   return { api, posts }
 }
@@ -243,6 +246,72 @@ describe('intake triage before a channel message opens a request', () => {
     })
     expect(findRequestBySlackThread(CHANNEL, '200.1')).toBeDefined()
     expect(triageFetch).not.toHaveBeenCalled()
+  })
+
+  it('opens the request without screening when the message mentions the bot', async () => {
+    makeBoard(TRIAGE)
+    const triageFetch = classifiers(() => decisionsReply({ announcement: 0.99, chatter: 0.99 }))
+    const { handlers } = setup(triageFetch)
+    await handlers.onMessage({
+      ts: '250.1',
+      channel: CHANNEL,
+      user: 'U0000000001',
+      text: `<@U0000000099> ${ANNOUNCEMENT}`,
+    })
+    expect(findRequestBySlackThread(CHANNEL, '250.1')).toBeDefined()
+    expect(triageFetch).not.toHaveBeenCalled()
+  })
+
+  it('turns a thread into a request when a reply there mentions the bot', async () => {
+    makeBoard(TRIAGE)
+    const triageFetch = classifiers(() => decisionsReply({ announcement: 0.99, chatter: 0.99 }))
+    const { handlers, posts } = setup(triageFetch)
+    await handlers.onMessage({
+      ts: '300.2',
+      thread_ts: '300.1',
+      channel: CHANNEL,
+      user: 'U0000000001',
+      text: '<@U0000000099> can you take this one?',
+    })
+    const request = findRequestBySlackThread(CHANNEL, '300.1')
+    expect(request?.requesterId).toBe('slack:U0000000001')
+    expect(request?.title).toBe('Who checks the new @User U0000000002 titles?')
+    expect(request?.description).toContain('can you take this one?')
+    expect(request?.description).toContain('> Who checks the new @User U0000000002 titles?')
+    expect(posts.map((post) => post.threadTs)).toEqual(['300.1'])
+    expect(triageFetch).not.toHaveBeenCalled()
+  })
+
+  it('leaves a thread alone when a reply there does not mention the bot', async () => {
+    makeBoard(TRIAGE)
+    const { handlers, posts } = setup(classifiers(() => decisionsReply({ announcement: 0.1, chatter: 0.1 })))
+    await handlers.onMessage({
+      ts: '300.2',
+      thread_ts: '300.1',
+      channel: CHANNEL,
+      user: 'U0000000001',
+      text: '<@U0000000002> can you take this one?',
+    })
+    expect(findRequestBySlackThread(CHANNEL, '300.1')).toBeUndefined()
+    expect(posts).toEqual([])
+  })
+
+  it('does not open a request from a mention on a board without an agent', async () => {
+    createBoard({
+      id: 'plain',
+      name: 'Plain',
+      prefix: 'PL-',
+      settings: { inputs: { slackChannelId: CHANNEL } } as never,
+    })
+    const { handlers } = setup(classifiers(() => decisionsReply({})))
+    await handlers.onMessage({
+      ts: '300.2',
+      thread_ts: '300.1',
+      channel: CHANNEL,
+      user: 'U0000000001',
+      text: '<@U0000000099> can you take this one?',
+    })
+    expect(findRequestBySlackThread(CHANNEL, '300.1')).toBeUndefined()
   })
 
   it('accepts a triage with only intake questions and rejects one with no question at all', () => {
