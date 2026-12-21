@@ -111,6 +111,7 @@ export interface BoardRules {
   reopenOnReply?: boolean
   stillNeededAfterDays?: number
   closeNoticeInThread?: boolean
+  approvalsInThread?: boolean
   slackNotices?: boolean
   timeZone?: string
   workHours?: { start: number; end: number }

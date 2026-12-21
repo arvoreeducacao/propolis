@@ -321,6 +321,22 @@ describe('startSlack', () => {
       expect(JSON.stringify(blocks)).toMatch(/Approved by you at \d{2}:\d{2}/)
     })
 
+    it('names who decided when the card sits in the request thread', async () => {
+      const apps: FakeApp[] = []
+      await startSlack(config, fakeFactory(apps))
+      const approval = pendingApproval()
+      const { responses } = await click(
+        apps[0],
+        DECLINE_ACTION,
+        'U0000000010',
+        approvalButtonValue(approval, true),
+      )
+      expect(findApproval(approval.requestId, approval.approvalId)?.status).toBe('declined')
+      const blocks = JSON.stringify(responses[0]?.blocks)
+      expect(blocks).toMatch(/Declined by <@U0000000010> at \d{2}:\d{2}/)
+      expect(blocks).not.toContain('only you can approve')
+    })
+
     it('answers privately and changes nothing for anyone else or a second click', async () => {
       const apps: FakeApp[] = []
       await startSlack(config, fakeFactory(apps))

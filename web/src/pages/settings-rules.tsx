@@ -333,6 +333,14 @@ export function RulesSection({ rules, onChange }: { rules: Rules; onChange: (pat
       >
         {t('settings.rules.closeNoticeText')}
       </RuleRow>
+      <RuleRow
+        icon="check-circle"
+        title={t('settings.rules.approvalsInThread')}
+        enabled={rules.approvalsInThread === true}
+        onToggle={(next) => onChange({ approvalsInThread: next || undefined })}
+      >
+        {t('settings.rules.approvalsInThreadText')}
+      </RuleRow>
       <EscalationRow rules={rules} onChange={onChange} />
       <div className="row">
         <span className="row-icon">

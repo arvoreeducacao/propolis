@@ -15,6 +15,7 @@ const BUTTON_TEXT_LIMIT = 75
 export interface ApprovalButtonValue {
   requestId: string
   approvalId: string
+  inThread?: boolean
 }
 
 export interface ApprovalCard {
@@ -27,8 +28,15 @@ function cut(text: string, max: number): string {
   return chars.length <= max ? text : `${chars.slice(0, max - 1).join('')}…`
 }
 
-export function approvalButtonValue(notice: Pick<ApprovalNotice, 'requestId' | 'approvalId'>): string {
-  return JSON.stringify({ requestId: notice.requestId, approvalId: notice.approvalId })
+export function approvalButtonValue(
+  notice: Pick<ApprovalNotice, 'requestId' | 'approvalId'>,
+  inThread = false,
+): string {
+  return JSON.stringify({
+    requestId: notice.requestId,
+    approvalId: notice.approvalId,
+    ...(inThread ? { inThread: true } : {}),
+  })
 }
 
 export function parseApprovalButtonValue(value: string | undefined): ApprovalButtonValue | undefined {
@@ -36,7 +44,11 @@ export function parseApprovalButtonValue(value: string | undefined): ApprovalBut
   try {
     const parsed = JSON.parse(value) as Record<string, unknown>
     if (typeof parsed.requestId === 'string' && typeof parsed.approvalId === 'string') {
-      return { requestId: parsed.requestId, approvalId: parsed.approvalId }
+      return {
+        requestId: parsed.requestId,
+        approvalId: parsed.approvalId,
+        ...(parsed.inThread === true ? { inThread: true } : {}),
+      }
     }
   } catch {
     return undefined
@@ -53,20 +65,27 @@ export function approvalCard(input: {
   notice: ApprovalNotice
   baseUrl: string
   messages: ApprovalMessages
+  approverSlackId?: string
   decided?: { decision: ApprovalDecision; time: string }
 }): ApprovalCard {
-  const { notice, messages } = input
+  const { notice, messages, approverSlackId } = input
   const baseUrl = input.baseUrl.endsWith('/') ? input.baseUrl.slice(0, -1) : input.baseUrl
   const requestUrl = `${baseUrl}/r/${encodeURIComponent(notice.requestId)}`
-  const heading = messages.heading(notice.requestId)
+  const approver = approverSlackId ? `<@${approverSlackId}>` : undefined
+  const heading = approver ? messages.threadHeading(notice.requestId) : messages.heading(notice.requestId)
   const blocks: Block[] = [
     { type: 'header', text: { type: 'plain_text', text: cut(heading, HEADER_LIMIT), emoji: true } },
+  ]
+  if (approver && !input.decided) {
+    blocks.push({ type: 'section', text: { type: 'mrkdwn', text: messages.askApprover(approver) } })
+  }
+  blocks.push(
     {
       type: 'section',
       text: { type: 'mrkdwn', text: cut(`*${escapeSlackText(notice.title)}*`, SECTION_LIMIT) },
     },
     { type: 'section', text: { type: 'mrkdwn', text: cut(escapeSlackText(notice.text), SECTION_LIMIT) } },
-  ]
+  )
   if (notice.linkUrl) {
     const label = escapeSlackText(notice.linkLabel ?? notice.linkUrl)
     blocks.push({ type: 'section', text: { type: 'mrkdwn', text: `<${notice.linkUrl}|${label}>` } })
@@ -78,13 +97,17 @@ export function approvalCard(input: {
     ],
   })
   if (input.decided) {
-    const line =
-      input.decided.decision === 'approved'
-        ? messages.approvedByYou(input.decided.time)
-        : messages.declinedByYou(input.decided.time)
+    const { decision, time } = input.decided
+    const line = approver
+      ? decision === 'approved'
+        ? messages.approvedBy(approver, time)
+        : messages.declinedBy(approver, time)
+      : decision === 'approved'
+        ? messages.approvedByYou(time)
+        : messages.declinedByYou(time)
     blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: line }] })
   } else {
-    const value = approvalButtonValue(notice)
+    const value = approvalButtonValue(notice, Boolean(approver))
     blocks.push({
       type: 'actions',
       block_id: `approval:${notice.approvalId}`,
@@ -111,5 +134,7 @@ export function approvalCard(input: {
       ],
     })
   }
-  return { text: escapeSlackText(`${heading}: ${notice.title}`), blocks }
+  const text = escapeSlackText(`${heading}: ${notice.title}`)
+  if (!approver || input.decided) return { text, blocks }
+  return { text: `${messages.askApprover(approver)} ${text}`, blocks }
 }

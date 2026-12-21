@@ -136,6 +136,7 @@ const rules = z.object({
   reopenOnReply: z.boolean().optional(),
   stillNeededAfterDays: z.number().int().min(0).max(365).optional(),
   closeNoticeInThread: z.boolean().optional(),
+  approvalsInThread: z.boolean().optional(),
   slackNotices: z.boolean().optional(),
   timeZone: z.string().max(64).optional(),
   workHours: z

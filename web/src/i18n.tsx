@@ -333,6 +333,9 @@ const en = {
   'settings.rules.timeZoneDefault': 'Server default',
   'settings.rules.closeNotice': 'Tells the thread when it closes',
   'settings.rules.closeNoticeText': 'Turn it off when the board agent already says what happened',
+  'settings.rules.approvalsInThread': 'Asks for approvals in the thread',
+  'settings.rules.approvalsInThreadText':
+    'The approval card goes to the request thread and mentions the owner, instead of a direct message. Only the owner can decide',
   'settings.rules.reopen': 'Opens again when the requester replies',
   'settings.rules.reopenText':
     'A request closed without an answer goes back to in progress when the requester writes in the thread',
@@ -855,6 +858,9 @@ const pt: Record<MessageKey, string> = {
   'settings.rules.timeZoneDefault': 'Padrão do servidor',
   'settings.rules.closeNotice': 'Avisa na conversa quando fecha',
   'settings.rules.closeNoticeText': 'Desligue quando o agente do quadro já conta o que aconteceu',
+  'settings.rules.approvalsInThread': 'Pede aprovação na conversa',
+  'settings.rules.approvalsInThreadText':
+    'O cartão de aprovação vai para a conversa do pedido e marca o dono, em vez da mensagem direta. Só o dono decide',
   'settings.rules.reopen': 'Reabre quando quem pediu responde',
   'settings.rules.reopenText':
     'O pedido fechado sem resposta volta para fazendo quando quem pediu escreve na conversa',
