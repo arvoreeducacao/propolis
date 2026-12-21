@@ -62,6 +62,46 @@ describe('mentions', () => {
     expect(convertMentions('mail me at x@Bruno.com', people)).toBe('mail me at x@Bruno.com')
   })
 
+  it('converts the real name of a person known by a Slack display name', () => {
+    const known = [{ name: 'Rocha', slackUserId: 'U0000000004', otherNames: ['Davi Rocha'] }]
+    expect(convertMentions('@Davi Rocha and @Rocha, also @Davi', known)).toBe(
+      '<@U0000000004> and <@U0000000004>, also <@U0000000004>',
+    )
+  })
+
+  it('matches a display name whatever the accent encoding', () => {
+    const known = [{ name: 'Ze\u0301', slackUserId: 'U0000000005' }]
+    expect(convertMentions('oi @Z\u00e9 (Jos\u00e9)', known)).toBe('oi <@U0000000005> (Jos\u00e9)')
+  })
+
+  it('converts full names from the Slack directory, but not their first names', () => {
+    const directory = [{ name: 'Carla', slackUserId: 'U0000000006', otherNames: ['Carla Dias'] }]
+    expect(convertMentions('@Carla Dias and @Carla', [], directory)).toBe('<@U0000000006> and <@U0000000006>')
+    expect(convertMentions('@Bia', [], [{ name: 'Bia Lopes', slackUserId: 'U0000000007' }])).toBe('@Bia')
+  })
+
+  it('drops a name that two people share', () => {
+    const directory = [
+      { name: 'Rafa', slackUserId: 'U0000000008' },
+      { name: 'Rafa', slackUserId: 'U0000000009' },
+    ]
+    expect(convertMentions('@Rafa', [], directory)).toBe('@Rafa')
+  })
+
+  it('prefers the person already on the board over a namesake from the Slack directory', () => {
+    const known = [{ name: 'Rafa', slackUserId: 'U0000000008' }]
+    const directory = [{ name: 'Rafa', slackUserId: 'U0000000009' }]
+    expect(convertMentions('@Rafa', known, directory)).toBe('<@U0000000008>')
+  })
+
+  it("keeps a full name ahead of somebody else's first name", () => {
+    const known = [
+      { name: 'Bruno', slackUserId: 'U0000000003' },
+      { name: 'Bruno Costa', slackUserId: 'U0000000010' },
+    ]
+    expect(convertMentions('@Bruno', known)).toBe('<@U0000000003>')
+  })
+
   it('extracts mention ids', () => {
     expect(extractMentionIds('hi <@U0000000001> and <@U0000000002|ana> <@U0000000001>')).toEqual([
       'U0000000001',

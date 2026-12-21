@@ -60,6 +60,7 @@ export interface SlackMessageEvent {
 export interface MentionCandidate {
   name: string
   slackUserId?: string
+  otherNames?: string[]
 }
 
 export function titleFromText(text: string, fallback: string, max = MAX_TITLE_LENGTH): string {
@@ -105,24 +106,53 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-export function convertMentions(text: string, people: MentionCandidate[]): string {
-  const known = people.filter((person) => person.slackUserId && person.name.trim().length > 0)
-  const firstNames = new Map<string, number>()
-  for (const person of known) {
-    const first = person.name.trim().split(/\s+/)[0]?.toLowerCase()
-    if (first) firstNames.set(first, (firstNames.get(first) ?? 0) + 1)
+function candidateNames(person: MentionCandidate): string[] {
+  const names = new Map<string, string>()
+  for (const raw of [person.name, ...(person.otherNames ?? [])]) {
+    const name = raw.normalize('NFC').trim()
+    if (name.length > 0 && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name)
   }
-  const aliases: { alias: string; slackUserId: string }[] = []
-  for (const person of known) {
-    const full = person.name.trim()
-    aliases.push({ alias: full, slackUserId: person.slackUserId as string })
-    const first = full.split(/\s+/)[0] as string
-    if (first.toLowerCase() !== full.toLowerCase() && firstNames.get(first.toLowerCase()) === 1) {
-      aliases.push({ alias: first, slackUserId: person.slackUserId as string })
+  return [...names.values()]
+}
+
+function firstWord(name: string): string {
+  return name.split(/\s+/)[0] as string
+}
+
+export function convertMentions(
+  text: string,
+  people: MentionCandidate[],
+  directory: MentionCandidate[] = [],
+): string {
+  type Owners = Map<string, { alias: string; ids: Set<string> }>
+  const claim = (target: Owners, alias: string, id: string) => {
+    const key = alias.toLowerCase()
+    const entry = target.get(key) ?? { alias, ids: new Set<string>() }
+    entry.ids.add(id)
+    target.set(key, entry)
+  }
+  const known = people.filter((person) => person.slackUserId)
+  const fullNames: Owners = new Map()
+  const firstNames: Owners = new Map()
+  const directoryNames: Owners = new Map()
+  for (const person of known)
+    for (const name of candidateNames(person)) {
+      claim(fullNames, name, person.slackUserId as string)
+      const first = firstWord(name)
+      if (first.toLowerCase() !== name.toLowerCase()) claim(firstNames, first, person.slackUserId as string)
     }
-  }
-  aliases.sort((a, b) => b.alias.length - a.alias.length)
-  let output = text
+  for (const member of directory.filter((candidate) => candidate.slackUserId))
+    for (const name of candidateNames(member)) claim(directoryNames, name, member.slackUserId as string)
+  const owners: Owners = new Map()
+  for (const layer of [fullNames, firstNames, directoryNames])
+    for (const [key, entry] of layer) if (!owners.has(key)) owners.set(key, entry)
+  const source = text.normalize('NFC')
+  const lower = source.toLowerCase()
+  const aliases = [...owners.entries()]
+    .filter(([key, entry]) => entry.ids.size === 1 && lower.includes(`@${key}`))
+    .map(([, entry]) => ({ alias: entry.alias, slackUserId: [...entry.ids][0] as string }))
+    .sort((a, b) => b.alias.length - a.alias.length)
+  let output = source
   for (const { alias, slackUserId } of aliases) {
     const pattern = new RegExp(`(^|[^\\p{L}\\p{N}_])@${escapeRegExp(alias)}(?![\\p{L}\\p{N}_])`, 'giu')
     output = output.replace(pattern, (_match, prefix: string) => `${prefix}<@${slackUserId}>`)

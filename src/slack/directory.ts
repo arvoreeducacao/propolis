@@ -9,6 +9,7 @@ const MEMBER_TTL_MS = 10 * 60_000
 export interface SlackDirectory {
   channels(): Promise<SlackChannel[]>
   members(): Promise<SlackMember[]>
+  knownMembers(): SlackMember[]
   resolve(personIds: string[]): Promise<Person[]>
   sweep(): Promise<number>
 }
@@ -76,6 +77,13 @@ export function createDirectory(api: SlackApi, now: () => number = Date.now): Sl
     return resolved
   }
 
+  const members = () =>
+    cached(memberCache, MEMBER_TTL_MS, async () => {
+      if (!api.listMembers) return []
+      const listed = await api.listMembers()
+      return listed.sort((a, b) => a.name.localeCompare(b.name))
+    })
+
   return {
     channels: () =>
       cached(channelCache, CHANNEL_TTL_MS, async () => {
@@ -83,12 +91,14 @@ export function createDirectory(api: SlackApi, now: () => number = Date.now): Sl
         const channels = await api.listChannels()
         return channels.sort((a, b) => a.name.localeCompare(b.name))
       }),
-    members: () =>
-      cached(memberCache, MEMBER_TTL_MS, async () => {
-        if (!api.listMembers) return []
-        const members = await api.listMembers()
-        return members.sort((a, b) => a.name.localeCompare(b.name))
-      }),
+    members,
+    knownMembers() {
+      if (memberCache.value === undefined || now() - memberCache.at >= MEMBER_TTL_MS)
+        members().catch((error: unknown) =>
+          console.error('could not list slack members', slackErrorCode(error)),
+        )
+      return memberCache.value ?? []
+    },
     resolve,
     async sweep() {
       const ids = new Set<string>()

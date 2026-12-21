@@ -12,6 +12,7 @@ import {
   listActivities,
 } from '../domain/requests.js'
 import type { PostInput, SlackApi, UploadInput } from './api.js'
+import { setSlackDirectory } from './directory.js'
 import { createHandlers } from './handlers.js'
 import { messagesFor } from './messages.js'
 
@@ -391,6 +392,32 @@ describe('slack handlers', () => {
     })
     await flush()
     expect(posts[2]?.markdown).toBeUndefined()
+  })
+
+  it('tags a person the agent names by the real name while Slack knows them by a nickname', async () => {
+    const { handlers, posts } = setup()
+    upsertSlackPerson({ slackUserId: 'U0000000004', name: 'Rocha' })
+    setSlackDirectory({
+      channels: async () => [],
+      members: async () => [],
+      knownMembers: () => [{ slackUserId: 'U0000000004', name: 'Rocha', realName: 'Davi Rocha' }],
+      resolve: async () => [],
+      sweep: async () => 0,
+    })
+    try {
+      await handlers.onMessage({ ts: '100.1', channel: 'C0000000001', user: 'U0000000001', text: 'Help' })
+      posts.length = 0
+      addMessage({
+        requestId: 'REQ-1',
+        text: '@Davi Rocha, this one is yours',
+        voice: 'agent',
+        origin: 'agent',
+      })
+      await flush()
+      expect(posts[0]?.markdown).toBe('<@U0000000004>, this one is yours')
+    } finally {
+      setSlackDirectory(undefined)
+    }
   })
 
   it('confirms in the channel thread with the board agent name and icon when the agent is on', async () => {

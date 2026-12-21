@@ -319,6 +319,7 @@ export async function startSlack(config: Config, createApp: SlackAppFactory = so
   setNotifier(handlers.notifier)
   const directory = createDirectory(api)
   setSlackDirectory(directory)
+  directory.knownMembers()
   setSlackFileStore(createSlackFileStore(api))
   const shared: SharedContext = { baseUrl: config.baseUrl, messages, pending, createApp }
   for (const hosted of hostedBoardApps()) {

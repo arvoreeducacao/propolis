@@ -35,6 +35,7 @@ import { type PostInput, SLACK_MARKDOWN_LIMIT, type SlackApi } from './api.js'
 import { approvalCard } from './approval-card.js'
 import { boardBotToken } from './board-app.js'
 import { cardImages, requestCard } from './card.js'
+import { slackDirectory } from './directory.js'
 import type { Messages } from './messages.js'
 import {
   blockImages,
@@ -50,6 +51,7 @@ import {
   isEmailFile,
   isEmailPost,
   isThreadReply,
+  type MentionCandidate,
   quoteForSlack,
   type SlackFile,
   type SlackMessageEvent,
@@ -621,6 +623,21 @@ export function createHandlers(deps: HandlerDeps) {
     return getRequest(request.id) ?? request
   }
 
+  function mentionCandidates(): { people: MentionCandidate[]; directory: MentionCandidate[] } {
+    const members = slackDirectory()?.knownMembers() ?? []
+    const realNames = new Map(members.map((member) => [member.slackUserId, member.realName]))
+    const people = listPeople().map((person) => {
+      const realName = person.slackUserId ? realNames.get(person.slackUserId) : undefined
+      return { name: person.name, slackUserId: person.slackUserId, otherNames: realName ? [realName] : [] }
+    })
+    const directory = members.map((member) => ({
+      name: member.name,
+      slackUserId: member.slackUserId,
+      otherNames: member.realName ? [member.realName] : [],
+    }))
+    return { people, directory }
+  }
+
   async function mirrorComment(event: RequestEvent, forced?: { withAttachments: boolean }): Promise<void> {
     const { activity } = event
     if (activity?.kind !== 'message' || activity.slackTs) return
@@ -637,14 +654,16 @@ export function createHandlers(deps: HandlerDeps) {
     const links = attachments
       .filter((item) => item.url)
       .map((item) => messages.attachmentLine(item.name ?? 'file', item.url as string))
-    const text = [convertMentions(escapeSlackText(rawText), listPeople()), ...links]
+    const candidates = mentionCandidates()
+    const mention = (value: string) => convertMentions(value, candidates.people, candidates.directory)
+    const text = [mention(escapeSlackText(rawText)), ...links]
       .filter((part) => part.trim().length > 0)
       .join('\n')
     if (text.length === 0) return
     const markdown =
       activity.voice === 'agent'
         ? [
-            convertMentions(rawText, listPeople()),
+            mention(rawText),
             ...attachments
               .filter((item) => item.url)
               .map((item) => `[${(item.name ?? 'file').replace(/[[\]]/g, '')}](${item.url})`),

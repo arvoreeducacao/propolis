@@ -113,6 +113,20 @@ describe('slack directory', () => {
     expect((await directory.channels()).length).toBe(2)
   })
 
+  it('hands out the members it already has without waiting, and refreshes them in the background', async () => {
+    let clock = 0
+    const { api, calls } = fakeApi()
+    const directory = createDirectory(api, () => clock)
+    expect(directory.knownMembers()).toEqual([])
+    await directory.members()
+    expect(directory.knownMembers().map((member) => member.name)).toEqual(['Rui Batista'])
+    expect(calls.members).toBe(1)
+    clock = 11 * 60_000
+    expect(directory.knownMembers()).toHaveLength(1)
+    await directory.members()
+    expect(calls.members).toBe(2)
+  })
+
   it('reads the Slack error code', () => {
     expect(slackErrorCode({ data: { error: 'missing_scope' } })).toBe('missing_scope')
     expect(slackErrorCode(new Error('boom'))).toBe('slack_error')

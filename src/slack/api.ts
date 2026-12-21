@@ -16,6 +16,7 @@ export const SLACK_MARKDOWN_LIMIT = 12_000
 
 export interface SlackProfile {
   name: string
+  realName?: string
   email?: string
   avatarUrl?: string
 }
@@ -233,8 +234,10 @@ interface SlackUserShape {
 
 function toProfile(user: SlackUserShape, fallback: string): SlackProfile {
   const profile = user.profile
+  const realName = firstText(profile?.real_name, user.real_name)
   return {
-    name: firstText(profile?.display_name, profile?.real_name, user.real_name, user.name) ?? fallback,
+    name: firstText(profile?.display_name, realName, user.name) ?? fallback,
+    ...(realName ? { realName } : {}),
     email: profile?.email,
     avatarUrl: firstText(profile?.image_192, profile?.image_72),
   }
