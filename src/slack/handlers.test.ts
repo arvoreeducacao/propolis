@@ -591,6 +591,57 @@ describe('slack handlers', () => {
     ).toBe(false)
   })
 
+  it('posts the approval card in the request thread, naming the approver, when the board asks for it', async () => {
+    updateBoard('tech', {
+      settings: {
+        inputs: { slackChannelId: 'C0000000001' },
+        rules: { approvalsInThread: true },
+      } as never,
+    })
+    const { handlers, posts } = setup()
+    upsertSlackPerson({ slackUserId: 'U0000000004', name: 'Dora' })
+    await handlers.onMessage({ ts: '100.1', channel: 'C0000000001', user: 'U0000000001', text: 'Help' })
+    posts.length = 0
+    const sent = await handlers.notifier.sendApproval?.('slack:U0000000004', {
+      requestId: 'REQ-1',
+      approvalId: 'approval-1',
+      title: 'Change one row',
+      text: 'Sets the price back',
+    })
+    expect(sent).toBe(true)
+    expect(posts).toHaveLength(1)
+    expect(posts[0]).toMatchObject({ channel: 'C0000000001', threadTs: '100.1' })
+    expect(posts[0]?.text).toContain('<@U0000000004>, only you can approve or decline this.')
+    const blocks = JSON.stringify(posts[0]?.blocks)
+    expect(blocks).toContain('REQ-1 needs an approval')
+    expect(blocks).toContain('<@U0000000004>, only you can approve or decline this.')
+    expect(blocks).toContain('\\"inThread\\":true')
+    expect(blocks).toContain('propolis_approval_approve')
+  })
+
+  it('keeps the approval card in a direct message when the request has no thread', async () => {
+    updateBoard('tech', {
+      settings: {
+        inputs: { slackChannelId: 'C0000000001' },
+        rules: { approvalsInThread: true, slackNotices: false },
+      } as never,
+    })
+    const { handlers, posts } = setup()
+    upsertSlackPerson({ slackUserId: 'U0000000004', name: 'Dora' })
+    createRequest({ boardId: 'tech', title: 'From the board', requesterId: 'slack:U1' })
+    await flush()
+    expect(getRequest('REQ-1')?.slack).toBeUndefined()
+    await handlers.notifier.sendApproval?.('slack:U0000000004', {
+      requestId: 'REQ-1',
+      approvalId: 'approval-1',
+      title: 't',
+      text: 'x',
+    })
+    expect(posts).toHaveLength(1)
+    expect(posts[0]?.channel).toBe('D-U0000000004')
+    expect(posts[0]?.text).not.toContain('<@U0000000004>')
+  })
+
   it('posts a card in the board channel for a request born on the board and binds it as the thread', async () => {
     updateBoard('tech', {
       settings: {

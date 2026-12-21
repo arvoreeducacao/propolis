@@ -51,8 +51,12 @@ export interface ApprovalMessages {
   confirmApprove: string
   confirmCancel: string
   open: string
+  threadHeading(requestId: string): string
+  askApprover(mention: string): string
   approvedByYou(time: string): string
   declinedByYou(time: string): string
+  approvedBy(mention: string, time: string): string
+  declinedBy(mention: string, time: string): string
   alreadyDecided: string
   onlyApprover(name: string): string
   closed(requestId: string): string
@@ -174,8 +178,12 @@ const english: Messages = {
     confirmApprove: 'Approve',
     confirmCancel: 'Cancel',
     open: 'Open the request',
+    threadHeading: (requestId) => `${requestId} needs an approval`,
+    askApprover: (mention) => `${mention}, only you can approve or decline this.`,
     approvedByYou: (time) => `:white_check_mark: Approved by you at ${time}`,
     declinedByYou: (time) => `:no_entry_sign: Declined by you at ${time}`,
+    approvedBy: (mention, time) => `:white_check_mark: Approved by ${mention} at ${time}`,
+    declinedBy: (mention, time) => `:no_entry_sign: Declined by ${mention} at ${time}`,
     alreadyDecided: 'This approval was already decided.',
     onlyApprover: (name) => `Only ${name} can decide this approval.`,
     closed: (requestId) => `${requestId} is already closed.`,
@@ -260,8 +268,12 @@ const portuguese: Messages = {
     confirmApprove: 'Aprovar',
     confirmCancel: 'Cancelar',
     open: 'Abrir o pedido',
+    threadHeading: (requestId) => `${requestId} precisa de uma aprovação`,
+    askApprover: (mention) => `${mention}, só você pode aprovar ou recusar.`,
     approvedByYou: (time) => `:white_check_mark: Aprovado por você às ${time}`,
     declinedByYou: (time) => `:no_entry_sign: Recusado por você às ${time}`,
+    approvedBy: (mention, time) => `:white_check_mark: Aprovado por ${mention} às ${time}`,
+    declinedBy: (mention, time) => `:no_entry_sign: Recusado por ${mention} às ${time}`,
     alreadyDecided: 'Esta aprovação já foi decidida.',
     onlyApprover: (name) => `Só ${name} pode decidir esta aprovação.`,
     closed: (requestId) => `${requestId} já está encerrado.`,

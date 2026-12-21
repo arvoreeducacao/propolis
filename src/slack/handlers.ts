@@ -861,6 +861,28 @@ export function createHandlers(deps: HandlerDeps) {
     async sendApproval(personId, notice) {
       const person = getPerson(personId)
       if (!person?.slackUserId) return false
+      const request = getRequest(notice.requestId)
+      const thread =
+        request && getBoard(request.boardId)?.settings.rules?.approvalsInThread === true
+          ? request.slack
+          : undefined
+      if (request && thread) {
+        await pending.wait(request.id)
+        const card = approvalCard({
+          notice,
+          baseUrl,
+          messages: messages.approval,
+          approverSlackId: person.slackUserId,
+        })
+        const ts = await api.postMessage({
+          channel: thread.channel,
+          threadTs: thread.threadTs,
+          text: card.text,
+          blocks: card.blocks,
+          ...senderFor(request.boardId),
+        })
+        return Boolean(ts)
+      }
       const channel = await api.openDirectMessage(person.slackUserId)
       if (!channel) return false
       const card = approvalCard({ notice, baseUrl, messages: messages.approval })

@@ -94,6 +94,7 @@ function registerApprovalActions(app: SlackApp, context: ActionContext): void {
             notice: outcome.approval,
             baseUrl: context.baseUrl,
             messages: context.messages.approval,
+            ...(value.inThread ? { approverSlackId: body.user.id } : {}),
             decided: { decision, time: decisionTime(new Date(outcome.activity.at), timeZone) },
           })
           await respond({ replace_original: true, text: card.text, blocks: card.blocks as never })
