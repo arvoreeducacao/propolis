@@ -267,6 +267,29 @@ On a board with an agent, a Slack message that mentions the bot serving the boar
 
 The mention goes out during work hours and is recorded as a team note.
 
+## Reminders from a date field
+
+A field of kind `date` holds a day as `YYYY-MM-DD`, in the board time zone. `rules.reminders` wakes the board agent around that day:
+
+```json
+"fields": [{ "key": "visit_date", "label": "Visit date", "kind": "date" }],
+"rules": {
+  "timeZone": "America/Sao_Paulo",
+  "reminders": [
+    { "key": "confirm", "name": "Confirm the visit", "field": "visit_date", "days": -3, "instructions": "Ask the requester to confirm the visit." },
+    { "key": "note", "name": "Visit note", "field": "visit_date", "days": 1, "atHour": 10, "stages": ["doing"], "instructions": "If the request has no note yet, remind the owner." }
+  ]
+}
+```
+
+- `days` counts from the date: negative before it, positive after it. `atHour` is the hour of the day, default 9.
+- A reminder that falls on a weekend moves to the Friday before when `days` is negative, and to the Monday after otherwise.
+- `stages` limits the reminder to requests in those stages. A closed request is never reminded.
+- Each reminder runs once per request and date. A new date on the request arms it again.
+- A late reminder still runs: before the date, until the day before it; after the date, for 7 days. This covers a request opened close to its date.
+- The agent gets the `request.reminder_due` event with the name, the date and the `instructions`. The request keeps an internal note, and Propolis posts nothing in Slack by itself. A board without an enabled agent has no reminders.
+- Rules run on business days during the work hours of the board, so `atHour` must be inside them.
+
 ## E-mail sent to the board channel
 
 A Slack channel can get its own e-mail address (channel details, Integrations, Send emails to this channel). Every e-mail that arrives in a board channel opens a request: the subject (without `Re:`, `Fwd:` and similar prefixes) is the title, the sender becomes the requester by e-mail address, and the description says the request came by e-mail and that the sender does not see the thread. No board setting is needed. To bring a shared mailbox in, forward it to the channel address.

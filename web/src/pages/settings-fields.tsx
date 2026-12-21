@@ -9,10 +9,11 @@ type Settings = Board['settings']
 type Field = Settings['fields'][number]
 type Option = { value: string; label: string }
 
-const KINDS: Field['kind'][] = ['select', 'text', 'person', 'file']
+const KINDS: Field['kind'][] = ['select', 'text', 'date', 'person', 'file']
 const KIND_ICON: Record<Field['kind'], IconName> = {
   select: 'list',
   text: 'text',
+  date: 'calendar',
   file: 'paperclip',
   person: 'user',
 }

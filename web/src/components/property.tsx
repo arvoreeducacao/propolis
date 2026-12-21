@@ -123,11 +123,13 @@ export function PropertySelect({
 
 export function PropertyText({
   label,
+  type = 'text',
   value,
   placeholder,
   onSave,
 }: {
   label: string
+  type?: 'text' | 'date'
   value: string
   placeholder: string
   onSave: (next: string) => void | Promise<void>
@@ -143,6 +145,7 @@ export function PropertyText({
       <div className="prop-cell">
         <input
           id={id}
+          type={type}
           className="prop-input"
           placeholder={placeholder}
           value={draft}

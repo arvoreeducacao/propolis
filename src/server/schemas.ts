@@ -13,7 +13,7 @@ const slug = z.string().regex(/^[a-z][a-z0-9_]*$/)
 const fieldDefinition = z.object({
   key: slug,
   label: z.string().min(1).max(80),
-  kind: z.enum(['select', 'text', 'file', 'person']),
+  kind: z.enum(['select', 'text', 'file', 'person', 'date']),
   options: z
     .array(z.object({ value: z.string().min(1).max(80), label: z.string().min(1).max(80) }))
     .max(100)
@@ -127,6 +127,20 @@ const intake = z.object({
   labels: z.record(bodyKey, z.string().min(1).max(80)).optional(),
 })
 
+const reminder = z.object({
+  key: slug,
+  name: z.string().trim().min(1).max(80),
+  field: slug,
+  days: z.number().int().min(-60).max(60),
+  atHour: z.number().int().min(0).max(23).optional(),
+  stages: z
+    .array(z.enum(STAGES).exclude(['done']))
+    .min(1)
+    .max(STAGES.length)
+    .optional(),
+  instructions: z.string().trim().min(1).max(2000),
+})
+
 const rules = z.object({
   nudgeAtHour: z.number().int().min(0).max(23).optional(),
   nudgeAfterDays: z.number().int().min(0).max(365).optional(),
@@ -151,6 +165,7 @@ const rules = z.object({
       afterBusinessDays: z.number().int().min(1).max(30).optional(),
     })
     .optional(),
+  reminders: z.array(reminder).max(20).optional(),
 })
 
 export const boardSettingsSchema = z
@@ -196,6 +211,24 @@ export const boardSettingsSchema = z
           code: 'custom',
           path: ['fields', index, 'groupable'],
           message: 'only select fields group',
+        })
+      }
+    }
+    const reminderKeys = new Set<string>()
+    for (const [index, entry] of (settings.rules.reminders ?? []).entries()) {
+      if (reminderKeys.has(entry.key)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['rules', 'reminders', index, 'key'],
+          message: 'duplicate reminder key',
+        })
+      }
+      reminderKeys.add(entry.key)
+      if (settings.fields.find((field) => field.key === entry.field)?.kind !== 'date') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['rules', 'reminders', index, 'field'],
+          message: 'must be a date field',
         })
       }
     }

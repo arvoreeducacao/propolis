@@ -6,7 +6,7 @@ export type Resolution = 'resolved' | 'canceled' | 'duplicate' | 'unanswered'
 
 export type Priority = 'high' | 'medium' | 'low'
 
-export type FieldKind = 'select' | 'text' | 'file' | 'person'
+export type FieldKind = 'select' | 'text' | 'file' | 'person' | 'date'
 
 export interface FieldDefinition {
   key: string
@@ -118,6 +118,17 @@ export interface BoardRules {
   escalateAfterDays?: number
   operators?: string[]
   escalation?: BoardEscalation
+  reminders?: BoardReminder[]
+}
+
+export interface BoardReminder {
+  key: string
+  name: string
+  field: string
+  days: number
+  atHour?: number
+  stages?: Stage[]
+  instructions: string
 }
 
 export interface BoardEscalation {
@@ -259,6 +270,7 @@ export type RequestEventName =
   | 'request.closed'
   | 'request.approval_decided'
   | 'request.writes_settled'
+  | 'request.reminder_due'
 
 export interface RequestEvent {
   name: RequestEventName

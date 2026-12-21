@@ -27,6 +27,7 @@ interface StateValue {
   value?: string | null
   selected_option?: { value?: string } | null
   selected_user?: string | null
+  selected_date?: string | null
 }
 
 export type ViewState = Record<string, Record<string, StateValue>>
@@ -166,6 +167,8 @@ export function buildModal(input: {
         ...base,
         element: { type: 'users_select', action_id: VALUE, placeholder: plain(messages.form.choose, 150) },
       })
+    } else if (field.kind === 'date') {
+      blocks.push({ ...base, element: { type: 'datepicker', action_id: VALUE } })
     } else if (field.kind === 'text') {
       blocks.push({ ...base, element: { type: 'plain_text_input', action_id: VALUE, max_length: 500 } })
     }
@@ -297,6 +300,7 @@ export function createShortcuts(deps: ShortcutDeps) {
       if (field.kind === 'select') stored = value?.selected_option?.value ?? ''
       else if (field.kind === 'person' && value?.selected_user)
         stored = await deps.ensurePerson(value.selected_user)
+      else if (field.kind === 'date') stored = value?.selected_date ?? ''
       else if (field.kind === 'text') stored = textOf(value)
       if (stored) fields[field.key] = stored
       else if (field.required && field.kind !== 'file') errors[blockId] = messages.form.required

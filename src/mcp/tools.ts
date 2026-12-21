@@ -8,6 +8,7 @@ import {
   requestApproval,
 } from '../domain/approvals.js'
 import { getBoard, listBoards } from '../domain/boards.js'
+import { DATE_FORMAT_HINT, isDateValue } from '../domain/dates.js'
 import { getPerson, personIdForSlackUser, slackUserIdOf } from '../domain/people.js'
 import {
   addInternalNote,
@@ -88,6 +89,9 @@ function validateInput(board: Board, input: { type?: string; fields?: Record<str
     if (definition.kind === 'select' && !definition.options?.some((option) => option.value === value)) {
       const allowed = (definition.options ?? []).map((option) => option.value).join(', ')
       throw new ToolError(`invalid value "${value}" for field "${key}". Allowed: ${allowed}`)
+    }
+    if (definition.kind === 'date' && value !== '' && !isDateValue(value)) {
+      throw new ToolError(`invalid value "${value}" for field "${key}". Use ${DATE_FORMAT_HINT}`)
     }
   }
 }

@@ -12,6 +12,7 @@ const EVENT_LABELS: Record<RequestEventName, string> = {
   'request.closed': 'the request was closed',
   'request.approval_decided': 'an approval was decided',
   'request.writes_settled': 'the changes you proposed ran',
+  'request.reminder_due': 'a reminder of this board is due',
 }
 
 const MAX_TEXT = 4000
@@ -55,6 +56,14 @@ function activityLines(event: RequestEvent): string[] {
     ]
   }
   if (event.name === 'request.writes_settled') return writeLines(activity)
+  if (event.name === 'request.reminder_due') {
+    const reminder = (data.reminder ?? {}) as { name?: string; date?: string; instructions?: string }
+    return [
+      `Reminder: ${reminder.name ?? ''}`,
+      `Date on the request: ${reminder.date ?? ''}`,
+      `What to do: ${reminder.instructions ?? ''}`,
+    ]
+  }
   if (event.name === 'request.handed_off') {
     return [`Handoff title: ${String(data.title ?? '')}`, `Diagnosis: ${clip(String(data.diagnosis ?? ''))}`]
   }

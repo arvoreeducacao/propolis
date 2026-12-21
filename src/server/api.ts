@@ -1,14 +1,14 @@
 import { Hono } from 'hono'
 import type { z } from 'zod'
+import { mediaType } from '../agents/attachments.js'
 import { agentCall, agentHeaders } from '../agents/dispatcher.js'
 import { agentFetch, endpointRefusal } from '../agents/endpoint-guard.js'
 import { type AuthEnv, requirePerson } from '../auth/session.js'
 import type { Config } from '../config.js'
 import { issueApiToken, listApiTokens, revokeApiToken } from '../domain/api-tokens.js'
 import { getBoard, listBoards, updateBoard } from '../domain/boards.js'
+import { DATE_FORMAT_HINT, isDateValue } from '../domain/dates.js'
 import { getPerson, listPeople } from '../domain/people.js'
-import { slackDirectory, slackErrorCode } from '../slack/directory.js'
-import { slackFileStore, type UploadedImage } from '../slack/files.js'
 import {
   addInternalNote,
   addMessage,
@@ -21,12 +21,13 @@ import {
   moveToBoard,
   updateDetails,
 } from '../domain/requests.js'
-import { mediaType } from '../agents/attachments.js'
-import { MAX_CARD_IMAGES } from '../slack/card.js'
 import type { Board, Person, Request, Stage } from '../domain/types.js'
-import { initiativeRoutes } from './initiatives-api.js'
-import { mineTurns, myTurnCount } from '../rules/turns.js'
 import { STAGES } from '../domain/types.js'
+import { mineTurns, myTurnCount } from '../rules/turns.js'
+import { MAX_CARD_IMAGES } from '../slack/card.js'
+import { slackDirectory, slackErrorCode } from '../slack/directory.js'
+import { slackFileStore, type UploadedImage } from '../slack/files.js'
+import { initiativeRoutes } from './initiatives-api.js'
 import {
   boardPatchSchema,
   boardSettingsSchema,
@@ -84,6 +85,9 @@ function validateFields(
       !definition.options?.some((option) => option.value === value)
     ) {
       issues.push(`fields.${key}: unknown option ${value}`)
+    }
+    if (value !== '' && definition.kind === 'date' && !isDateValue(value)) {
+      issues.push(`fields.${key}: must be a date as ${DATE_FORMAT_HINT}`)
     }
   }
   if (requireAll) {
