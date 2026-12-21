@@ -1,5 +1,7 @@
 import { isSlackFileUrl, mediaType } from '../agents/attachments.js'
+import { isDateValue } from '../domain/dates.js'
 import type { Attachment, Board, Person, Request } from '../domain/types.js'
+import { messages as ruleMessages } from '../rules/i18n.js'
 import type { CardMessages } from './messages.js'
 import { convertMentions, escapeSlackText, type MentionCandidate, slackMrkdwn } from './text.js'
 
@@ -50,6 +52,10 @@ function fieldValue(input: CardInput, key: string, raw: string): string | undefi
     return escapeSlackText(label ?? raw)
   }
   if (definition.kind === 'person') return personLabel(raw, input.personById)
+  if (definition.kind === 'date' && isDateValue(raw)) {
+    const [year, month, day] = raw.split('-') as [string, string, string]
+    return ruleMessages().shortDate(day, month, year)
+  }
   return escapeSlackText(raw)
 }
 

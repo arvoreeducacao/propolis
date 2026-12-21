@@ -284,6 +284,7 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
                 ) : (
                   <input
                     id={id}
+                    type={field.kind === 'date' ? 'date' : 'text'}
                     className="input"
                     required={field.required}
                     value={value}

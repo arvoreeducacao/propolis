@@ -785,6 +785,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
                     <PropertyText
                       key={field.key}
                       label={field.label}
+                      type={field.kind === 'date' ? 'date' : 'text'}
                       value={request.fields[field.key] ?? ''}
                       placeholder={t('prop.empty')}
                       onSave={(value) => mutate('', 'PATCH', { fields: { [field.key]: value } })}

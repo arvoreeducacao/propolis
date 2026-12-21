@@ -1,9 +1,10 @@
 import { getBoard, listBoards } from '../domain/boards.js'
+import { DATE_FORMAT_HINT, isDateValue } from '../domain/dates.js'
 import { upsertNamedPerson } from '../domain/people.js'
 import {
-  type ExternalReference,
   createRequest,
   createRequestOnce,
+  type ExternalReference,
   findRequestByExternalReference,
 } from '../domain/requests.js'
 import type { Board, BoardIntake, FieldDefinition, Request } from '../domain/types.js'
@@ -151,6 +152,8 @@ export function parseIntakeBody(board: Board, intake: BoardIntake, body: unknown
         continue
       }
       fields[fieldKey] = option
+    } else if (definition.kind === 'date' && !isDateValue(text)) {
+      issues.push({ field: bodyKey, error: `must be a date as ${DATE_FORMAT_HINT}` })
     } else {
       fields[fieldKey] = text
     }

@@ -22,6 +22,7 @@ interface Messages {
   stillNeeded(): string
   nudgeLine(requestId: string, title: string, stage: string, idleDays: number): string
   noticeRecord(text: string): string
+  reminderRecord(name: string, date: string): string
   intakeOpened(name: string): string
   requestCreated(id: string, url: string): string
   links(boardUrl: string, threadUrl: string | undefined): string
@@ -83,6 +84,7 @@ const en: Messages = {
     `${mention} ${owner} owns this subject and is away until ${until}. Can someone take it?`,
   shortDate: (day, month, year) => `${year}-${month}-${day}`,
   noticeRecord: (text) => `Automatic message sent to the thread: ${text}`,
+  reminderRecord: (name, date) => `Reminder for the agent: ${name} (${date})`,
   intakeOpened: (name) => `:memo: Request opened by *${name}*`,
   requestCreated: (id, url) => `Request ${id} created. Follow it here: <${url}|${id}>`,
   links: (boardUrl, threadUrl) =>
@@ -149,6 +151,7 @@ const ptBR: Messages = {
     `${mention} ${owner} cuida deste assunto e está fora até ${until}. Alguém pode assumir?`,
   shortDate: (day, month) => `${day}/${month}`,
   noticeRecord: (text) => `Mensagem automática enviada na conversa: ${text}`,
+  reminderRecord: (name, date) => `Lembrete para o agente: ${name} (${date.split('-').reverse().join('/')})`,
   intakeOpened: (name) => `:memo: Pedido aberto por *${name}*`,
   requestCreated: (id, url) => `Pedido ${id} criado. Acompanhe aqui: <${url}|${id}>`,
   links: (boardUrl, threadUrl) =>

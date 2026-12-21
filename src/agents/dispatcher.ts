@@ -75,10 +75,12 @@ const EVENTS_THAT_NEED_ACTION = new Set<RequestEvent['name']>([
   'request.commented',
   'request.approval_decided',
   'request.writes_settled',
+  'request.reminder_due',
 ])
 
 export function shouldDispatch(event: RequestEvent): boolean {
   if (!EVENTS_THAT_NEED_ACTION.has(event.name)) return false
+  if (event.name === 'request.reminder_due') return true
   const activity = event.activity
   if (!activity) return true
   if (activity.kind === 'internal_note') return false
