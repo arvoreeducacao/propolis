@@ -244,6 +244,14 @@ To show the board agent at work in the thread and give people a stop button, tur
 
 Each request type can name an owner (`types[].ownerId`, a person id). When the board gives a request an owner (on creation, or on handoff and agent failure on a board with an agent), a request of that type goes to its owner. Types without an owner, and requests without a type, use the rotation. When the owner is away (their `awayUntil` in the rotation is in the future) and the board has `rules.escalation`, the request stays without an owner and the group is mentioned in the thread; without `rules.escalation`, the rotation picks someone else. Type owners count as the board team for approvals.
 
+## Call the agent with a mention
+
+On a board with an agent, a Slack message that mentions the bot serving the board (the main app, or the board's own app) always reaches the agent:
+
+- A new post in the board channel opens a request without the intake triage.
+- A reply in a request thread wakes the agent without the triage, even from a person in `agent.quietPeople`.
+- A reply in a channel thread that is not a request yet opens a request in that thread. The person who mentioned the bot becomes the requester, and the first message of the thread goes into the description. Reading it needs the `channels:history` scope, or `groups:history` in a private channel.
+
 ## Mention a group in the thread
 
 ```json

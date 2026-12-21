@@ -231,6 +231,28 @@ describe('triage before waking the agent', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1)
   })
 
+  it('wakes the agent without asking anyone when the message mentions the board bot in Slack', async () => {
+    const triageFetch = classifiers(() => decisionsReply(low({ teamTalk: 1 })))
+    const fetchImpl = agentAccepts()
+    const activity = addMessage({
+      requestId: ctx.requestId,
+      text: '@Propolis can you check this one?',
+      voice: 'requester',
+      actorId: ctx.requester,
+      origin: 'slack',
+      summoned: true,
+    })
+    const request = getRequest(ctx.requestId)
+    if (!activity || !request) throw new Error('message not stored')
+    const record = await deliverEvent(
+      { name: 'request.commented', request, activity, actorId: ctx.requester },
+      { fetchImpl, triageFetch, sleep: noSleep },
+    )
+    expect(triageFetch).not.toHaveBeenCalled()
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    expect(record?.status).toBe('delivered')
+  })
+
   it('wakes the agent without asking anyone when the message has files', async () => {
     const triageFetch = classifiers(() => decisionsReply(low({ thanks: 1 })))
     const fetchImpl = agentAccepts()

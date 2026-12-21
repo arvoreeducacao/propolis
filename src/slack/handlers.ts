@@ -52,6 +52,7 @@ import {
   isEmailPost,
   isThreadReply,
   type MentionCandidate,
+  mentionsUser,
   quoteForSlack,
   type SlackFile,
   type SlackMessageEvent,
@@ -285,6 +286,21 @@ export function createHandlers(deps: HandlerDeps) {
     }
   }
 
+  function summonsAgent(event: SlackMessageEvent): boolean {
+    return mentionsUser(event.text, deps.botUserId)
+  }
+
+  async function summonIntoThread(event: SlackMessageEvent): Promise<void> {
+    const board = findBoardBySlackChannel(event.channel)
+    if (!board || !serves(board.id) || !board.settings.agent?.enabled) return
+    const threadTs = event.thread_ts as string
+    const root = await api.threadRoot?.(event.channel, threadTs).catch((error) => {
+      console.error('could not read the thread root', errorText(error))
+      return undefined
+    })
+    await intake(event, board.id, 'channel', { threadTs, rootText: root ? await plainText(root) : undefined })
+  }
+
   async function handleReply(event: SlackMessageEvent): Promise<void> {
     const request = findRequestBySlackThread(event.channel, event.thread_ts as string)
     if (!request) {
@@ -292,6 +308,7 @@ export function createHandlers(deps: HandlerDeps) {
         directMessageReference(event.channel, event.thread_ts as string),
       )
       if (redirected && serves(redirected.boardId)) await forwardDirectReply(event, redirected)
+      else if (!redirected && summonsAgent(event)) await summonIntoThread(event)
       return
     }
     if (!serves(request.boardId)) return
@@ -308,6 +325,7 @@ export function createHandlers(deps: HandlerDeps) {
       slackTs: event.ts,
       attachments: toAttachments(files, event),
       unreadableFiles: unreadable,
+      summoned: summonsAgent(event),
     })
   }
 
@@ -376,7 +394,7 @@ export function createHandlers(deps: HandlerDeps) {
     text: string,
     hasFiles: boolean,
   ): Promise<boolean> {
-    if (isBotPost(event)) return false
+    if (isBotPost(event) || summonsAgent(event)) return false
     const board = getBoard(boardId)
     const agent = board?.settings.agent
     if (!intakeTriageApplies(agent)) return false
@@ -405,8 +423,13 @@ export function createHandlers(deps: HandlerDeps) {
     return true
   }
 
-  async function intake(event: SlackMessageEvent, boardId: string, source: 'channel' | 'dm'): Promise<void> {
-    if (source === 'channel' && isEmailPost(event)) {
+  async function intake(
+    event: SlackMessageEvent,
+    boardId: string,
+    source: 'channel' | 'dm',
+    thread?: { threadTs: string; rootText?: string },
+  ): Promise<void> {
+    if (source === 'channel' && !thread && isEmailPost(event)) {
       await emailIntake(event, boardId)
       return
     }
@@ -417,6 +440,7 @@ export function createHandlers(deps: HandlerDeps) {
     const files = toAttachments(resolved.files, event)
     const description = [
       text,
+      ...(thread?.rootText ? [quoteForSlack(thread.rootText)] : []),
       ...files.map((file) => messages.attachmentLine(file.name, file.url)),
       ...unreadableLines(resolved.unreadable),
     ]
@@ -424,20 +448,21 @@ export function createHandlers(deps: HandlerDeps) {
       .join('\n\n')
     const hasFiles = resolved.files.length > 0 || resolved.unreadable.length > 0
     if (source === 'channel' && (await notARequest(event, boardId, requesterId, text, hasFiles))) return
-    if (findRequestBySlackThread(event.channel, event.ts)) return
+    const threadTs = thread?.threadTs ?? event.ts
+    if (findRequestBySlackThread(event.channel, threadTs)) return
     const request = createRequest({
       boardId,
-      title: titleFromText(text, messages.untitled),
+      title: titleFromText(thread?.rootText || text, messages.untitled),
       description,
       requesterId,
-      slack: { channel: event.channel, threadTs: event.ts, source },
+      slack: { channel: event.channel, threadTs, source },
       attachments: files,
       origin: 'slack',
     })
     if (!postsSlackNotices(boardId)) return
     await confirm(
       event.channel,
-      event.ts,
+      threadTs,
       messages.requestCreated(request.id, `${baseUrl}/r/${request.id}`),
       source === 'dm' ? (token ? { token } : {}) : senderFor(boardId),
     )

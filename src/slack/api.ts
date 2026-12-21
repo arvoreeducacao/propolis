@@ -56,6 +56,7 @@ export interface SlackApi {
   listChannels?(): Promise<SlackChannel[]>
   listMembers?(): Promise<SlackMember[]>
   permalink(channel: string, ts: string): Promise<string | undefined>
+  threadRoot?(channel: string, threadTs: string): Promise<string | undefined>
   downloadFile(url: string, maxBytes: number, token?: string): Promise<Uint8Array | undefined>
   fileInfo?(fileId: string, token?: string): Promise<SlackFile | undefined>
   uploadFiles(input: UploadInput): Promise<UploadedFile[]>
@@ -104,6 +105,15 @@ export function createBoltApi(client: App['client']): SlackApi {
     async permalink(channel, ts) {
       const response = await client.chat.getPermalink({ channel, message_ts: ts })
       return response.permalink
+    },
+    async threadRoot(channel, threadTs) {
+      const response = await client.conversations.replies({
+        channel,
+        ts: threadTs,
+        limit: 1,
+        inclusive: true,
+      })
+      return response.messages?.[0]?.text
     },
     async downloadFile(url, maxBytes, token) {
       if (!isSlackFileUrl(url)) return undefined

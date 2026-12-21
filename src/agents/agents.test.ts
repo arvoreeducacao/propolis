@@ -201,6 +201,25 @@ describe('agent dispatcher', () => {
     expect((await deliverEvent(ownThread, { fetchImpl, sleep: noSleep }))?.status).toBe('delivered')
   })
 
+  it('wakes the agent for a quiet person who mentions the board bot', async () => {
+    const settings = getBoard('tech')?.settings as BoardSettings
+    updateBoard('tech', {
+      settings: { ...settings, agent: { ...(settings.agent as BoardAgent), quietPeople: ['slack:U9'] } },
+    })
+    const fetchImpl = vi.fn(async () => new Response('{}', { status: 202 }))
+    const onQuiet = vi.fn()
+    const summoned = eventFor(requestId, 'request.commented', 23)
+    const activity = summoned.activity as NonNullable<RequestEvent['activity']>
+    summoned.activity = {
+      ...activity,
+      actorId: 'slack:U9',
+      voice: 'team',
+      data: { ...activity.data, summoned: true },
+    }
+    expect((await deliverEvent(summoned, { fetchImpl, onQuiet, sleep: noSleep }))?.status).toBe('delivered')
+    expect(onQuiet).not.toHaveBeenCalled()
+  })
+
   it('does not deliver the same event twice', async () => {
     const fetchImpl = vi.fn(async () => new Response('{}', { status: 202 }))
     await deliverEvent(eventFor(requestId, 'request.created'), { fetchImpl, sleep: noSleep })

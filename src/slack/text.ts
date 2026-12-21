@@ -166,6 +166,10 @@ export function extractMentionIds(text: string): string[] {
   return [...ids]
 }
 
+export function mentionsUser(text: string | undefined, slackUserId: string | undefined): boolean {
+  return Boolean(slackUserId && text && extractMentionIds(text).includes(slackUserId))
+}
+
 export function slackToPlain(text: string, names: ReadonlyMap<string, string>): string {
   return text
     .replace(/<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g, (_match, id: string) => `@${names.get(id) ?? id}`)

@@ -291,6 +291,7 @@ export function addMessage(input: {
   slackTs?: string
   attachments?: Attachment[]
   unreadableFiles?: UnreadableFile[]
+  summoned?: boolean
   at?: string
 }): Activity | undefined {
   const at = input.at ?? nowIso()
@@ -308,6 +309,7 @@ export function addMessage(input: {
       ...(input.unreadableFiles && input.unreadableFiles.length > 0
         ? { unreadableFiles: input.unreadableFiles }
         : {}),
+      ...(input.summoned ? { summoned: true } : {}),
     },
   })
   if (!activity) return undefined
