@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AuthEnv } from '../auth/session.js'
-import { readsRequest } from '../domain/access.js'
+import { readsRequest, taskEventsFor, taskFor } from '../domain/access.js'
 import {
   addChecklistItem,
   addStream,
@@ -29,6 +29,7 @@ import {
   removeTaskLink,
   setChecklistItem,
   TASK_STATUSES,
+  type TaskEvent,
   unlinkRequest,
   updateInitiative,
   updateMilestone,
@@ -168,6 +169,11 @@ export function requestSummary(id: string, personId: string) {
   }
 }
 
+const readsAs = (personId: string) => (requestId: string) => {
+  const request = getRequest(requestId)
+  return !request || readsRequest(request, personId)
+}
+
 function withCounts(initiative: Initiative, counts: ReturnType<typeof initiativeCounts>) {
   const count = counts.get(initiative.id) ?? { open: 0, total: 0 }
   return { ...initiative, openCount: count.open, taskCount: count.total }
@@ -204,7 +210,9 @@ export function initiativeRoutes(): Hono<AuthEnv> {
     return c.json({
       initiative: withCounts(initiative, counts),
       streams: listStreams(initiative.id),
-      tasks: listTasks({ initiativeId: initiative.id }),
+      tasks: listTasks({ initiativeId: initiative.id }).map((task) =>
+        taskFor(task, readsAs(c.get('person').id)),
+      ),
       milestones: listMilestones({ initiativeId: initiative.id }),
     })
   })
@@ -262,13 +270,15 @@ export function initiativeRoutes(): Hono<AuthEnv> {
   routes.get('/initiatives/:id/tasks/:number', (c) => {
     const initiative = loadInitiative(c.req.param('id'))
     if (!initiative) return c.json({ error: 'initiative_not_found' }, 404)
-    const task = loadTask(initiative.id, c.req.param('number'))
-    if (!task) return c.json({ error: 'task_not_found' }, 404)
+    const found = loadTask(initiative.id, c.req.param('number'))
+    if (!found) return c.json({ error: 'task_not_found' }, 404)
+    const reads = readsAs(c.get('person').id)
+    const task = taskFor(found, reads)
     return c.json({
       task,
       initiative,
       streams: listStreams(initiative.id),
-      events: listTaskEvents(task.id),
+      events: taskEventsFor(listTaskEvents(task.id), reads),
       requests: task.requestIds.map((id) => requestSummary(id, c.get('person').id)),
     })
   })
@@ -281,7 +291,7 @@ export function initiativeRoutes(): Hono<AuthEnv> {
       body: unknown,
       personId: string,
       params: Record<string, string>,
-    ) => unknown,
+    ) => InitiativeTask | TaskEvent | { error: string; issues?: string[] },
   ) => {
     routes[method](`/initiatives/:id/tasks/:number${path}`, async (c) => {
       const task = loadTask(c.req.param('id'), c.req.param('number'))
@@ -293,9 +303,8 @@ export function initiativeRoutes(): Hono<AuthEnv> {
           c.get('person').id,
           c.req.param() as Record<string, string>,
         )
-        if (result && typeof result === 'object' && 'error' in result)
-          return c.json(result as { error: string; issues?: string[] }, 400)
-        return c.json(result)
+        if ('error' in result) return c.json(result, 400)
+        return c.json('requestIds' in result ? taskFor(result, readsAs(c.get('person').id)) : result)
       } catch (error) {
         const { body, status } = failure(error)
         return c.json(body, status)
@@ -350,9 +359,11 @@ export function initiativeRoutes(): Hono<AuthEnv> {
     return linkRequest(task.id, request.id, actor(personId))
   })
 
-  taskRoute('/requests/:requestId', 'delete', (task, _body, personId, params) =>
-    unlinkRequest(task.id, params.requestId as string, actor(personId)),
-  )
+  taskRoute('/requests/:requestId', 'delete', (task, _body, personId, params) => {
+    const requestId = params.requestId as string
+    if (!readsAs(personId)(requestId)) return { error: 'request_not_found' }
+    return unlinkRequest(task.id, requestId, actor(personId))
+  })
 
   routes.get('/milestones', (c) => {
     const initiative = c.req.query('initiative')

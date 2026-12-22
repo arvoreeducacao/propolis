@@ -71,8 +71,11 @@ Everyone who signs in reads and changes every board. A board that takes private 
 - **Members** see every request, and only they change the settings, the members and the tokens of the board. The people of the rotation, the owners of the types and the operators must be members, and only a member can own a request.
 - **Anyone else** can still open a request through the form, and then sees and answers only their own requests. They do not see internal notes, handoffs, the work of the agent, the members or the settings, and they cannot change the stage, the owner or the fields.
 - **MCP** opens the board to a token issued for that board and to a member who signed in. A token for every board and a service token stay out, even when the service token names a member in the actor header, because that header is not proof of who is asking.
-- **Slack shortcuts** do not offer a restricted board. If the board has a Slack channel, its cards go to that channel, so everyone in the channel reads them: use a private one.
-- **Moving** a request out to an open board shows it to everyone, and the board says so before the move. A request moved in leaves the closed original where it was, and whoever could read it still can.
+- **Requesters** see the title, the text, the type, the priority, the fields and the stage of their request, also when a member changes them, so write team remarks in an internal note. They cannot look up the records of a record field.
+- **Intake** takes only the secret of the intake or a token issued for the board. A token for every board stays out.
+- **Slack shortcuts** do not offer a restricted board. If the board has a Slack channel, its cards go to that channel, so everyone in the channel reads them: the settings take only a private channel that the app is in.
+- **Moving** a request out to an open board shows it to everyone, and the board says so before the move. A request moved in leaves the closed original where it was, and whoever could read it still can. In both directions the Slack thread stays behind, so a reply on one side never reaches the other.
+- **Initiatives** leave out a linked request, and the line of the history about it, for whoever cannot read it.
 
 A board is restricted only when it is created, through `BOOTSTRAP_FILE`. The settings page changes the members, but never opens a restricted board and never closes an open one, so nobody loses a board by mistake.
 

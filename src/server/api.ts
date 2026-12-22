@@ -12,6 +12,7 @@ import {
   managesBoard,
   managesRequest,
   readsRequest,
+  requestFor,
   visibilityOf,
 } from '../domain/access.js'
 import { type ApiToken, issueApiToken, listApiTokens, revokeApiToken } from '../domain/api-tokens.js'
@@ -149,6 +150,17 @@ function accessIssues(board: Board, next: BoardSettings, person: Person): string
 
 const RESTRICTED_BOARD = { error: 'restricted_board' }
 
+async function channelIssues(board: Board, next: BoardSettings): Promise<string[]> {
+  const channelId = next.inputs.slackChannelId
+  if (!isRestricted(board) || !channelId || channelId === board.settings.inputs.slackChannelId) return []
+  const channels = await slackDirectory()
+    ?.channels()
+    .catch(() => undefined)
+  return channels?.find((channel) => channel.id === channelId)?.isPrivate
+    ? []
+    : ['inputs.slackChannelId: a restricted board takes only a private channel that the app is in']
+}
+
 function boardCounts(person: Person) {
   const open = listRequests({ open: true, visibleTo: visibilityOf(person.id), limit: 10_000 })
   const perBoard = new Map<string, number>()
@@ -252,6 +264,7 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
   api.get('/boards/:id/fields/:key/records', async (c) => {
     const board = getBoard(c.req.param('id'))
     if (!board) return c.json({ error: 'board_not_found' }, 404)
+    if (!managesBoard(board, c.get('person').id)) return c.json(RESTRICTED_BOARD, 403)
     const field = board.settings.fields.find((candidate) => candidate.key === c.req.param('key'))
     if (field?.kind !== 'record') return c.json({ error: 'not_a_record_field' }, 404)
     const query = c.req.query('q')?.trim() ?? ''
@@ -271,7 +284,10 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
     if (!managesBoard(board, person.id)) return c.json(RESTRICTED_BOARD, 403)
     const parsed = parse(boardSettingsSchema, await readJson(c))
     if (!parsed.ok) return c.json({ error: 'invalid_settings', issues: parsed.issues }, 400)
-    const refused = accessIssues(board, parsed.data, person)
+    const refused = [
+      ...accessIssues(board, parsed.data, person),
+      ...(await channelIssues(board, parsed.data)),
+    ]
     if (refused.length) return c.json({ error: 'invalid_settings', issues: refused }, 400)
     const unknownPeople = parsed.data.rotation.filter((member) => !getPerson(member.personId))
     if (unknownPeople.length) {
@@ -344,7 +360,7 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
       limit: query ? 10_000 : undefined,
     })
     if (query) requests = requests.filter((request) => matchesQuery(request, query))
-    return c.json(requests)
+    return c.json(requests.map((request) => requestFor(request, person.id)))
   })
 
   api.get('/requests/:id', (c) => {
@@ -356,7 +372,7 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
     const activities = listActivities(request.id)
     const origin = request.movedFrom ? readableRequest(request.movedFrom, person) : undefined
     return c.json({
-      request,
+      request: requestFor(request, person.id),
       activities: canManage ? activities : activitiesForRequester(activities),
       board: board && boardFor(board, person),
       canManage,
@@ -392,7 +408,7 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
       }
     }
     const request = createRequest({ ...parsed.data, attachments, requesterId: person.id, origin: 'board' })
-    return c.json(request, 201)
+    return c.json(requestFor(request, person.id), 201)
   })
 
   api.get('/requests/:id/attachments/:index', async (c) => {
@@ -516,7 +532,13 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
     const directory = slackDirectory()
     if (!directory) return c.json({ available: false, reason: 'slack_disabled', channels: [] })
     try {
-      return c.json({ available: true, channels: await directory.channels() })
+      const hidden = new Set(
+        listBoards()
+          .filter((board) => !managesBoard(board, c.get('person').id))
+          .map((board) => board.settings.inputs.slackChannelId),
+      )
+      const channels = (await directory.channels()).filter((channel) => !hidden.has(channel.id))
+      return c.json({ available: true, channels })
     } catch (error) {
       return c.json({ available: false, reason: slackErrorCode(error), channels: [] })
     }

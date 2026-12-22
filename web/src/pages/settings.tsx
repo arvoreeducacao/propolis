@@ -163,10 +163,13 @@ export function SettingsPage({ boardId }: { boardId: string }) {
               </span>
               <div>
                 <div className="row-title">{t('settings.slack.title')}</div>
-                <div className="row-sub">{t('settings.slack.hint')}</div>
+                <div className="row-sub">
+                  {t(settings.access ? 'settings.slack.privateHint' : 'settings.slack.hint')}
+                </div>
               </div>
               <ChannelPicker
                 value={settings.inputs.slackChannelId}
+                privateOnly={Boolean(settings.access)}
                 onChange={(slackChannelId) =>
                   patchSettings({ inputs: { ...settings.inputs, slackChannelId } })
                 }

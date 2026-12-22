@@ -1,5 +1,5 @@
 import { database } from '../db/database.js'
-import { visibilityOf } from '../domain/access.js'
+import { requestFor, visibilityOf } from '../domain/access.js'
 import { getBoard } from '../domain/boards.js'
 import { listRequests } from '../domain/requests.js'
 import type { Request } from '../domain/types.js'
@@ -169,7 +169,7 @@ export function mineTurns(personId: string, now: Date = new Date()): MineTurns {
       handedOffTo: handoffs.get(request.id),
     })
     if (!turn) continue
-    const item: TurnItem = { ...turn, request }
+    const item: TurnItem = { ...turn, request: requestFor(request, personId) }
     if (turn.group === 'waiting' || turn.reason === 'your_reply') item.closesOn = closesOn(request, now)
     if (turn.group === 'agent') item.agentSince = agentSince
     turns[turn.group].push(item)

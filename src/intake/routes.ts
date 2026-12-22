@@ -3,6 +3,7 @@ import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import type { Config } from '../config.js'
+import { isRestricted } from '../domain/access.js'
 import { verifyApiToken } from '../domain/api-tokens.js'
 import type { Board, BoardIntake } from '../domain/types.js'
 import { readSecretEnv } from '../secret-env.js'
@@ -24,7 +25,8 @@ export function intakeAuthorized(board: Board, intake: BoardIntake, header: stri
   const expected = readSecretEnv('intake', intake.tokenEnv)
   if (expected && sameSecret(raw, expected)) return true
   const token = verifyApiToken(raw)
-  return Boolean(token && (!token.boardId || token.boardId === board.id))
+  if (!token) return false
+  return token.boardId ? token.boardId === board.id : !isRestricted(board)
 }
 
 function baseUrlOf(config: Config): string {

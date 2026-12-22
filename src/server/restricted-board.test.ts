@@ -9,11 +9,13 @@ import {
   addInternalNote,
   addMessage,
   createRequest,
+  findRequestBySlackThread,
   getRequestOrThrow,
   listRequests,
   recordHandoff,
 } from '../domain/requests.js'
-import type { BoardSettings, Request } from '../domain/types.js'
+import type { BoardIntake, BoardSettings, Request } from '../domain/types.js'
+import { intakeAuthorized } from '../intake/routes.js'
 import { setSlackDirectory } from '../slack/directory.js'
 import { setSlackFileStore } from '../slack/files.js'
 import { apiRoutes } from './api.js'
@@ -262,7 +264,122 @@ describe('restricted board', () => {
     expect((await link(OTHER)).status).toBe(400)
     expect((await link(TEAM)).status).toBe(200)
     const task = (as: string) => json<{ requests: unknown[] }>(call('/initiatives/plan/tasks/1', as))
-    expect((await task(OTHER)).requests).toEqual([{ id: foreign.id, missing: true }])
+    expect((await task(OTHER)).requests).toEqual([])
     expect((await task(TEAM)).requests).toEqual([expect.objectContaining({ title: 'Private' })])
+    for (const [path, method, body] of [
+      ['/initiatives/plan', 'GET', undefined],
+      ['/initiatives/plan/tasks/1', 'GET', undefined],
+      ['/initiatives/plan/tasks/1', 'PATCH', { title: 'Do it now' }],
+    ] as const) {
+      expect(await (await call(path, OTHER, { method, body })).text()).not.toContain(foreign.id)
+      expect(await (await call(path, TEAM, { method, body })).text()).toContain(foreign.id)
+    }
+    const comment = await call('/initiatives/plan/tasks/1/comments', OTHER, {
+      method: 'POST',
+      body: { text: 'hi' },
+    })
+    expect(await json(comment)).toMatchObject({ kind: 'comment', data: { text: 'hi' } })
+    const unlink = (as: string) =>
+      call(`/initiatives/plan/tasks/1/requests/${foreign.id}`, as, { method: 'DELETE' })
+    expect((await unlink(OTHER)).status).toBe(400)
+    expect((await unlink(TEAM)).status).toBe(200)
+  })
+
+  it('keeps the thread of the team out of what a requester receives', async () => {
+    const request = createRequest({
+      boardId: 'people',
+      title: 'From the channel',
+      requesterId: ASKER,
+      slack: { channel: 'C0000000009', threadTs: '1.1', source: 'channel' },
+    })
+    for (const path of [`/requests/${request.id}`, '/requests', '/mine']) {
+      expect(await (await call(path, ASKER)).text()).toContain(request.id)
+      expect(await (await call(path, ASKER)).text()).not.toContain('C0000000009')
+    }
+    expect(await (await call(`/requests/${request.id}`, TEAM)).text()).toContain('C0000000009')
+  })
+
+  it('cuts the thread of a request that enters or leaves the board', async () => {
+    const thread = (channel: string) => ({ channel, threadTs: '1.1', source: 'channel' as const })
+    const move = async (id: string, boardId: string) =>
+      json<Request>(call(`/requests/${id}/move`, TEAM, { method: 'POST', body: { boardId } }))
+    const open = createRequest({
+      boardId: 'tech',
+      title: 'Asked in the open',
+      requesterId: ASKER,
+      slack: thread('C0000000001'),
+    })
+    const entered = await move(open.id, 'people')
+    expect(entered).toMatchObject({ boardId: 'people', title: 'Asked in the open' })
+    expect(getRequestOrThrow(entered.id).slack).toBeUndefined()
+    expect(findRequestBySlackThread('C0000000001', '1.1')).toBeUndefined()
+
+    const kept = createRequest({
+      boardId: 'people',
+      title: 'Not for us',
+      requesterId: ASKER,
+      slack: thread('C0000000009'),
+    })
+    const left = await move(kept.id, 'tech')
+    expect(getRequestOrThrow(left.id).slack).toBeUndefined()
+
+    createBoard({ id: 'ops', name: 'Ops', prefix: 'OPS-' })
+    const between = createRequest({
+      boardId: 'tech',
+      title: 'Between open boards',
+      requesterId: ASKER,
+      slack: thread('C0000000002'),
+    })
+    expect(getRequestOrThrow((await move(between.id, 'ops')).id).slack).toEqual(thread('C0000000002'))
+  })
+
+  it('takes only a private channel, and hides its name from everyone else', async () => {
+    const channel = (id: string, isPrivate: boolean) => ({
+      id,
+      name: id.toLowerCase(),
+      isPrivate,
+      isMember: true,
+    })
+    const put = (slackChannelId: string) =>
+      call('/boards/people/settings', TEAM, {
+        method: 'PUT',
+        body: { ...settings, inputs: { form: true, slackChannelId } },
+      })
+    expect((await put('C0000000008')).status).toBe(400)
+    setSlackDirectory({
+      channels: async () => [
+        channel('C0000000007', false),
+        channel('C0000000008', true),
+        channel('C0000000009', true),
+      ],
+      members: async () => [],
+      knownMembers: () => [],
+      resolve: async () => [],
+      sweep: async () => 0,
+    })
+    const names = async (as: string) =>
+      (await json<{ channels: { id: string }[] }>(call('/slack/channels', as))).channels.map(({ id }) => id)
+    expect(await names(ASKER)).toEqual(['C0000000007', 'C0000000008'])
+    expect(await names(TEAM)).toHaveLength(3)
+    expect((await put('C0000000007')).status).toBe(400)
+    expect((await put('C0000000099')).status).toBe(400)
+    expect((await put('C0000000009')).status).toBe(200)
+    expect((await put('C0000000008')).status).toBe(200)
+  })
+
+  it('looks up records only for a member', async () => {
+    expect((await call('/boards/people/fields/guests/records?q=ana', ASKER)).status).toBe(403)
+    expect((await call('/boards/people/fields/guests/records?q=ana', TEAM)).status).toBe(404)
+  })
+
+  it('takes an intake only with its own secret or a token of the board', () => {
+    const board = getBoardOrThrow('people')
+    const intake = { key: 'form', name: 'Form', fields: [] } as unknown as BoardIntake
+    const allowed = (boardId?: string, target = board) =>
+      intakeAuthorized(target, intake, `Bearer ${issueApiToken({ name: 'agent', boardId }).token}`)
+    expect(allowed()).toBe(false)
+    expect(allowed('tech')).toBe(false)
+    expect(allowed('people')).toBe(true)
+    expect(allowed(undefined, getBoardOrThrow('tech'))).toBe(true)
   })
 })

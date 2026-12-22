@@ -1,5 +1,5 @@
 import { replyRuleIssue } from '../agents/reply-rules.js'
-import { managesBoard, visibilityOf } from '../domain/access.js'
+import { isRestricted, managesBoard, visibilityOf } from '../domain/access.js'
 import type { ApiToken } from '../domain/api-tokens.js'
 import {
   type Approval,
@@ -69,11 +69,17 @@ function assertOwnerAllowed(request: Request, personId: string): void {
   }
 }
 
-export function requireRequest(token: ApiToken, id: string): Request {
-  const request = getRequest(id)
-  if (!request) throw new ToolError(`request not found: ${id}`)
+function allowedRequest(token: ApiToken, request: Request | undefined, missing: string): Request {
+  const board = request ? getBoard(request.boardId) : undefined
+  if (!request || (board && isRestricted(board) && !canAccessBoard(token, board.id))) {
+    throw new ToolError(missing)
+  }
   assertBoardAllowed(token, request.boardId)
   return request
+}
+
+export function requireRequest(token: ApiToken, id: string): Request {
+  return allowedRequest(token, getRequest(id), `request not found: ${id}`)
 }
 
 function ownerId(slackUserId: string): string {
@@ -325,10 +331,13 @@ export function findRequestByThreadTool(
   token: ApiToken,
   input: { channel: string; thread_ts: string },
 ): Record<string, unknown> {
-  const request = findRequestBySlackThread(input.channel, input.thread_ts)
-  if (!request) throw new ToolError(`no request for thread ${input.channel}/${input.thread_ts}`)
-  assertBoardAllowed(token, request.boardId)
-  return summarize(request)
+  return summarize(
+    allowedRequest(
+      token,
+      findRequestBySlackThread(input.channel, input.thread_ts),
+      `no request for thread ${input.channel}/${input.thread_ts}`,
+    ),
+  )
 }
 
 export function listRequestsTool(

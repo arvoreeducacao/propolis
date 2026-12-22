@@ -61,11 +61,12 @@ describe('restricted board over mcp', () => {
 
   function refuses(token: ApiToken) {
     const refusal = /cannot access that board/
-    expect(() => getRequestTool(token, { id: requestId })).toThrow(refusal)
+    expect(() => getRequestTool(token, { id: requestId })).toThrow(`request not found: ${requestId}`)
+    expect(() => getRequestTool(token, { id: 'GEN-99' })).toThrow('request not found: GEN-99')
     expect(() => findRequestByThreadTool(token, { channel: 'C0000000009', thread_ts: '1.1' })).toThrow(
-      refusal,
+      'no request for thread C0000000009/1.1',
     )
-    expect(() => updateStatusTool(token, { id: requestId, stage: 'done' })).toThrow(refusal)
+    expect(() => updateStatusTool(token, { id: requestId, stage: 'done' })).toThrow('request not found')
     expect(() => listRequestsTool(token, { board: 'people' })).toThrow(refusal)
     expect(() => createRequestTool(token, { board: 'GEN-', title: 'x' })).toThrow(refusal)
     expect(JSON.stringify(listRequestsTool(token, {}))).not.toContain(requestId)

@@ -196,6 +196,8 @@ const en = {
   'settings.inputs.hint': 'Any system can create requests through the API, each with its own token.',
   'settings.slack.title': 'Slack channel',
   'settings.slack.hint': 'Every new message becomes a request',
+  'settings.slack.privateHint':
+    'Every new message becomes a request. This board takes only a private channel.',
   'settings.slack.id': 'Channel ID',
   'settings.slack.choose': 'Choose a channel',
   'settings.slack.search': 'Search channels',
@@ -756,6 +758,7 @@ const pt: Record<MessageKey, string> = {
   'settings.inputs.hint': 'Qualquer sistema pode criar pela API, cada um com o próprio login.',
   'settings.slack.title': 'Canal do Slack',
   'settings.slack.hint': 'Toda mensagem nova vira pedido',
+  'settings.slack.privateHint': 'Toda mensagem nova vira pedido. Este quadro só aceita canal privado.',
   'settings.slack.id': 'ID do canal',
   'settings.slack.choose': 'Escolher canal',
   'settings.slack.search': 'Buscar canal',

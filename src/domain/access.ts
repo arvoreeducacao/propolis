@@ -1,4 +1,5 @@
 import { getBoard, listBoards } from './boards.js'
+import type { InitiativeTask, TaskEvent } from './initiatives.js'
 import type { Activity, ActivityKind, Board, Request } from './types.js'
 
 export function isRestricted(board: Board): boolean {
@@ -37,6 +38,22 @@ export function visibilityOf(personId: string | undefined): Visibility {
       .filter((board) => !managesBoard(board, personId))
       .map((board) => board.id),
   }
+}
+
+export function requestFor(request: Request, personId: string | undefined): Request {
+  if (managesRequest(request, personId)) return request
+  const { slack: _slack, movedFrom: _movedFrom, ...shown } = request
+  return shown
+}
+
+type ReadsRequestId = (requestId: string) => boolean
+
+export function taskFor(task: InitiativeTask, reads: ReadsRequestId): InitiativeTask {
+  return { ...task, requestIds: task.requestIds.filter(reads) }
+}
+
+export function taskEventsFor(events: TaskEvent[], reads: ReadsRequestId): TaskEvent[] {
+  return events.filter(({ data }) => typeof data.requestId !== 'string' || reads(data.requestId))
 }
 
 export function boardForRequester(board: Board): Board {

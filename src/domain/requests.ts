@@ -1,5 +1,5 @@
 import { database, transaction } from '../db/database.js'
-import type { Visibility } from './access.js'
+import { isRestricted, type Visibility } from './access.js'
 import { getBoardOrThrow, takeNextNumber } from './boards.js'
 import { emitRequestEvent } from './events.js'
 import { detachChangedRecords } from './record-fields.js'
@@ -498,6 +498,7 @@ export function moveToBoard(input: {
 }): Request {
   const original = getRequestOrThrow(input.requestId)
   const target = getBoardOrThrow(input.boardId)
+  const leavesThread = isRestricted(target) || isRestricted(getBoardOrThrow(original.boardId))
   const at = nowIso()
   const moved = transaction(database(), () => {
     const number = takeNextNumber(target.id)
@@ -509,6 +510,7 @@ export function moveToBoard(input: {
       stage: 'new',
       resolution: undefined,
       ownerId: undefined,
+      slack: leavesThread ? undefined : original.slack,
       stageSince: at,
       updatedAt: at,
       closedAt: undefined,

@@ -29,17 +29,26 @@ export function isNameless(person: PublicPerson | undefined): boolean {
   return !name || name === person.id || name === person.slackUserId || SLACK_ID.test(name)
 }
 
-export function ChannelPicker({ value, onChange }: { value?: string; onChange: (next?: string) => void }) {
+export function ChannelPicker({
+  value,
+  privateOnly,
+  onChange,
+}: {
+  value?: string
+  privateOnly?: boolean
+  onChange: (next?: string) => void
+}) {
   const { t } = useI18n()
   const list = useApi<ChannelList>('/slack/channels')
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLButtonElement>(null)
-  const channels = list.data?.channels ?? []
-  const selected = channels.find((channel) => channel.id === value)
+  const known = list.data?.channels ?? []
+  const channels = known.filter((channel) => channel.isPrivate || !privateOnly)
+  const selected = known.find((channel) => channel.id === value)
 
   if (list.data && !list.data.available) {
     const reasonKey = `settings.slack.unavailable.${list.data.reason}` as MessageKey
-    const known = ['missing_scope', 'slack_disabled'].includes(list.data.reason ?? '')
+    const explained = ['missing_scope', 'slack_disabled'].includes(list.data.reason ?? '')
     return (
       <div className="channel-fallback">
         <input
@@ -49,7 +58,7 @@ export function ChannelPicker({ value, onChange }: { value?: string; onChange: (
           value={value ?? ''}
           onChange={(event) => onChange(event.target.value.trim() || undefined)}
         />
-        <span className="field-hint">{t(known ? reasonKey : 'settings.slack.unavailable.other')}</span>
+        <span className="field-hint">{t(explained ? reasonKey : 'settings.slack.unavailable.other')}</span>
       </div>
     )
   }

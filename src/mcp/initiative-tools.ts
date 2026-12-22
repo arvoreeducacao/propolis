@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
+import { taskEventsFor, taskFor } from '../domain/access.js'
 import type { ApiToken } from '../domain/api-tokens.js'
 import {
   addChecklistItem,
@@ -108,7 +109,12 @@ function streamRef(initiativeId: string, reference: string): string {
   return stream.id
 }
 
-function taskSummary(task: InitiativeTask) {
+const readsWith = (token: ApiToken) => (requestId: string) => {
+  const request = getRequest(requestId)
+  return !request || canAccessBoard(token, request.boardId)
+}
+
+function taskSummary(token: ApiToken, task: InitiativeTask) {
   return {
     initiative: task.initiativeId,
     task: task.ref,
@@ -120,26 +126,25 @@ function taskSummary(task: InitiativeTask) {
     size: task.size ?? null,
     blockedReason: task.blockedReason ?? null,
     pullRequest: task.pullRequestUrl ?? null,
-    requests: task.requestIds,
+    requests: taskFor(task, readsWith(token)).requestIds,
     updatedAt: task.updatedAt,
   }
 }
 
 function taskDetail(token: ApiToken, task: InitiativeTask) {
   return {
-    ...taskSummary(task),
+    ...taskSummary(token, task),
     description: task.description,
     dependsOn: task.dependsOn,
     cautions: task.cautions,
     stretch: task.stretch,
     checklist: task.checklist.map((item, index) => ({ item: index + 1, ...item })),
     links: task.links,
-    requests: task.requestIds.map((id) => {
+    requests: taskFor(task, readsWith(token)).requestIds.map((id) => {
       const request = getRequest(id)
-      if (!request || !canAccessBoard(token, request.boardId)) return { id, missing: true }
-      return { id, title: request.title, stage: request.stage }
+      return request ? { id, title: request.title, stage: request.stage } : { id, missing: true }
     }),
-    history: listTaskEvents(task.id).map((event) => ({
+    history: taskEventsFor(listTaskEvents(task.id), readsWith(token)).map((event) => ({
       kind: event.kind,
       at: event.at,
       by: person(event.actorId)?.name ?? event.origin ?? null,
@@ -225,7 +230,7 @@ export function registerInitiativeTools(server: McpServer, token: ApiToken, acto
             atRisk: stream.atRisk,
           })),
           milestones: listMilestones({ initiativeId: initiative.id }).map(milestoneSummary),
-          taskList: listTasks({ initiativeId: initiative.id }).map(taskSummary),
+          taskList: listTasks({ initiativeId: initiative.id }).map((task) => taskSummary(token, task)),
         }
       }),
   )
@@ -311,7 +316,10 @@ export function registerInitiativeTools(server: McpServer, token: ApiToken, acto
           week: input.week,
           open: input.open,
         })
-        return { tasks: tasks.slice(0, input.limit ?? 50).map(taskSummary), total: tasks.length }
+        return {
+          tasks: tasks.slice(0, input.limit ?? 50).map((task) => taskSummary(token, task)),
+          total: tasks.length,
+        }
       }),
   )
 
@@ -356,7 +364,7 @@ export function registerInitiativeTools(server: McpServer, token: ApiToken, acto
           },
           by,
         )
-        return taskSummary(task)
+        return taskSummary(token, task)
       }),
   )
 
@@ -403,7 +411,7 @@ export function registerInitiativeTools(server: McpServer, token: ApiToken, acto
           },
           by,
         )
-        return taskSummary(updated)
+        return taskSummary(token, updated)
       }),
   )
 
@@ -425,7 +433,7 @@ export function registerInitiativeTools(server: McpServer, token: ApiToken, acto
           { ownerId: actor.personId, status: task.status === 'done' ? 'done' : 'doing' },
           by,
         )
-        return taskSummary(updated)
+        return taskSummary(token, updated)
       }),
   )
 
@@ -439,7 +447,7 @@ export function registerInitiativeTools(server: McpServer, token: ApiToken, acto
       run(() => {
         const task = requireTask(input.initiative, input.task)
         commentTask(task.id, input.text, by)
-        return taskSummary(task)
+        return taskSummary(token, task)
       }),
   )
 
