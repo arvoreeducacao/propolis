@@ -11,7 +11,7 @@ import {
   insertActivity,
   listActivities,
 } from '../domain/requests.js'
-import type { Activity, Board, BoardAgent } from '../domain/types.js'
+import type { Activity, Board, BoardAgent, Request as BoardRequest } from '../domain/types.js'
 import { reportAgentFailure } from '../rules/notices.js'
 import { readSecretEnv } from '../secret-env.js'
 import { responsesUrl } from './dispatcher.js'
@@ -151,6 +151,27 @@ function markFirstSeen(requestId: string, rule: string): boolean {
   return true
 }
 
+function sameAgent(one: BoardAgent, other: BoardAgent): boolean {
+  return (
+    one.secretEnv !== undefined &&
+    one.secretEnv === other.secretEnv &&
+    one.endpoint === other.endpoint &&
+    one.model === other.model
+  )
+}
+
+function answeredRequest(
+  requestId: string,
+  board: Board,
+  agent: BoardAgent,
+): { request: BoardRequest; agent: BoardAgent } | undefined {
+  const request = getRequest(requestId)
+  if (!request) return undefined
+  if (request.boardId === board.id) return { request, agent }
+  const other = getBoard(request.boardId)?.settings.agent
+  return other?.enabled && sameAgent(agent, other) ? { request, agent: other } : undefined
+}
+
 function repliesByTool(agent: BoardAgent): boolean {
   return agent.replyMode === 'tool'
 }
@@ -275,8 +296,9 @@ async function standardAnswer(
   if (!response) return c.json({ error: 'response_unavailable' }, 502)
   const requestId = response.metadata?.requestId
   if (!requestId) return c.json({ status: 'ignored' }, 202)
-  const request = getRequest(requestId)
-  if (!request || request.boardId !== board.id) return c.json({ status: 'ignored' }, 202)
+  const answered = answeredRequest(requestId, board, agent)
+  if (!answered) return c.json({ status: 'ignored' }, 202)
+  const { request } = answered
   const completed = event.type === 'response.completed'
   const text = completed ? outputText(response) : ''
   const citations = completed ? fileCitations(response.output) : []
@@ -285,14 +307,14 @@ async function standardAnswer(
     return c.json({ status: 'duplicate' }, 202)
   }
   const files = {
-    agent,
+    agent: answered.agent,
     responseId,
     requestId: request.id,
     citations,
     fetchImpl,
     onFilesPublished: options.onFilesPublished,
   }
-  if (completed && repliesByTool(agent)) {
+  if (completed && repliesByTool(answered.agent)) {
     settleToolTurn({
       ...files,
       text,
@@ -360,14 +382,15 @@ export function agentWebhookRoutes(config: Config, options: AgentWebhookOptions 
     }
     const requestId = payload.metadata?.requestId
     if (!requestId) return c.json({ status: 'ignored' }, 202)
-    const request = getRequest(requestId)
-    if (!request || request.boardId !== board.id) return c.json({ status: 'ignored' }, 202)
+    const answered = answeredRequest(requestId, board, agent)
+    if (!answered) return c.json({ status: 'ignored' }, 202)
+    const { request } = answered
     const text = (payload.answer ?? payload.text)?.trim()
     if (payload.event === 'answer.done' && !text) return c.json({ status: 'no_answer' }, 202)
     if (payload.messageId && !markFirstSeen(request.id, `answer:${payload.event}:${payload.messageId}`)) {
       return c.json({ status: 'duplicate' }, 202)
     }
-    if (payload.event === 'answer.done' && repliesByTool(agent)) {
+    if (payload.event === 'answer.done' && repliesByTool(answered.agent)) {
       recordTurnOutput(request.id, text as string)
     } else if (payload.event === 'answer.done') {
       addMessage({ requestId: request.id, text: text as string, voice: 'agent', origin: 'agent' })

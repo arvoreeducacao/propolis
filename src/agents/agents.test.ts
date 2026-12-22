@@ -773,6 +773,74 @@ describe('agent dispatcher on the OpenAI Responses API', () => {
   })
 })
 
+describe('agent shared by two boards', () => {
+  let otherId: string
+
+  function secondBoard(agent: Partial<BoardAgent>): void {
+    createBoard({
+      id: 'mail',
+      name: 'Mail',
+      prefix: 'MAIL-',
+      settings: {
+        ...defaultSettings(),
+        access: { members: ['slack:U2'] },
+        agent: {
+          enabled: true,
+          name: 'Helper',
+          endpoint: ENDPOINT,
+          tokenEnv: 'PROPOLIS_AGENT_TEST_TOKEN',
+          secretEnv: 'PROPOLIS_AGENT_TEST_SECRET',
+          ...agent,
+        },
+      },
+    })
+    otherId = createRequest({ boardId: 'mail', title: 'New prices', requesterId: 'slack:U2' }).id
+  }
+
+  async function answer(): Promise<unknown> {
+    const raw = JSON.stringify({
+      event: 'answer.done',
+      messageId: 'a20',
+      answer: 'Checked the prices',
+      metadata: { requestId: otherId },
+    })
+    const timestamp = String(Math.floor(Date.now() / 1000))
+    const response = await agentWebhookRoutes({} as never).request('/tech', {
+      method: 'POST',
+      headers: {
+        'x-agent-signature': signAgentPayload('secret-1', timestamp, raw),
+        'x-agent-timestamp': timestamp,
+      },
+      body: raw,
+    })
+    return response.json()
+  }
+
+  const kinds = () => listActivities(otherId).map((activity) => activity.kind)
+
+  beforeEach(() => {
+    setup()
+  })
+
+  it('takes the answer about a request of the other board, with the reply mode of that board', async () => {
+    secondBoard({ replyMode: 'tool' })
+    expect(await answer()).toEqual({ status: 'accepted' })
+    expect(kinds()).toContain('internal_note')
+    expect(kinds()).not.toContain('message')
+  })
+
+  it.each([
+    ['another secret', { secretEnv: 'PROPOLIS_AGENT_OTHER_SECRET' }],
+    ['another endpoint', { endpoint: 'https://other.example.com/messages' }],
+    ['another model', { model: 'other' }],
+    ['a paused agent', { enabled: false }],
+  ])('ignores the answer when the other board has %s', async (_case, agent) => {
+    secondBoard(agent)
+    expect(await answer()).toEqual({ status: 'ignored' })
+    expect(kinds()).toEqual(['created'])
+  })
+})
+
 describe('agent webhook in Standard Webhooks format', () => {
   let requestId: string
   beforeEach(() => {
