@@ -98,6 +98,7 @@ function FieldRow({
     t(`kind.${field.kind}` as MessageKey),
     isList ? plural('settings.fields.optionCount', field.options?.length ?? 0) : undefined,
     field.required ? t('settings.fields.required') : undefined,
+    field.wakesAgent ? t('settings.fields.wakesAgent') : undefined,
     groupsByDefault
       ? t('settings.fields.default')
       : field.groupable
