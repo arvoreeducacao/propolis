@@ -504,10 +504,25 @@ describe('mcp server', () => {
       })
     })
 
-    it('refuses a request without an owner on the board team', async () => {
-      const result = await tool(token, 'request_approval', { id: opsRequest(), title: 't', text: 'x' })
+    it('takes the owner from the rotation when the request has none, with the card as the only message', async () => {
+      const id = opsRequest()
+      const result = await tool(token, 'request_approval', { id, title: 't', text: 'x' })
+      expect(result.isError).toBe(false)
+      expect(JSON.parse(result.text)).toMatchObject({ approver: { slack_id: 'U0000000010' } })
+      const kinds = listActivities(id).map((activity) => activity.kind)
+      expect(kinds).toEqual(['created', 'owner_changed', 'approval_requested'])
+      expect(listActivities(id)[1]?.data.reason).toBe('handoff')
+      expect(sent).toHaveLength(1)
+    })
+
+    it('refuses a request whose owner is outside the board team', async () => {
+      const result = await tool(token, 'request_approval', {
+        id: opsRequest('slack:U1'),
+        title: 't',
+        text: 'x',
+      })
       expect(result.isError).toBe(true)
-      expect(result.text).toMatch(/hand it off first/)
+      expect(result.text).toMatch(/has no owner on the board team/)
       expect(sent).toHaveLength(0)
     })
 

@@ -36,6 +36,7 @@ import {
 import type { Board, Priority, Request, Stage, WriteMethod } from '../domain/types.js'
 import { sendApproval } from '../notify.js'
 import { markAwaitingValidation } from '../rules/marks.js'
+import { takeFromRotation } from '../rules/rotation.js'
 import { slackDirectory } from '../slack/directory.js'
 import { MAX_TITLE_LENGTH } from '../slack/text.js'
 import type { WriteBody } from '../writes/calls.js'
@@ -594,6 +595,7 @@ export async function requestApprovalTool(
   if (input.subject && JSON.stringify(input.subject).length > MAX_SUBJECT_LENGTH) {
     throw new ToolError(`subject must stay under ${MAX_SUBJECT_LENGTH} characters as JSON`)
   }
+  if (!request.ownerId) takeFromRotation(request.id, new Date(), 'handoff')
   let approval: Approval
   try {
     approval = requestApproval({
