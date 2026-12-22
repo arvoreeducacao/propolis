@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openTestDatabase } from '../db/test-database.js'
 import { createBoard, defaultSettings } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
+import { upsertNamedPerson } from '../domain/people.js'
 import {
   addMessage,
   assignOwner,
@@ -30,6 +31,7 @@ import {
 import { businessDaysBetween, isBusinessDay, localParts } from './time.js'
 
 const NY = 'America/New_York'
+const BASE_URL = 'https://requests.example.com'
 
 function at(iso: string): Date {
   return new Date(iso)
@@ -464,12 +466,13 @@ describe('scheduler', () => {
       const activity = addMessage({ requestId: request.id, text, voice: 'requester', origin: 'slack' })
       return { name: 'request.commented' as const, request: getRequestOrThrow(request.id), activity }
     }
-    expect(await notifyOwnerOfReply(event('first'), 1_000)).toBe(true)
-    expect(await notifyOwnerOfReply(event('second'), 60_000)).toBe(false)
-    expect(await notifyOwnerOfReply(event('third'), 11 * 60_000)).toBe(true)
+    expect(await notifyOwnerOfReply(event('first'), BASE_URL, 1_000)).toBe(true)
+    expect(await notifyOwnerOfReply(event('second'), BASE_URL, 60_000)).toBe(false)
+    expect(await notifyOwnerOfReply(event('third'), BASE_URL, 11 * 60_000)).toBe(true)
     expect(dms).toHaveLength(2)
+    expect(dms[0]?.text).toContain('first')
     assignOwner({ requestId: request.id, ownerId: undefined })
-    expect(await notifyOwnerOfReply(event('fourth'), 99 * 60_000)).toBe(false)
+    expect(await notifyOwnerOfReply(event('fourth'), BASE_URL, 99 * 60_000)).toBe(false)
   })
 
   it('ignores team replies', async () => {
@@ -480,11 +483,45 @@ describe('scheduler', () => {
       ownerId: 'slack:A',
     })
     const activity = addMessage({ requestId: request.id, text: 'On it', voice: 'team', origin: 'board' })
-    const sent = await notifyOwnerOfReply({
-      name: 'request.commented',
-      request: getRequestOrThrow(request.id),
-      activity,
-    })
+    const sent = await notifyOwnerOfReply(
+      { name: 'request.commented', request: getRequestOrThrow(request.id), activity },
+      BASE_URL,
+    )
     expect(sent).toBe(false)
+  })
+
+  it('keeps the title and the text of a reply out of Slack on a restricted board', async () => {
+    createBoard({
+      id: 'people',
+      name: 'People',
+      prefix: 'PPL-',
+      settings: {
+        ...defaultSettings(),
+        access: { members: ['slack:A'] },
+        rules: { notifyOwnerOnReply: true },
+      },
+    })
+    upsertNamedPerson({ id: 'slack:U1', name: 'Robin <Doe>' })
+    const request = createRequest({
+      boardId: 'people',
+      title: 'Private subject',
+      requesterId: 'slack:U1',
+      ownerId: 'slack:A',
+    })
+    const activity = addMessage({
+      requestId: request.id,
+      text: 'sam@example.com is 9 years old',
+      voice: 'requester',
+      origin: 'board',
+      actorId: 'slack:U1',
+    })
+    const event = { name: 'request.commented' as const, request: getRequestOrThrow(request.id), activity }
+    expect(await notifyOwnerOfReply(event, `${BASE_URL}/`)).toBe(true)
+    expect(dms).toEqual([
+      {
+        personId: 'slack:A',
+        text: `Robin &lt;Doe&gt; replied on PPL-1. <${BASE_URL}/r/PPL-1|Open the request>`,
+      },
+    ])
   })
 })

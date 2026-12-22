@@ -11,6 +11,7 @@ interface Messages {
     ownerName?: string,
   ): string
   replyNotice(requestId: string, title: string, text: string): string
+  privateReplyNotice(requestId: string, person: string, url: string): string
   answerNotice(requestId: string, url: string): string
   closedNotice(requestId: string, url: string, resolved: boolean): string
   autoCloseWarning(): string
@@ -76,6 +77,8 @@ const en: Messages = {
   closedNotice: (requestId, url, resolved) =>
     `Your request ${requestId} was ${resolved ? 'completed' : 'closed'}. <${url}|Open the request>`,
   replyNotice: (requestId, title, text) => `The requester replied on ${requestId} "${title}":\n${text}`,
+  privateReplyNotice: (requestId, person, url) =>
+    `${person} replied on ${requestId}. <${url}|Open the request>`,
   autoCloseWarning: () =>
     'We have not heard back yet. If there is no reply by tomorrow, this request will be closed automatically.',
   autoCloseNote: (days) =>
@@ -156,6 +159,8 @@ const ptBR: Messages = {
   closedNotice: (requestId, url, resolved) =>
     `Seu pedido ${requestId} foi ${resolved ? 'concluído' : 'encerrado'}. <${url}|Abrir o pedido>`,
   replyNotice: (requestId, title, text) => `Quem pediu respondeu em ${requestId} "${title}":\n${text}`,
+  privateReplyNotice: (requestId, person, url) =>
+    `${person} respondeu em ${requestId}. <${url}|Abrir o pedido>`,
   autoCloseWarning: () =>
     'Ainda não recebemos resposta. Se não houver retorno até amanhã, este pedido será encerrado automaticamente.',
   autoCloseNote: (days) =>

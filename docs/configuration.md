@@ -74,6 +74,7 @@ Everyone who signs in reads and changes every board. A board that takes private 
 - **MCP** opens the board to a token issued for that board and to a member who signed in. A token for every board and a service token stay out, even when the service token names a member in the actor header, because that header is not proof of who is asking.
 - **Requesters** see the title, the text, the type, the priority, the fields and the stage of their request, also when a member changes them, so write team remarks in an internal note. They cannot look up the records of a record field.
 - **Intake** takes only the secret of the intake or a token issued for the board. A token for every board stays out.
+- **Reply notices** in Slack say who replied and link to the request, without its title or the text of the reply.
 - **Slack shortcuts** do not offer a restricted board. If the board has a Slack channel, its cards go to that channel, so everyone in the channel reads them: the settings take only a private channel that the app is in.
 - **Moving** a request out to an open board shows it to everyone, and the board says so before the move. A request moved in leaves the closed original where it was, and whoever could read it still can. In both directions the Slack thread stays behind, so a reply on one side never reaches the other.
 - **Initiatives** leave out a linked request, and the line of the history about it, for whoever cannot read it.
@@ -417,7 +418,7 @@ A select column can have a `guide`: a second column that tells the board team wh
 
 The guide shows only to who attends the board, on the request page and in the copied rows. The requester does not get it from the API, and it never goes to Slack.
 
-**Slack and lists.** The request card in Slack shows how many items a list has, never what is in them. The form that opens inside Slack has no list, no field with `types` and no field with `when`. It leaves out the request types that require one of them, so people open those on the board. To keep personal data out of Slack, use a list for it with `fixedTitle` and `hideDescription`: the title and the description do go to the direct message of the owner. The text of a reply also goes there when `notifyOwnerOnReply` is on.
+**Slack and lists.** The request card in Slack shows how many items a list has, never what is in them. The form that opens inside Slack has no list, no field with `types` and no field with `when`. It leaves out the request types that require one of them, so people open those on the board. To keep personal data out of Slack, use a list for it with `fixedTitle` and `hideDescription`: the title and the description do go to the direct message of the owner. The text of a reply also goes there when `notifyOwnerOnReply` is on, except on a restricted board, where that message has only who replied and the link.
 
 An intake token cannot fill a list field.
 
