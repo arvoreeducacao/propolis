@@ -44,4 +44,24 @@ describe('events that need action', () => {
       }),
     ).toBe(true)
   })
+
+  it('sends a field that a person changed, never one the agent changed', () => {
+    const change = (origin: 'board' | 'agent' | 'api') =>
+      shouldDispatch({
+        name: 'request.field_changed',
+        request: { ...request },
+        activity: {
+          id: 10,
+          requestId: 'REQ-1',
+          kind: 'fields_changed',
+          at: '2026-01-01T00:00:00.000Z',
+          actorId: 'slack:U0000000010',
+          origin,
+          data: { changes: [{ key: 'queue', from: 'waiting', to: 'approved' }] },
+        },
+      })
+    expect(change('board')).toBe(true)
+    expect(change('agent')).toBe(false)
+    expect(change('api')).toBe(false)
+  })
 })

@@ -397,6 +397,19 @@ export function assignOwner(input: {
   return request
 }
 
+export interface FieldChange {
+  key: string
+  from: string
+  to: string
+}
+
+function wakingChanges(before: Request, after: Request): FieldChange[] {
+  return getBoardOrThrow(after.boardId)
+    .settings.fields.filter((field) => field.wakesAgent)
+    .map(({ key }) => ({ key, from: before.fields[key] ?? '', to: after.fields[key] ?? '' }))
+    .filter((change) => change.from !== change.to)
+}
+
 export function updateDetails(input: {
   requestId: string
   title?: string
@@ -409,6 +422,7 @@ export function updateDetails(input: {
   origin?: Activity['origin']
 }): Request {
   const at = nowIso()
+  const before = getRequestOrThrow(input.requestId)
   const request = update(input.requestId, (current) => ({
     ...current,
     title: input.title ?? current.title,
@@ -419,7 +433,8 @@ export function updateDetails(input: {
     fields: input.fields ? { ...current.fields, ...input.fields } : current.fields,
     updatedAt: at,
   }))
-  insertActivity({
+  const waking = wakingChanges(before, request)
+  const activity = insertActivity({
     requestId: request.id,
     kind: 'fields_changed',
     at,
@@ -430,8 +445,10 @@ export function updateDetails(input: {
       type: input.type,
       priority: input.priority,
       fields: input.fields,
+      ...(waking.length > 0 ? { changes: waking } : {}),
     },
   })
+  if (waking.length > 0) emit('request.field_changed', request, activity, input.actorId)
   return request
 }
 

@@ -184,6 +184,12 @@ function FieldRow({
               checked={Boolean(field.required)}
               onChange={(required) => onChange({ required })}
             />
+            <SwitchRow
+              label={t('settings.fields.wakesAgent')}
+              hint={t('settings.fields.wakesAgentHint')}
+              checked={Boolean(field.wakesAgent)}
+              onChange={(wakesAgent) => onChange({ wakesAgent })}
+            />
             {isList ? (
               <SwitchRow
                 label={t('settings.fields.groupable')}

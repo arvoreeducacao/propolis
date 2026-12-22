@@ -1,9 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { openTestDatabase } from '../db/test-database.js'
 import { createBoard, defaultSettings, getBoard, updateBoard } from '../domain/boards.js'
-import { clearRequestEventListeners } from '../domain/events.js'
+import { clearRequestEventListeners, onRequestEvent } from '../domain/events.js'
 import { upsertSlackPerson } from '../domain/people.js'
-import { addInternalNote, addMessage, createRequest, getRequest, listActivities } from '../domain/requests.js'
+import {
+  addInternalNote,
+  addMessage,
+  createRequest,
+  getRequest,
+  listActivities,
+  updateDetails,
+} from '../domain/requests.js'
 import type { BoardAgent, BoardSettings, RequestEvent } from '../domain/types.js'
 import { replyToRequestTool } from '../mcp/tools.js'
 import { notifier, setNotifier, type ThreadFile } from '../notify.js'
@@ -104,6 +111,47 @@ describe('agent dispatcher', () => {
     expect(body.metadata).toEqual({ requestId, event: 'request.commented' })
     expect(body.text).toContain('Any news?')
     expect(body.text).toContain('Product: web')
+  })
+
+  it('tells the agent when a person changes a field that wakes it, and only then', async () => {
+    const person = upsertSlackPerson({ slackUserId: 'U0000000010', name: 'Owner' })
+    const board = getBoard('tech')
+    updateBoard('tech', {
+      settings: {
+        ...(board?.settings as BoardSettings),
+        fields: [
+          { key: 'product', label: 'Product', kind: 'text' },
+          {
+            key: 'queue',
+            label: 'Change queue',
+            kind: 'select',
+            wakesAgent: true,
+            options: [
+              { value: 'waiting', label: 'Waiting for approval' },
+              { value: 'approved', label: 'Approved' },
+            ],
+          },
+        ],
+      },
+    })
+    const events: RequestEvent[] = []
+    onRequestEvent((event) => {
+      events.push(event)
+    })
+    updateDetails({ requestId, fields: { product: 'app' }, actorId: person.id })
+    updateDetails({ requestId, fields: { queue: 'waiting' }, origin: 'api' })
+    updateDetails({ requestId, fields: { queue: 'approved' }, actorId: person.id })
+    updateDetails({ requestId, fields: { queue: 'approved' }, actorId: person.id })
+    await vi.waitFor(() => expect(events).toHaveLength(2))
+    expect(new Set(events.map((event) => event.name))).toEqual(new Set(['request.field_changed']))
+
+    const fetchImpl = vi.fn(async () => new Response('{}', { status: 202 }))
+    for (const event of events) await deliverEvent(event, { fetchImpl, sleep: noSleep })
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
+    const text = JSON.parse(init.body as string).text as string
+    expect(text).toContain('Field change: Change queue: Waiting for approval -> Approved')
+    expect(text).toContain('Changed by: Owner (slack:U0000000010)')
   })
 
   it('delivers an approval decision with who decided and the subject', async () => {

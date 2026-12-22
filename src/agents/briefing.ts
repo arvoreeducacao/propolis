@@ -1,5 +1,6 @@
 import { getBoardOrThrow } from '../domain/boards.js'
 import { getPerson } from '../domain/people.js'
+import type { FieldChange } from '../domain/requests.js'
 import type { Activity, Request, RequestEvent, RequestEventName } from '../domain/types.js'
 import { eventAttachments, eventUnreadableFiles, mediaType, unreadableNote } from './attachments.js'
 
@@ -13,6 +14,7 @@ const EVENT_LABELS: Record<RequestEventName, string> = {
   'request.approval_decided': 'an approval was decided',
   'request.writes_settled': 'the changes you proposed ran',
   'request.reminder_due': 'a reminder of this board is due',
+  'request.field_changed': 'a person changed a field that you follow',
 }
 
 const MAX_TEXT = 4000
@@ -62,6 +64,20 @@ function activityLines(event: RequestEvent): string[] {
       `Reminder: ${reminder.name ?? ''}`,
       `Date on the request: ${reminder.date ?? ''}`,
       `What to do: ${reminder.instructions ?? ''}`,
+    ]
+  }
+  if (event.name === 'request.field_changed') {
+    const fields = new Map(
+      getBoardOrThrow(event.request.boardId).settings.fields.map((field) => [field.key, field]),
+    )
+    const shown = (key: string, value: string) =>
+      value ? (fields.get(key)?.options?.find((option) => option.value === value)?.label ?? value) : 'empty'
+    return [
+      ...((data.changes ?? []) as FieldChange[]).map(
+        ({ key, from, to }) =>
+          `Field change: ${fields.get(key)?.label ?? key}: ${shown(key, from)} -> ${shown(key, to)}`,
+      ),
+      `Changed by: ${personName(activity.actorId)} (${activity.actorId ?? 'unknown'})`,
     ]
   }
   if (event.name === 'request.handed_off') {
