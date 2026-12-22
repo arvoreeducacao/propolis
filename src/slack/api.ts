@@ -19,6 +19,7 @@ export interface SlackProfile {
   realName?: string
   email?: string
   avatarUrl?: string
+  isBot?: boolean
 }
 
 export interface SlackChannel {
@@ -95,6 +96,7 @@ function isSlackFileUrl(value: string): boolean {
 
 const PAGE_LIMIT = 20
 const THREAD_PAGE_LIMIT = 5
+const SLACKBOT_USER_ID = 'USLACKBOT'
 
 function firstText(...values: unknown[]): string | undefined {
   const found = values.find((value) => typeof value === 'string' && value.trim().length > 0)
@@ -232,7 +234,9 @@ export function createBoltApi(client: App['client']): SlackApi {
     },
     async fetchProfile(slackUserId) {
       const response = await client.users.info({ user: slackUserId })
-      return response.user ? toProfile(response.user, slackUserId) : undefined
+      if (!response.user) return undefined
+      const isBot = response.user.is_bot === true || slackUserId === SLACKBOT_USER_ID
+      return { ...toProfile(response.user, slackUserId), ...(isBot ? { isBot } : {}) }
     },
     async listChannels() {
       const channels: SlackChannel[] = []
@@ -264,7 +268,8 @@ export function createBoltApi(client: App['client']): SlackApi {
       for (let page = 0; page < PAGE_LIMIT; page += 1) {
         const response = await client.users.list({ limit: 1000, cursor })
         for (const user of response.members ?? []) {
-          if (!user.id || user.deleted || user.is_bot || user.is_app_user || user.id === 'USLACKBOT') continue
+          if (!user.id || user.deleted || user.is_bot || user.is_app_user || user.id === SLACKBOT_USER_ID)
+            continue
           members.push({ slackUserId: user.id, ...toProfile(user, user.id) })
         }
         cursor = response.response_metadata?.next_cursor || undefined

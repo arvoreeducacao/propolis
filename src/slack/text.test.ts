@@ -7,6 +7,7 @@ import {
   extractMentionIds,
   ignoreReason,
   isAcceptedBotPost,
+  isAppReply,
   isThreadReply,
   slackMrkdwn,
   slackToPlain,
@@ -181,6 +182,15 @@ describe('bot posts', () => {
     expect(isAcceptedBotPost(post, ['U0000000006'])).toBe(false)
     expect(isAcceptedBotPost({ ...post, thread_ts: '0.9' }, ['U0000000005'])).toBe(false)
     expect(isAcceptedBotPost({ ...post, bot_id: undefined }, ['U0000000005'])).toBe(false)
+  })
+
+  it('tells a thread reply sent through an app from other posts', () => {
+    const reply = { ...post, thread_ts: '0.9' }
+    expect(isAppReply(reply)).toBe(true)
+    expect(isAppReply(post)).toBe(false)
+    expect(isAppReply({ ...reply, bot_id: undefined })).toBe(false)
+    expect(isAppReply({ ...reply, user: undefined })).toBe(false)
+    expect(isAppReply({ ...reply, subtype: 'bot_message' })).toBe(false)
   })
 
   it('reads sections, fields, context and link buttons from blocks', () => {

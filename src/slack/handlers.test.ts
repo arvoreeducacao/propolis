@@ -16,6 +16,8 @@ import { setSlackDirectory } from './directory.js'
 import { createHandlers } from './handlers.js'
 import { messagesFor } from './messages.js'
 
+const BOT_USERS = new Set(['U0000000005', 'U0000000006'])
+
 function fakeApi() {
   const posts: PostInput[] = []
   const uploads: UploadInput[] = []
@@ -30,7 +32,7 @@ function fakeApi() {
       return `D-${userId}`
     },
     async fetchProfile(userId) {
-      return { name: `User ${userId}` }
+      return { name: `User ${userId}`, ...(BOT_USERS.has(userId) ? { isBot: true } : {}) }
     },
     async permalink(channel, ts) {
       return `https://slack.example.com/archives/${channel}/p${ts.replace('.', '')}`
@@ -502,11 +504,58 @@ describe('slack handlers', () => {
       thread_ts: '100.1',
       channel: 'C0000000001',
       user: 'U0000000002',
+      bot_id: 'B0000000001',
       text: 'Reply',
     })
     await flush()
     const messages = listActivities('REQ-1').filter((activity) => activity.kind === 'message')
     expect(messages.map((activity) => activity.data.text)).toEqual(['From slack', 'Reply'])
+  })
+
+  it('keeps a thread reply that an app sends as a person, and still ignores bots', async () => {
+    const { api } = fakeApi()
+    const fetchProfile = vi.spyOn(api, 'fetchProfile')
+    const handlers = createHandlers({
+      api,
+      baseUrl: 'https://propolis.example.com/',
+      botUserId: 'U0000000099',
+      messages: messagesFor('en'),
+    })
+    await handlers.onMessage({ ts: '100.1', channel: 'C0000000001', user: 'U0000000001', text: 'Help' })
+    const reply = { thread_ts: '100.1', channel: 'C0000000001', bot_id: 'B0000000007' }
+    await handlers.onMessage({ ...reply, ts: '100.2', user: 'U0000000002', text: 'It is done' })
+    await handlers.onMessage({ ...reply, ts: '100.3', user: 'U0000000005', text: 'Automatic note' })
+    await handlers.onMessage({ ...reply, ts: '100.4', user: 'U0000000005', text: 'Automatic note' })
+    await handlers.onMessage({
+      ...reply,
+      ts: '100.5',
+      user: 'U0000000002',
+      subtype: 'bot_message',
+      text: 'Webhook',
+    })
+    const messages = listActivities('REQ-1').filter((activity) => activity.kind === 'message')
+    expect(messages.map((activity) => [activity.actorId, activity.voice, activity.data.text])).toEqual([
+      ['slack:U0000000002', 'team', 'It is done'],
+    ])
+    expect(fetchProfile.mock.calls.filter(([userId]) => userId === 'U0000000005')).toHaveLength(1)
+  })
+
+  it('ignores an app reply while Slack does not say who the author is, and asks again on the next one', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { api } = fakeApi()
+    const handlers = createHandlers({
+      api,
+      baseUrl: 'https://propolis.example.com/',
+      messages: messagesFor('en'),
+    })
+    await handlers.onMessage({ ts: '100.1', channel: 'C0000000001', user: 'U0000000001', text: 'Help' })
+    vi.spyOn(api, 'fetchProfile').mockRejectedValueOnce(new Error('ratelimited'))
+    const reply = { thread_ts: '100.1', channel: 'C0000000001', user: 'U0000000002', bot_id: 'B0000000007' }
+    await handlers.onMessage({ ...reply, ts: '100.2', text: 'First' })
+    await handlers.onMessage({ ...reply, ts: '100.3', text: 'Second' })
+    const messages = listActivities('REQ-1').filter((activity) => activity.kind === 'message')
+    expect(messages.map((activity) => activity.data.text)).toEqual(['Second'])
+    vi.mocked(console.error).mockRestore()
   })
 
   it('posts a note when a request closes', async () => {
