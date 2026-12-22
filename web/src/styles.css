@@ -4314,7 +4314,7 @@ fieldset.field-group > legend.label {
   font-size: var(--cera-text-13);
 }
 
-.list-column-required input {
+.list-column-required input[type="checkbox"] {
   accent-color: var(--ink);
 }
 
@@ -4345,6 +4345,32 @@ fieldset.field-group > legend.label {
 
   .list-column-required,
   .list-column-head .icon-button {
+    min-height: 44px;
+  }
+}
+
+.column-guide {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.column-guide-row {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  font-size: var(--cera-text-13);
+}
+
+@media (max-width: 860px) {
+  .column-guide-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .column-guide-row .input {
     min-height: 44px;
   }
 }

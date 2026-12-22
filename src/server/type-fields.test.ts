@@ -4,7 +4,7 @@ import { loadConfig } from '../config.js'
 import { openTestDatabase } from '../db/test-database.js'
 import { createBoard, defaultSettings, fixedTitleOf, getBoardOrThrow, updateBoard } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
-import { writeList } from '../domain/field-rules.js'
+import { listRows, shownColumns, writeList } from '../domain/field-rules.js'
 import { createSession, upsertSlackPerson } from '../domain/people.js'
 import { createRequest, getRequestOrThrow } from '../domain/requests.js'
 import type { BoardSettings, Request } from '../domain/types.js'
@@ -195,6 +195,64 @@ describe('fields that belong to a request type', () => {
     )
     expect(card).toContain('*Guests*\\n2')
     for (const hidden of [ana.name, ana.email, bia.name, bia.email]) expect(card).not.toContain(hidden)
+  })
+
+  it('shows the guide of a column to the team only, and never sends it to Slack', async () => {
+    const age = {
+      key: 'age',
+      label: 'Age',
+      kind: 'select' as const,
+      options: [
+        { value: 'child', label: '6 to 10' },
+        { value: 'adult', label: '18 or more' },
+      ],
+      guide: { label: 'Suggested class', values: { child: 'Year 1', adult: 'Teachers' } },
+    }
+    const field = {
+      key: 'people',
+      label: 'People',
+      kind: 'list' as const,
+      types: ['question'],
+      list: { columns: [{ key: 'name', label: 'Name', kind: 'text' as const }, age] },
+    }
+    const guided = { ...settings, fields: [...settings.fields, field] }
+    updateBoard('people', { settings: guided })
+    expect(await (await call('/boards/people', TEAM)).text()).toContain('Suggested class')
+    for (const path of ['/boards/people', '/boards']) {
+      const seen = await (await call(path, ASKER)).text()
+      expect(seen).toContain('6 to 10')
+      expect(seen).not.toContain('Suggested class')
+      expect(seen).not.toContain('Year 1')
+    }
+    const people = [{ name: 'Ana', age: 'child' }]
+    expect(shownColumns(field).map((column) => column.label)).toEqual(['Name', 'Age', 'Suggested class'])
+    expect(listRows(field, people)).toBe('Ana\t6 to 10\tYear 1')
+    const request = createRequest({
+      boardId: 'people',
+      title: 'Hi',
+      type: 'question',
+      fields: { people: writeList(people) },
+      requesterId: ASKER,
+    })
+    const card = JSON.stringify(
+      requestCard(
+        {
+          request,
+          board: getBoardOrThrow('people'),
+          messages: { requester: 'By', type: 'Type', open: 'Open', replyHint: '', imagesInThread: '' },
+          baseUrl: 'https://board.example.com',
+          people: [],
+          personById: () => undefined,
+        },
+        { images: [] },
+      ),
+    )
+    expect(card).not.toMatch(/Ana|6 to 10|Year 1|Suggested class/)
+    const broken = structuredClone(guided)
+    const last = broken.fields.at(-1)?.list?.columns.at(-1)
+    if (last?.guide) last.guide.values = { unknown: 'Year 2' }
+    expect(boardSettingsSchema.safeParse(guided).success).toBe(true)
+    expect(boardSettingsSchema.safeParse(broken).success).toBe(false)
   })
 
   it('shows the list to the board agent one item per line', () => {

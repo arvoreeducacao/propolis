@@ -20,12 +20,18 @@ export interface FieldOption {
   label: string
 }
 
+export interface ColumnGuide {
+  label: string
+  values: Record<string, string>
+}
+
 export interface ListColumn {
   key: string
   label: string
   kind: 'text' | 'email' | 'select'
   options?: FieldOption[]
   required?: boolean
+  guide?: ColumnGuide
 }
 
 export interface FieldList {

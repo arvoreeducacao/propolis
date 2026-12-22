@@ -145,9 +145,25 @@ export function listLines(field: FieldDefinition, raw: string): string[] | undef
   )
 }
 
+export interface ShownColumn {
+  key: string
+  label: string
+  text: (item: ListItem) => string
+}
+
+export function shownColumns(field: FieldDefinition): ShownColumn[] {
+  return (field.list?.columns ?? []).flatMap((column) => {
+    const { guide } = column
+    const shown = { key: column.key, label: column.label, text: (item: ListItem) => cellText(column, item) }
+    if (!guide) return [shown]
+    const text = (item: ListItem) => guide.values[item[column.key] ?? ''] ?? ''
+    return [shown, { key: `${column.key}:guide`, label: guide.label, text }]
+  })
+}
+
 export function listRows(field: FieldDefinition, items: ListItem[]): string {
-  const columns = field.list?.columns ?? []
+  const columns = shownColumns(field)
   return items
-    .map((item) => columns.map((column) => cellText(column, item).replace(/\s+/g, ' ')).join('\t'))
+    .map((item) => columns.map((column) => column.text(item).replace(/\s+/g, ' ')).join('\t'))
     .join('\n')
 }

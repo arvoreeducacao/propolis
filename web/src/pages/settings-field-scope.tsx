@@ -121,6 +121,63 @@ export function ScopeEditor({
   )
 }
 
+function keepGuide(column: Column, options: NonNullable<Column['options']>): Column['guide'] {
+  if (!column.guide) return undefined
+  const values = Object.entries(column.guide.values).filter(([value]) =>
+    options.some((option) => option.value === value),
+  )
+  return { ...column.guide, values: Object.fromEntries(values) }
+}
+
+function GuideEditor({ column, onChange }: { column: Column; onChange: (guide: Column['guide']) => void }) {
+  const { t } = useI18n()
+  const id = useId()
+  const { guide } = column
+  return (
+    <div className="column-guide">
+      <label className="list-column-required">
+        <input
+          type="checkbox"
+          checked={Boolean(guide)}
+          onChange={(event) =>
+            onChange(event.target.checked ? { label: t('settings.fields.guideName'), values: {} } : undefined)
+          }
+        />
+        {t('settings.fields.guide')}
+      </label>
+      {guide ? (
+        <>
+          <p className="field-hint">{t('settings.fields.guideHint')}</p>
+          <div className="column-guide-row">
+            <label htmlFor={`${id}-label`}>{t('settings.fields.guideLabel')}</label>
+            <input
+              id={`${id}-label`}
+              className="input"
+              maxLength={80}
+              value={guide.label}
+              onChange={(event) => onChange({ ...guide, label: event.target.value })}
+            />
+          </div>
+          {(column.options ?? []).map((option) => (
+            <div className="column-guide-row" key={option.value}>
+              <label htmlFor={`${id}-${option.value}`}>{option.label}</label>
+              <input
+                id={`${id}-${option.value}`}
+                className="input"
+                maxLength={120}
+                value={guide.values[option.value] ?? ''}
+                onChange={(event) =>
+                  onChange({ ...guide, values: { ...guide.values, [option.value]: event.target.value } })
+                }
+              />
+            </div>
+          ))}
+        </>
+      ) : null}
+    </div>
+  )
+}
+
 export function ListSettings({ list, onChange }: { list: List; onChange: (list: List) => void }) {
   const { t } = useI18n()
   const id = useId()
@@ -192,6 +249,7 @@ export function ListSettings({ list, onChange }: { list: List; onChange: (list: 
                     updateColumn(index, {
                       kind,
                       options: kind === 'select' ? (column.options ?? []) : undefined,
+                      guide: kind === 'select' ? column.guide : undefined,
                     })
                   }}
                 >
@@ -222,11 +280,16 @@ export function ListSettings({ list, onChange }: { list: List; onChange: (list: 
                 </button>
               </div>
               {column.kind === 'select' ? (
-                <OptionChips
-                  label={`${t('settings.fields.optionsTitle')}: ${column.label}`}
-                  options={column.options ?? []}
-                  onChange={(options) => updateColumn(index, { options })}
-                />
+                <>
+                  <OptionChips
+                    label={`${t('settings.fields.optionsTitle')}: ${column.label}`}
+                    options={column.options ?? []}
+                    onChange={(options) =>
+                      updateColumn(index, { options, guide: keepGuide(column, options) })
+                    }
+                  />
+                  <GuideEditor column={column} onChange={(guide) => updateColumn(index, { guide })} />
+                </>
               ) : null}
             </div>
           ))}

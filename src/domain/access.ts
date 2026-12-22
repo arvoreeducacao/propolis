@@ -65,7 +65,12 @@ export function boardForRequester(board: Board): Board {
       types: types.map(({ ownerId: _ownerId, ...type }) => type),
       stages,
       resolutionLabels,
-      fields: fields.map(({ source: _source, ...field }) => field),
+      fields: fields.map(({ source: _source, list, ...field }) => ({
+        ...field,
+        ...(list && {
+          list: { ...list, columns: list.columns.map(({ guide: _guide, ...column }) => column) },
+        }),
+      })),
       defaultGroupBy,
       agent: agent && {
         enabled: agent.enabled,

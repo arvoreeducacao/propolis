@@ -400,6 +400,23 @@ A field of kind `list` holds up to 20 items with the same columns: `text`, `emai
 { "fields": { "guests": "[{\"name\":\"Ana Silva\",\"email\":\"ana@example.com\"}]" } }
 ```
 
+A select column can have a `guide`: a second column that tells the board team what to do with each answer.
+
+```json
+{
+  "key": "size",
+  "label": "Group size",
+  "kind": "select",
+  "options": [
+    { "value": "small", "label": "Up to 10" },
+    { "value": "large", "label": "More than 10" }
+  ],
+  "guide": { "label": "Suggested room", "values": { "small": "Room A", "large": "Auditorium" } }
+}
+```
+
+The guide shows only to who attends the board, on the request page and in the copied rows. The requester does not get it from the API, and it never goes to Slack.
+
 **Slack and lists.** The request card in Slack shows how many items a list has, never what is in them. The form that opens inside Slack has no list, no field with `types` and no field with `when`. It leaves out the request types that require one of them, so people open those on the board. To keep personal data out of Slack, use a list for it with `fixedTitle` and `hideDescription`: the title and the description do go to the direct message of the owner. The text of a reply also goes there when `notifyOwnerOnReply` is on.
 
 An intake token cannot fill a list field.

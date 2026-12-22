@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   cellIssue,
-  cellText,
   type FieldIssueCode,
   type ListItem,
   listBounds,
@@ -9,6 +8,7 @@ import {
   listRows,
   MAX_CELL_LENGTH,
   readList,
+  shownColumns,
   startingList,
   writeList,
 } from '../../../src/domain/field-rules.js'
@@ -253,6 +253,18 @@ function CopyButton({ text, label, children }: { text: string; label: string; ch
   )
 }
 
+function CellText({ text }: { text: string }) {
+  const at = text.lastIndexOf('@')
+  if (at < 1) return text
+  return (
+    <>
+      {text.slice(0, at)}
+      <wbr />
+      {text.slice(at)}
+    </>
+  )
+}
+
 export function RequestList({
   field,
   value,
@@ -272,7 +284,7 @@ export function RequestList({
   const [failed, setFailed] = useState(false)
   const items = readList(value) ?? []
   const rows = items.map((item, index) => ({ item, position: index + 1 }))
-  const columns = field.list?.columns ?? []
+  const columns = shownColumns(field)
   const editorId = `list-${field.key}`
 
   const save = async () => {
@@ -360,7 +372,7 @@ export function RequestList({
               <tr key={position}>
                 {columns.map((column) => (
                   <td key={column.key} data-label={column.label}>
-                    {cellText(column, item)}
+                    <CellText text={column.text(item)} />
                   </td>
                 ))}
                 <td className="request-list-copy">

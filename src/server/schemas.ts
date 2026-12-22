@@ -36,6 +36,12 @@ const fieldList = z
           kind: z.enum(['text', 'email', 'select']),
           options: fieldOptions.optional(),
           required: z.boolean().optional(),
+          guide: z
+            .object({
+              label: z.string().trim().min(1).max(80),
+              values: z.record(z.string(), z.string().max(120)),
+            })
+            .optional(),
         }),
       )
       .min(1)
@@ -56,6 +62,11 @@ const fieldList = z
       keys.add(column.key)
       if (column.kind === 'select' && !column.options?.length) {
         ctx.addIssue({ code: 'custom', path: ['columns', index, 'options'], message: 'select needs options' })
+      }
+      const guided = Object.keys(column.guide?.values ?? {})
+      const known = column.kind === 'select' ? (column.options ?? []) : []
+      if (column.guide && !guided.every((value) => known.some((option) => option.value === value))) {
+        ctx.addIssue({ code: 'custom', path: ['columns', index, 'guide'], message: 'unknown option' })
       }
     }
   })
