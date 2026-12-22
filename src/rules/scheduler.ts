@@ -31,8 +31,8 @@ function timeZoneOf(board: Board): string {
   return board.settings.rules.timeZone ?? 'UTC'
 }
 
-async function postNotice(request: Request, text: string): Promise<void> {
-  if (postsSlackNotices(request.boardId)) await notifier().postToRequestThread(request.id, text)
+async function postNotice(request: Request, text: string, always = false): Promise<void> {
+  if (always || postsSlackNotices(request.boardId)) await notifier().postToRequestThread(request.id, text)
   addInternalNote(request.id, messages().noticeRecord(text))
 }
 
@@ -96,7 +96,11 @@ async function runAutoClose(board: Board, now: Date): Promise<void> {
       const closeNote = board.settings.rules.reopenOnReply
         ? text.autoCloseNoteReopens(days)
         : text.autoCloseNote(days)
-      await postNotice(request, validated ? text.validatedCloseNote(days) : closeNote)
+      await postNotice(
+        request,
+        validated ? text.validatedCloseNote(days) : closeNote,
+        board.settings.rules.autoCloseNoteInThread,
+      )
       changeStage({
         requestId: request.id,
         stage: 'done',

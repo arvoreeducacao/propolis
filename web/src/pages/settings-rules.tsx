@@ -295,6 +295,16 @@ export function RulesSection({ rules, onChange }: { rules: Rules; onChange: (pat
           }}
         />
       </RuleRow>
+      {autoClose && rules.slackNotices === false ? (
+        <RuleRow
+          icon="chat"
+          title={t('settings.rules.autoCloseNote')}
+          enabled={rules.autoCloseNoteInThread === true}
+          onToggle={(next) => onChange({ autoCloseNoteInThread: next || undefined })}
+        >
+          {t('settings.rules.autoCloseNoteText')}
+        </RuleRow>
+      ) : null}
       <RuleRow
         icon="chat"
         title={t('settings.rules.reopen')}

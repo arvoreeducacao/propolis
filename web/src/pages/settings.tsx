@@ -162,6 +162,26 @@ export function SettingsPage({ boardId }: { boardId: string }) {
                 }
               />
             </div>
+            {settings.agent?.enabled && settings.inputs.slackChannelId?.trim() ? (
+              <div className="row">
+                <span className="row-icon">
+                  <Icon name="slack" size={15} />
+                </span>
+                <div>
+                  <div className="row-title">{t('settings.threadReplies.title')}</div>
+                  <div className="row-sub">{t('settings.threadReplies.hint')}</div>
+                </div>
+                <Toggle
+                  checked={settings.inputs.slackThreadReplies === true}
+                  label={t('settings.threadReplies.title')}
+                  onChange={(next) =>
+                    patchSettings({
+                      inputs: { ...settings.inputs, slackThreadReplies: next || undefined },
+                    })
+                  }
+                />
+              </div>
+            ) : null}
             <div className="row">
               <span className="row-icon">
                 <Icon name="chat" size={15} />
