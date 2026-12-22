@@ -9,7 +9,13 @@ import {
 } from '../domain/approvals.js'
 import { getBoard, listBoards } from '../domain/boards.js'
 import { DATE_FORMAT_HINT, isDateValue } from '../domain/dates.js'
-import { getPerson, personIdForSlackUser, slackUserIdOf } from '../domain/people.js'
+import {
+  findPersonByEmail,
+  findPersonBySlackId,
+  getPerson,
+  personIdForSlackUser,
+  slackUserIdOf,
+} from '../domain/people.js'
 import { findRecords, RecordSourceError } from '../domain/records.js'
 import {
   addInternalNote,
@@ -28,6 +34,7 @@ import {
 import type { Board, Priority, Request, Stage, WriteMethod } from '../domain/types.js'
 import { sendApproval } from '../notify.js'
 import { markAwaitingValidation } from '../rules/marks.js'
+import { slackDirectory } from '../slack/directory.js'
 import { MAX_TITLE_LENGTH } from '../slack/text.js'
 import type { WriteBody } from '../writes/calls.js'
 import { proposeWrites, WriteProposalError } from '../writes/flow.js'
@@ -93,6 +100,55 @@ export async function findRecordsTool(
     if (error instanceof RecordSourceError) throw new ToolError(error.message)
     throw error
   }
+}
+
+interface FoundPerson {
+  slack_id?: string
+  name: string
+  email?: string
+}
+
+export async function findPeopleTool(input: {
+  slack_ids?: string[]
+  emails?: string[]
+}): Promise<Record<string, unknown>> {
+  const slackIds = [...new Set(input.slack_ids ?? [])]
+  const emails = [...new Set((input.emails ?? []).map((email) => email.trim().toLowerCase()))]
+  if (slackIds.length + emails.length === 0) throw new ToolError('send slack_ids or emails')
+  const directory = slackDirectory()
+  const members = directory ? await directory.members().catch(() => directory.knownMembers()) : []
+  const people: FoundPerson[] = []
+  const missing: string[] = []
+  const isSame = (one: FoundPerson, other: FoundPerson) =>
+    one.slack_id !== undefined && other.slack_id !== undefined
+      ? one.slack_id === other.slack_id
+      : one.email?.toLowerCase() === other.email?.toLowerCase()
+  const add = (asked: string, found: FoundPerson | undefined) => {
+    if (!found) missing.push(asked)
+    else if (!people.some((person) => isSame(person, found))) people.push(found)
+  }
+  for (const slackId of slackIds) {
+    const member = members.find((candidate) => candidate.slackUserId === slackId)
+    const person = findPersonBySlackId(slackId)
+    const name = member?.name ?? person?.name
+    const email = member?.email ?? person?.email
+    add(slackId, name ? { slack_id: slackId, name, ...(email ? { email } : {}) } : undefined)
+  }
+  for (const email of emails) {
+    const member = members.find((candidate) => candidate.email?.toLowerCase() === email)
+    const person = member ? undefined : findPersonByEmail(email)
+    if (member) add(email, { slack_id: member.slackUserId, name: member.name, email })
+    else
+      add(
+        email,
+        person && {
+          ...(person.slackUserId ? { slack_id: person.slackUserId } : {}),
+          name: person.name,
+          email,
+        },
+      )
+  }
+  return { people, missing }
 }
 
 function validateInput(board: Board, input: { type?: string; fields?: Record<string, string> }): void {
