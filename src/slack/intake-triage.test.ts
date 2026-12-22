@@ -302,6 +302,7 @@ describe('intake triage before a channel message opens a request', () => {
     const { handlers } = setup(classifiers(() => decisionsReply(probabilities)))
     const reply = { thread_ts: '300.1', channel: CHANNEL, user: 'U0000000001' }
     await handlers.onMessage({ ...reply, ts: '300.2', text: 'Thank you!' })
+    await handlers.onMessage({ ...reply, ts: '300.25', bot_id: 'B0000000007', text: 'Thank you!' })
     expect(findRequestBySlackThread(CHANNEL, '300.1')).toBeUndefined()
     probabilities.chatter = 0.1
     await Promise.all([

@@ -120,7 +120,9 @@ Bot scopes for this: `users:read.email` and `chat:write.customize`, on top of th
 
 ## Posts from other apps
 
-Messages from bots are ignored unless the board lists the bot. Put the bot user id (`U…`) or bot id (`B…`) of a form or another app in `inputs.slackBotUserIds`, and each top-level post it makes in the board channel opens a request. Replies of those bots in a thread stay ignored. When the post has blocks, the request text comes from its section, context and link button blocks, and image blocks become attachments.
+Messages from bots are ignored unless the board lists the bot. Put the bot user id (`U…`) or bot id (`B…`) of a form or another app in `inputs.slackBotUserIds`, and each top-level post it makes in the board channel opens a request. Replies of bots in a thread stay ignored. When the post has blocks, the request text comes from its section, context and link button blocks, and image blocks become attachments.
+
+A thread reply that an app sends with a person's own token, such as a desktop client or an assistant that writes for that person, counts as a reply from the person. Própolis asks Slack (`users.info`) whether the author is a bot and keeps the answer in memory. Top-level posts sent that way still open nothing.
 
 ## Agent name in Slack
 
