@@ -4,13 +4,14 @@ import { Icon, type IconName } from '../components/icons.js'
 import { Toggle } from '../components/ui.js'
 import { optionValue, uniqueKey } from '../format.js'
 import { type MessageKey, useI18n } from '../i18n.js'
+import { ListSettings, ScopeEditor } from './settings-field-scope.js'
 
 type Settings = Board['settings']
 type Field = Settings['fields'][number]
 type Source = NonNullable<Field['source']>
 type Option = { value: string; label: string }
 
-const KINDS: Field['kind'][] = ['select', 'text', 'date', 'person', 'record', 'file']
+const KINDS: Field['kind'][] = ['select', 'text', 'date', 'person', 'record', 'list', 'file']
 const KIND_ICON: Record<Field['kind'], IconName> = {
   select: 'list',
   text: 'text',
@@ -18,6 +19,7 @@ const KIND_ICON: Record<Field['kind'], IconName> = {
   file: 'paperclip',
   person: 'user',
   record: 'link',
+  list: 'rows',
 }
 
 export function FieldsSection({
@@ -60,6 +62,7 @@ export function FieldsSection({
           key={field.key}
           field={field}
           others={fields.filter((candidate) => candidate.key !== field.key)}
+          types={settings.types}
           open={openKey === field.key}
           groupsByDefault={settings.defaultGroupBy === field.key}
           onToggle={() => setOpenKey(openKey === field.key ? undefined : field.key)}
@@ -79,6 +82,7 @@ export function FieldsSection({
 function FieldRow({
   field,
   others,
+  types,
   open,
   groupsByDefault,
   onToggle,
@@ -88,6 +92,7 @@ function FieldRow({
 }: {
   field: Field
   others: Field[]
+  types: Settings['types']
   open: boolean
   groupsByDefault: boolean
   onToggle: () => void
@@ -102,6 +107,15 @@ function FieldRow({
   const summary = [
     t(`kind.${field.kind}` as MessageKey),
     isList ? plural('settings.fields.optionCount', field.options?.length ?? 0) : undefined,
+    field.kind === 'list'
+      ? plural('settings.fields.columnCount', field.list?.columns.length ?? 0)
+      : undefined,
+    field.types
+      ? types
+          .filter((type) => field.types?.includes(type.key))
+          .map((type) => type.label)
+          .join(', ') || t('settings.fields.noType')
+      : undefined,
     field.required ? t('settings.fields.required') : undefined,
     field.wakesAgent ? t('settings.fields.wakesAgent') : undefined,
     groupsByDefault
@@ -118,6 +132,12 @@ function FieldRow({
       groupable: kind === 'select' ? field.groupable : undefined,
       options: kind === 'select' ? (field.options ?? []) : undefined,
       source: kind === 'record' ? (field.source ?? { url: '' }) : undefined,
+      list:
+        kind === 'list'
+          ? (field.list ?? {
+              columns: [{ key: 'name', label: t('settings.fields.newColumn'), kind: 'text', required: true }],
+            })
+          : undefined,
     })
     if (kind !== 'select' && groupsByDefault) onDefaultGroup(false)
   }
@@ -192,10 +212,16 @@ function FieldRow({
               onChange={(source) => onChange({ source })}
             />
           ) : null}
+          {field.kind === 'list' && field.list ? (
+            <ListSettings list={field.list} onChange={(list) => onChange({ list })} />
+          ) : null}
+          <ScopeEditor field={field} others={others} types={types} onChange={onChange} />
           <div className="switches">
             <SwitchRow
               label={t('settings.fields.required')}
-              hint={t('settings.fields.requiredHint')}
+              hint={t(
+                field.kind === 'list' ? 'settings.fields.requiredHintList' : 'settings.fields.requiredHint',
+              )}
               checked={Boolean(field.required)}
               onChange={(required) => onChange({ required })}
             />
@@ -299,7 +325,7 @@ function SourceEditor({
   )
 }
 
-function SwitchRow({
+export function SwitchRow({
   label,
   hint,
   checked,
@@ -321,13 +347,15 @@ function SwitchRow({
   )
 }
 
-function OptionChips({
+export function OptionChips({
   options,
   labelledBy,
+  label,
   onChange,
 }: {
   options: Option[]
-  labelledBy: string
+  labelledBy?: string
+  label?: string
   onChange: (options: Option[]) => void
 }) {
   const { t } = useI18n()
@@ -362,7 +390,7 @@ function OptionChips({
   }
 
   return (
-    <fieldset className="option-chips" aria-labelledby={labelledBy}>
+    <fieldset className="option-chips" aria-labelledby={labelledBy} aria-label={label}>
       {options.map((option) => (
         <span className="option-chip" key={option.value}>
           {option.label}

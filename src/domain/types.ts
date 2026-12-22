@@ -13,7 +13,32 @@ export interface StageLabel {
   label: string
 }
 
-export type FieldKind = 'select' | 'text' | 'file' | 'person' | 'date' | 'record'
+export type FieldKind = 'select' | 'text' | 'file' | 'person' | 'date' | 'record' | 'list'
+
+export interface FieldOption {
+  value: string
+  label: string
+}
+
+export interface ListColumn {
+  key: string
+  label: string
+  kind: 'text' | 'email' | 'select'
+  options?: FieldOption[]
+  required?: boolean
+}
+
+export interface FieldList {
+  columns: ListColumn[]
+  itemLabel?: string
+  min?: number
+  max?: number
+}
+
+export interface FieldCondition {
+  field: string
+  values: string[]
+}
 
 export interface RecordSource {
   url: string
@@ -26,11 +51,14 @@ export interface FieldDefinition {
   key: string
   label: string
   kind: FieldKind
-  options?: { value: string; label: string }[]
+  options?: FieldOption[]
   required?: boolean
   groupable?: boolean
   wakesAgent?: boolean
   source?: RecordSource
+  types?: string[]
+  when?: FieldCondition
+  list?: FieldList
 }
 
 export interface RequestType {
@@ -38,6 +66,9 @@ export interface RequestType {
   label: string
   color: string
   ownerId?: string
+  fixedTitle?: string
+  note?: string
+  hideDescription?: boolean
 }
 
 export interface BoardSlackApp {

@@ -10,6 +10,7 @@ import {
 } from '../domain/approvals.js'
 import { getBoard, listBoards } from '../domain/boards.js'
 import { DATE_FORMAT_HINT, isDateValue } from '../domain/dates.js'
+import { listIssueTexts } from '../domain/field-rules.js'
 import {
   findPersonByEmail,
   findPersonBySlackId,
@@ -200,6 +201,13 @@ function validateInput(board: Board, input: { type?: string; fields?: Record<str
     }
     if (definition.kind === 'date' && value !== '' && !isDateValue(value)) {
       throw new ToolError(`invalid value "${value}" for field "${key}". Use ${DATE_FORMAT_HINT}`)
+    }
+    if (definition.kind === 'list' && value !== '') {
+      const issues = listIssueTexts(definition, value)
+      if (issues.length > 0) {
+        const columns = (definition.list?.columns ?? []).map((column) => column.key).join(', ')
+        throw new ToolError(`invalid list. ${issues.join('; ')}. Columns: ${columns}`)
+      }
     }
   }
 }

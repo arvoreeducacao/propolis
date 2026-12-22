@@ -1,4 +1,5 @@
 import { getBoardOrThrow } from '../domain/boards.js'
+import { listLines } from '../domain/field-rules.js'
 import { getPerson } from '../domain/people.js'
 import type { FieldChange } from '../domain/requests.js'
 import { resolutionLabelOf, stageLabelOf } from '../domain/stages.js'
@@ -71,8 +72,13 @@ function activityLines(event: RequestEvent): string[] {
     const fields = new Map(
       getBoardOrThrow(event.request.boardId).settings.fields.map((field) => [field.key, field]),
     )
-    const shown = (key: string, value: string) =>
-      value ? (fields.get(key)?.options?.find((option) => option.value === value)?.label ?? value) : 'empty'
+    const shown = (key: string, value: string) => {
+      if (!value) return 'empty'
+      const field = fields.get(key)
+      const lines = field && listLines(field, value)
+      if (lines) return lines.join(' | ')
+      return field?.options?.find((option) => option.value === value)?.label ?? value
+    }
     return [
       ...((data.changes ?? []) as FieldChange[]).map(
         ({ key, from, to }) =>
@@ -114,10 +120,15 @@ function writeLines(activity: Activity): string[] {
 
 function fieldLines(request: Request): string[] {
   const board = getBoardOrThrow(request.boardId)
-  const labels = new Map(board.settings.fields.map((field) => [field.key, field.label]))
+  const definitions = new Map(board.settings.fields.map((field) => [field.key, field]))
   return Object.entries(request.fields)
     .filter(([, value]) => value !== '')
-    .map(([key, value]) => `- ${labels.get(key) ?? key}: ${value}`)
+    .flatMap(([key, value]) => {
+      const field = definitions.get(key)
+      const lines = field && listLines(field, value)
+      if (!lines) return [`- ${field?.label ?? key}: ${value}`]
+      return [`- ${field.label}:`, ...lines.map((line, index) => `  ${index + 1}. ${line}`)]
+    })
 }
 
 function shownStage(board: Board, request: Request): string {
