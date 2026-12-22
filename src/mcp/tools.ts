@@ -364,9 +364,11 @@ export function listRequestsTool(
     limit: words.length > 0 ? SEARCH_LIMIT : limit,
   })
   if (words.length === 0) return { count: found.length, requests: found.map(summarize) }
+  const recordKeys = new Map(listBoards().map((board) => [board.id, recordKeysOf(board)]))
   const matches = found.filter((request) => {
+    const records = (recordKeys.get(request.boardId) ?? []).map((key) => request.fields[key])
     const text = searchable(
-      [request.id, request.title, request.summary, ...recordTexts(request)].filter(Boolean).join(' '),
+      [request.id, request.title, request.summary, ...records].filter(Boolean).join(' '),
     )
     return words.every((word) => text.includes(word))
   })
@@ -382,13 +384,10 @@ function searchable(text: string): string {
     .trim()
 }
 
-function recordTexts(request: Request): string[] {
-  const board = getBoard(request.boardId)
-  if (!board) return []
-  return board.settings.fields.flatMap((field) => {
-    if (field.kind !== 'record') return []
-    return [field.key, ...linkedFields(field)].map((key) => request.fields[key] ?? '')
-  })
+function recordKeysOf(board: Board): string[] {
+  return board.settings.fields.flatMap((field) =>
+    field.kind === 'record' ? [field.key, ...linkedFields(field)] : [],
+  )
 }
 
 export function handoffRequestTool(
