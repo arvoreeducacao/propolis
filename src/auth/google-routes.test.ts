@@ -14,6 +14,7 @@ const google = {
   clientSecret: 'client-secret',
   allowedDomains: ['example.com'],
   callbackPath: '/registered/callback',
+  appClientIds: ['app-android', 'app-ios'],
 }
 const baseConfig: Config = {
   port: 3000,
@@ -142,6 +143,65 @@ describe('google sign-in', () => {
     })
     const { callback } = await signIn(wrongNonce)
     expect(callback.headers.get('location')).toBe('/?auth_error=invalid_token')
+  })
+
+  const appClaims = (claims: Partial<IdTokenClaims> = {}): Partial<IdTokenClaims> => ({
+    ...validClaims(NOW_MS / 1000),
+    aud: 'app-android',
+    iat: NOW_MS / 1000 - 30,
+    ...claims,
+  })
+
+  async function signInFromApp(
+    claims: Partial<IdTokenClaims>,
+    options: { returnTo?: string; headers?: Record<string, string>; appClientIds?: string[] } = {},
+  ) {
+    const app = googleRoutes(baseConfig, {
+      google: { ...google, appClientIds: options.appClientIds ?? google.appClientIds },
+      now: () => NOW_MS,
+      fetch: fakeFetch({}).fetcher,
+    })
+    const body = new URLSearchParams({ credential: signToken(claims) })
+    if (options.returnTo) body.set('return_to', options.returnTo)
+    return app.request('/auth/app', { method: 'POST', body, headers: options.headers })
+  }
+
+  it.each(['app-android', 'app-ios'])(
+    'signs in from the phone app with a token issued to %s',
+    async (aud) => {
+      const response = await signInFromApp(appClaims({ aud }), {
+        returnTo: '/oauth/authorize?client_id=c',
+        headers: { 'sec-fetch-site': 'none', origin: 'null' },
+      })
+      expect(response.status).toBe(303)
+      expect(response.headers.get('location')).toBe('/oauth/authorize?client_id=c')
+      expect(cookieValue(response, 'propolis_session')).toBeTruthy()
+      expect(getPerson('email:ana@example.com')).toBeDefined()
+    },
+  )
+
+  it.each([
+    ['a token of the web client', appClaims({ aud: 'client-id' }), 'invalid_token'],
+    ['an old token', appClaims({ iat: NOW_MS / 1000 - 601 }), 'invalid_token'],
+    ['a token without the issue time', appClaims({ iat: undefined }), 'invalid_token'],
+    ['another company', appClaims({ email: 'eve@other.com', hd: 'other.com' }), 'domain_not_allowed'],
+  ])('refuses %s from the phone app', async (_, claims, code) => {
+    const response = await signInFromApp(claims, { returnTo: 'https://evil.example.com' })
+    expect(response.headers.get('location')).toBe(`/?auth_error=${code}`)
+    expect(cookieValue(response, 'propolis_session')).toBeUndefined()
+  })
+
+  it.each([{ 'sec-fetch-site': 'cross-site' }, { origin: 'https://evil.example.com' }])(
+    'refuses a phone sign-in posted by another site: %o',
+    async (headers) => {
+      const response = await signInFromApp(appClaims(), { headers: headers as Record<string, string> })
+      expect(response.status).toBe(403)
+      expect(cookieValue(response, 'propolis_session')).toBeUndefined()
+    },
+  )
+
+  it('keeps the phone sign-in off until its clients are configured', async () => {
+    expect((await signInFromApp(appClaims(), { appClientIds: [] })).status).toBe(503)
   })
 
   it('answers 503 when not configured and reports providers', async () => {

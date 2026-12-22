@@ -16,6 +16,7 @@ Própolis reads its configuration from environment variables.
 | `AUTH_PROVIDERS`                                          | no                 | Comma list of sign-in providers to offer: `slack`, `google`. Default: every configured provider. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                | for Google sign-in | OAuth client. Redirect URI: `<BASE_URL>/auth/google/callback`.                                   |
 | `GOOGLE_ALLOWED_DOMAINS`                                  | for Google sign-in | Comma list of e-mail domains allowed to sign in.                                                 |
+| `GOOGLE_APP_CLIENT_IDS`                                   | no                 | Comma list of OAuth clients of the company phone app. Turns on `POST /auth/app`.                 |
 | `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`                      | for Slack          | Bot token and Socket Mode app token.                                                             |
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_TEAM_ID` | for Slack sign-in  | OAuth app for signing in with Slack.                                                             |
 | `MCP_SERVICE_TOKENS` | no | Comma list of shared tokens for `/mcp`. With one, the header `X-Propolis-Actor-Email` says which person acts. |

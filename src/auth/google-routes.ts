@@ -1,8 +1,16 @@
-import { Hono } from 'hono'
+import { type Context, Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { Config } from '../config.js'
 import { findPersonByEmail, upsertEmailPerson, upsertSlackPerson } from '../domain/people.js'
 import type { Person } from '../domain/types.js'
+import {
+  APP_CREDENTIAL_MAX_BYTES,
+  APP_SIGN_IN_PATH,
+  appSignInEnabled,
+  fromAnotherSite,
+  verifyAppCredential,
+} from './app-credential.js'
 import {
   type GoogleConfig,
   type IdTokenClaims,
@@ -78,6 +86,24 @@ export function googleRoutes(config: Config, deps: GoogleDeps = {}): Hono {
   const fail = (code: string) => `/?auth_error=${encodeURIComponent(code)}`
   const googleOn = () => enabledProviders(config, google).google
 
+  const signInWith = async (c: Context, claims: IdTokenClaims) => {
+    const email = (claims.email as string).toLowerCase()
+    const person =
+      (await linkToSlack(request, config.slack.botToken, claims)) ??
+      findPersonByEmail(email) ??
+      upsertEmailPerson({ email, name: firstText(claims.name) ?? email, avatarUrl: claims.picture })
+    startSession(c, person.id, secure)
+  }
+
+  const refusal = (error: unknown): string => {
+    if (error instanceof IdTokenError) {
+      console.error('google sign-in rejected', error.code)
+      return error.code === 'domain_not_allowed' ? 'domain_not_allowed' : 'invalid_token'
+    }
+    console.error('google sign-in failed', error instanceof Error ? error.message : 'unknown error')
+    return 'oauth_failed'
+  }
+
   app.get('/auth/google/start', (c) => {
     if (!googleOn()) return c.json({ error: 'google_sign_in_not_configured' }, 503)
     const nonce = newNonce()
@@ -136,20 +162,28 @@ export function googleRoutes(config: Config, deps: GoogleDeps = {}): Hono {
         nonce,
       })
 
-      const email = (claims.email as string).toLowerCase()
-      const person =
-        (await linkToSlack(request, config.slack.botToken, claims)) ??
-        findPersonByEmail(email) ??
-        upsertEmailPerson({ email, name: firstText(claims.name) ?? email, avatarUrl: claims.picture })
-      startSession(c, person.id, secure)
+      await signInWith(c, claims)
       return c.redirect(next ?? '/')
     } catch (error) {
-      if (error instanceof IdTokenError) {
-        console.error('google sign-in rejected', error.code)
-        return c.redirect(fail(error.code === 'domain_not_allowed' ? 'domain_not_allowed' : 'invalid_token'))
-      }
-      console.error('google sign-in failed', error instanceof Error ? error.message : 'unknown error')
-      return c.redirect(fail('oauth_failed'))
+      return c.redirect(fail(refusal(error)))
+    }
+  })
+
+  app.post(APP_SIGN_IN_PATH, bodyLimit({ maxSize: APP_CREDENTIAL_MAX_BYTES }), async (c) => {
+    if (!googleOn() || !appSignInEnabled(google)) {
+      return c.json({ error: 'app_sign_in_not_configured' }, 503)
+    }
+    if (fromAnotherSite(c.req.header('sec-fetch-site'), c.req.header('origin'), baseUrl)) {
+      return c.json({ error: 'cross_site_request' }, 403)
+    }
+    const form = await c.req.parseBody()
+    const credential = typeof form.credential === 'string' ? form.credential : ''
+    const next = safeNextPath(typeof form.return_to === 'string' ? form.return_to : undefined)
+    try {
+      await signInWith(c, await verifyAppCredential(credential, { google, request, nowMs: now() }))
+      return c.redirect(next ?? '/', 303)
+    } catch (error) {
+      return c.redirect(fail(refusal(error)), 303)
     }
   })
 
