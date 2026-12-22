@@ -17,6 +17,7 @@ import {
   closeRequestTool,
   commentRequestTool,
   createRequestTool,
+  findRecordsTool,
   findRequestByThreadTool,
   getApprovalTool,
   getRequestTool,
@@ -97,6 +98,19 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
       },
     },
     (input) => run(() => findRequestByThreadTool(token, input)),
+  )
+  server.registerTool(
+    'find_records',
+    {
+      description:
+        'Search the system behind a record field of a board, such as a customer or a school in a CRM. Each record comes with its official name, its id, facts about it and `fields`: the values to pass as they are to create_request or classify_request, so the request keeps the official name and the id. Compare requests by the id, never by the name.',
+      inputSchema: {
+        board: z.string().describe('Board id or prefix'),
+        field: z.string().describe('Key of the record field'),
+        query: z.string().min(2).max(120).describe('Name, part of the name, or id'),
+      },
+    },
+    (input) => runAsync(() => findRecordsTool(token, input)),
   )
   server.registerTool(
     'comment_request',

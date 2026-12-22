@@ -35,8 +35,28 @@ Board settings never hold a secret, only the name of the environment variable th
 | `intakes[].tokenEnv`                                             | `PROPOLIS_INTAKE_`  |
 | `inputs.slackApp.botTokenEnv`, `appTokenEnv`, `relaySecretEnv`   | `PROPOLIS_SLACK_`   |
 | `writes.keyEnv`                                                  | `PROPOLIS_WRITES_`  |
+| `fields[].source.tokenEnv`                                       | `PROPOLIS_RECORDS_` |
 
 A name without its prefix is refused on save and read as empty.
+
+## Stages of a board
+
+Every board has the same five stages, because the rules, the reminders and the agent depend on them. A board can show them with its own names and in its own order. Set them in the board settings, or with `stages`:
+
+```json
+{
+  "stages": [
+    { "key": "new", "label": "Received" },
+    { "key": "investigating", "label": "Waiting for approval" },
+    { "key": "waiting_requester", "label": "Scheduling" },
+    { "key": "doing", "label": "Scheduled" },
+    { "key": "done", "label": "Closed" }
+  ],
+  "resolutionLabels": { "resolved": "Happened", "canceled": "Did not happen" }
+}
+```
+
+The list has the five stages once each. `new` stays first and `done` stays last. The names appear on the board, on the request, in the list of the person and in the nudges. The agent gets both the key and the name, and keeps using the key in its tools. Without `stages`, the board uses the default names, in the language of the person.
 
 ## Agent endpoint
 
@@ -293,6 +313,53 @@ This gives a board a decision queue: the agent sets a list field to "Waiting for
 ```
 
 Anyone who can open the board can change a field. When only some people may decide, name them in the instructions of the agent, which sees the id of the person.
+
+## A field that points to a record of another system
+
+A field of kind `record` holds the official name of something that lives in another system, such as a customer in a CRM. People search it by name on the board, and the agent searches it with the `find_records` tool. Própolis keeps no copy of the other system.
+
+```json
+{
+  "fields": [
+    {
+      "key": "customer",
+      "label": "Customer",
+      "kind": "record",
+      "source": {
+        "url": "https://crm.example.com/internal/customers",
+        "tokenEnv": "PROPOLIS_RECORDS_CRM_TOKEN",
+        "idField": "customer_id",
+        "fill": { "account_manager": "manager" }
+      }
+    },
+    { "key": "customer_id", "label": "Customer code", "kind": "text" },
+    { "key": "manager", "label": "Account manager", "kind": "text" }
+  ]
+}
+```
+
+- `url` receives `GET <url>?q=<text>` with `Authorization: Bearer <token>`. The address follows the same rules as the [agent endpoint](#agent-endpoint), `AGENT_ALLOWED_HOSTS` included.
+- `idField` names the field that keeps the id of the record. Two requests are about the same record when the id is the same.
+- `fill` copies properties of the record to other fields of the request, as `property: field`.
+
+The other system answers with up to 10 records, the best match first. It should also accept an id as `q`:
+
+```json
+{
+  "records": [
+    {
+      "id": "c-102",
+      "label": "Example Ltd - Springfield",
+      "hint": "Example Group",
+      "properties": { "account_manager": "Ana Silva", "tier": "gold" }
+    }
+  ]
+}
+```
+
+`label` is the official name and goes to the field. `hint` helps a person tell two records apart. The agent sees every property, copied or not.
+
+A person can also type a name that is not in the other system. When the name changes by hand, the id and the copied fields are cleared.
 
 ## Reminders from a date field
 

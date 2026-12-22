@@ -10,6 +10,7 @@ import {
 import { getBoard, listBoards } from '../domain/boards.js'
 import { DATE_FORMAT_HINT, isDateValue } from '../domain/dates.js'
 import { getPerson, personIdForSlackUser, slackUserIdOf } from '../domain/people.js'
+import { findRecords, RecordSourceError } from '../domain/records.js'
 import {
   addInternalNote,
   addMessage,
@@ -75,6 +76,25 @@ function summarize(request: Request): Record<string, unknown> {
   }
 }
 
+export async function findRecordsTool(
+  token: ApiToken,
+  input: { board: string; field: string; query: string },
+): Promise<Record<string, unknown>> {
+  const board = resolveBoard(token, input.board)
+  const definition = board.settings.fields.find((field) => field.key === input.field)
+  if (definition?.kind !== 'record') {
+    const allowed = board.settings.fields.filter((field) => field.kind === 'record').map((field) => field.key)
+    throw new ToolError(`"${input.field}" is not a record field. Allowed: ${allowed.join(', ') || 'none'}`)
+  }
+  try {
+    const records = await findRecords(definition, input.query.trim(), board.settings.fields)
+    return { count: records.length, records }
+  } catch (error) {
+    if (error instanceof RecordSourceError) throw new ToolError(error.message)
+    throw error
+  }
+}
+
 function validateInput(board: Board, input: { type?: string; fields?: Record<string, string> }): void {
   if (input.type && !board.settings.types.some((type) => type.key === input.type)) {
     const allowed = board.settings.types.map((type) => type.key).join(', ')
@@ -86,7 +106,11 @@ function validateInput(board: Board, input: { type?: string; fields?: Record<str
       const allowed = board.settings.fields.map((field) => field.key).join(', ') || 'none'
       throw new ToolError(`unknown field "${key}" for board ${board.id}. Allowed: ${allowed}`)
     }
-    if (definition.kind === 'select' && !definition.options?.some((option) => option.value === value)) {
+    if (
+      definition.kind === 'select' &&
+      value !== '' &&
+      !definition.options?.some((option) => option.value === value)
+    ) {
       const allowed = (definition.options ?? []).map((option) => option.value).join(', ')
       throw new ToolError(`invalid value "${value}" for field "${key}". Allowed: ${allowed}`)
     }

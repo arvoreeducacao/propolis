@@ -1,6 +1,7 @@
 import { database, transaction } from '../db/database.js'
 import { getBoardOrThrow, takeNextNumber } from './boards.js'
 import { emitRequestEvent } from './events.js'
+import { detachChangedRecords } from './record-fields.js'
 import type {
   Activity,
   ActivityKind,
@@ -430,7 +431,16 @@ export function updateDetails(input: {
     description: input.description ?? current.description,
     type: input.type ?? current.type,
     priority: input.priority ?? current.priority,
-    fields: input.fields ? { ...current.fields, ...input.fields } : current.fields,
+    fields: input.fields
+      ? {
+          ...current.fields,
+          ...detachChangedRecords(
+            getBoardOrThrow(current.boardId).settings.fields,
+            current.fields,
+            input.fields,
+          ),
+        }
+      : current.fields,
     updatedAt: at,
   }))
   const waking = wakingChanges(before, request)

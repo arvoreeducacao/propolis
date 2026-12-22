@@ -2,6 +2,7 @@ import type { Config } from '../config.js'
 import { listBoards, postsSlackNotices } from '../domain/boards.js'
 import { onRequestEvent } from '../domain/events.js'
 import { addInternalNote, changeStage, listRequests } from '../domain/requests.js'
+import { stageLabelOf } from '../domain/stages.js'
 import type { Board, Request, RequestEvent } from '../domain/types.js'
 import { type NudgeItem, notifier, sendNudge } from '../notify.js'
 import { escapeSlackText, slackMrkdwn } from '../slack/text.js'
@@ -50,7 +51,12 @@ function nudgeItems(board: Board, entries: { request: Request; idleDays: number 
   const text = messages()
   return entries.slice(0, MAX_NUDGE_ITEMS).map(({ request, idleDays }) => ({
     requestId: request.id,
-    line: text.nudgeLine(request.id, escapeSlackText(request.title), request.stage, idleDays),
+    line: text.nudgeLine(
+      request.id,
+      escapeSlackText(request.title),
+      stageLabelOf(board.settings, request.stage) ?? request.stage,
+      idleDays,
+    ),
     canPass: board.settings.rotation.length > 1,
   }))
 }

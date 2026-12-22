@@ -1,6 +1,7 @@
 import { getBoardOrThrow } from '../domain/boards.js'
 import { getPerson } from '../domain/people.js'
 import type { FieldChange } from '../domain/requests.js'
+import { resolutionLabelOf, stageLabelOf } from '../domain/stages.js'
 import type { Activity, Request, RequestEvent, RequestEventName } from '../domain/types.js'
 import { eventAttachments, eventUnreadableFiles, mediaType, unreadableNote } from './attachments.js'
 
@@ -119,6 +120,13 @@ function fieldLines(request: Request): string[] {
     .map(([key, value]) => `- ${labels.get(key) ?? key}: ${value}`)
 }
 
+function shownStage(board: Board, request: Request): string {
+  const stage = stageLabelOf(board.settings, request.stage)
+  const resolution = request.resolution && resolutionLabelOf(board.settings, request.resolution)
+  const shown = [stage, resolution].filter(Boolean).join(', ')
+  return shown ? `, shown to people as "${shown}"` : ''
+}
+
 export function buildBriefing(event: RequestEvent): string {
   const { request } = event
   const board = getBoardOrThrow(request.boardId)
@@ -127,7 +135,7 @@ export function buildBriefing(event: RequestEvent): string {
     `Request: ${request.id}`,
     `Board: ${board.name}`,
     `Title: ${request.title}`,
-    `Stage: ${request.stage}${request.resolution ? ` (${request.resolution})` : ''}`,
+    `Stage: ${request.stage}${request.resolution ? ` (${request.resolution})` : ''}${shownStage(board, request)}`,
     `Owner: ${personName(request.ownerId)}`,
     `Requester: ${personName(request.requesterId)}`,
   ]

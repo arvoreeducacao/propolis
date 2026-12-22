@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import type { BoardWithCount, Request } from '../api.js'
 import { agentPicture } from '../agent.js'
+import type { BoardWithCount, Request } from '../api.js'
 import { Icon, type IconName } from '../components/icons.js'
 import { AgentAvatar, Avatar, EmptyState, PageState, StageGlyph, TypeTag } from '../components/ui.js'
 import { useAppData } from '../data.js'
@@ -8,6 +8,7 @@ import { ago } from '../format.js'
 import { useApi } from '../hooks.js'
 import { type MessageKey, useI18n } from '../i18n.js'
 import { Link } from '../router.js'
+import { glyphStage, stageText } from '../stages.js'
 
 function RequestRows({ requests, empty }: { requests: Request[]; empty: ReactNode }) {
   const { boards, personById } = useAppData()
@@ -20,7 +21,7 @@ function RequestRows({ requests, empty }: { requests: Request[]; empty: ReactNod
         const owner = personById(request.ownerId)
         return (
           <Link key={request.id} to={`/r/${encodeURIComponent(request.id)}`} className="request-row">
-            <StageGlyph stage={request.stage} />
+            <StageGlyph stage={glyphStage(board, request.stage)} />
             <span className="code">{request.id}</span>
             <span className="request-row-title">{request.title}</span>
             {type ? <TypeTag color={type.color} label={type.label} /> : <span />}
@@ -108,9 +109,14 @@ function TurnSignal({ item }: { item: TurnItem }) {
   if (item.reason === 'your_reply')
     return <Signal icon="hourglass" text={t('mine.yourReplyOpen')} tone="soon" />
   if (item.group === 'waiting') return <span />
+  const stage = stageText(
+    boards?.boards.find((candidate) => candidate.id === item.request.boardId),
+    item.request.stage,
+    t,
+  )
   return (
-    <span className="signal calm" title={t(`stage.${item.request.stage}`)}>
-      <span className="signal-text">{t(`stage.${item.request.stage}`)}</span>
+    <span className="signal calm" title={stage}>
+      <span className="signal-text">{stage}</span>
     </span>
   )
 }
@@ -125,15 +131,16 @@ function Signal({ icon, text, tone }: { icon: IconName; text: string; tone: 'tur
 }
 
 function TurnRows({ items }: { items: TurnItem[] }) {
-  const { personById } = useAppData()
+  const { boards, personById } = useAppData()
   return (
     <div className="list">
       {items.map((item) => {
         const { request } = item
+        const board = boards?.boards.find((candidate) => candidate.id === request.boardId)
         const other = personById(item.group === 'asked' ? request.ownerId : request.requesterId)
         return (
           <Link key={request.id} to={`/r/${encodeURIComponent(request.id)}`} className="mine-row">
-            <StageGlyph stage={request.stage} />
+            <StageGlyph stage={glyphStage(board, request.stage)} />
             <span className="code">{request.id}</span>
             <span className="request-row-title">{request.title}</span>
             <TurnSignal item={item} />

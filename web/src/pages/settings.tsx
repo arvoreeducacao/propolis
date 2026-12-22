@@ -12,6 +12,7 @@ import { AgentSection } from './settings-agent.js'
 import { FieldsSection } from './settings-fields.js'
 import { RulesSection } from './settings-rules.js'
 import { ChannelPicker, PersonPicker, RotationEditor } from './settings-slack.js'
+import { StagesSection } from './settings-stages.js'
 import { TokensSheet } from './tokens-sheet.js'
 
 type Settings = Board['settings']
@@ -324,6 +325,10 @@ export function SettingsPage({ boardId }: { boardId: string }) {
               {t('settings.types.add')}
             </button>
           </div>
+        </Section>
+
+        <Section title={t('settings.stages.title')} hint={t('settings.stages.hint')}>
+          <StagesSection settings={settings} onChange={patchSettings} />
         </Section>
 
         <Section title={t('settings.fields.title')} hint={t('settings.fields.hint')}>

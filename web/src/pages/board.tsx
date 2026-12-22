@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
+import { agentPicture } from '../agent.js'
 import type { Board, Request } from '../api.js'
 import { Icon } from '../components/icons.js'
-import { agentPicture } from '../agent.js'
 import {
   AgentAvatar,
   AgentTag,
@@ -20,6 +20,7 @@ import { ago, STAGES, type StageName, startOfDayDaysAgo } from '../format.js'
 import { useApi } from '../hooks.js'
 import { type MessageKey, useI18n } from '../i18n.js'
 import { Link } from '../router.js'
+import { glyphStage, resolutionText, stagesOf, stageText } from '../stages.js'
 
 const CELL_LIMIT = 4
 const NO_GROUPING = ''
@@ -85,6 +86,7 @@ export function BoardPage({ boardId }: { boardId: string }) {
       requests: visible.filter((request) => !known.has(request.fields[groupField.key] ?? '')),
     })
   }
+  const stages = stagesOf(board)
   const shownLanes = lanes.filter((lane) => lane.requests.length > 0)
   const rotation = board.settings.rotation
     .map((member) => personById(member.personId))
@@ -189,10 +191,10 @@ export function BoardPage({ boardId }: { boardId: string }) {
       <div className="board-scroll">
         <div className="board-grid">
           <div className="stage-heads">
-            {STAGES.map((stage) => (
-              <div key={stage} className="stage-head" title={t(`stage.${stage}`)}>
-                <StageGlyph stage={stage} />
-                <span className="stage-name">{t(`stage.${stage}`)}</span>
+            {stages.map((stage) => (
+              <div key={stage} className="stage-head" title={stageText(board, stage, t)}>
+                <StageGlyph stage={glyphStage(board, stage)} />
+                <span className="stage-name">{stageText(board, stage, t)}</span>
                 {ready ? (
                   <span className="count">
                     {stage === 'done' ? t('board.doneWeek', { n: stageCount(stage) }) : stageCount(stage)}
@@ -271,7 +273,7 @@ export function BoardPage({ boardId }: { boardId: string }) {
                 ) : null}
                 {isCollapsed ? null : (
                   <div className="lane">
-                    {STAGES.map((stage) => {
+                    {stages.map((stage) => {
                       const cards = lane.requests.filter((request) => request.stage === stage)
                       const cellKey = `${lane.key}:${stage}`
                       const open = expanded.includes(cellKey)
@@ -400,7 +402,7 @@ function Card({ request }: { request: Request }) {
     origin = (
       <>
         <Icon name="check-circle" size={13} />
-        {t(`resolution.${request.resolution ?? 'resolved'}`)}
+        {resolutionText(board, request.resolution ?? 'resolved', t)}
       </>
     )
   } else if (request.movedFrom) {

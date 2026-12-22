@@ -7,15 +7,17 @@ import { type MessageKey, useI18n } from '../i18n.js'
 
 type Settings = Board['settings']
 type Field = Settings['fields'][number]
+type Source = NonNullable<Field['source']>
 type Option = { value: string; label: string }
 
-const KINDS: Field['kind'][] = ['select', 'text', 'date', 'person', 'file']
+const KINDS: Field['kind'][] = ['select', 'text', 'date', 'person', 'record', 'file']
 const KIND_ICON: Record<Field['kind'], IconName> = {
   select: 'list',
   text: 'text',
   date: 'calendar',
   file: 'paperclip',
   person: 'user',
+  record: 'link',
 }
 
 export function FieldsSection({
@@ -57,6 +59,7 @@ export function FieldsSection({
         <FieldRow
           key={field.key}
           field={field}
+          others={fields.filter((candidate) => candidate.key !== field.key)}
           open={openKey === field.key}
           groupsByDefault={settings.defaultGroupBy === field.key}
           onToggle={() => setOpenKey(openKey === field.key ? undefined : field.key)}
@@ -75,6 +78,7 @@ export function FieldsSection({
 
 function FieldRow({
   field,
+  others,
   open,
   groupsByDefault,
   onToggle,
@@ -83,6 +87,7 @@ function FieldRow({
   onRemove,
 }: {
   field: Field
+  others: Field[]
   open: boolean
   groupsByDefault: boolean
   onToggle: () => void
@@ -112,6 +117,7 @@ function FieldRow({
       kind,
       groupable: kind === 'select' ? field.groupable : undefined,
       options: kind === 'select' ? (field.options ?? []) : undefined,
+      source: kind === 'record' ? (field.source ?? { url: '' }) : undefined,
     })
     if (kind !== 'select' && groupsByDefault) onDefaultGroup(false)
   }
@@ -178,6 +184,14 @@ function FieldRow({
               />
             </div>
           ) : null}
+          {field.kind === 'record' ? (
+            <SourceEditor
+              field={field}
+              others={others}
+              source={field.source ?? { url: '' }}
+              onChange={(source) => onChange({ source })}
+            />
+          ) : null}
           <div className="switches">
             <SwitchRow
               label={t('settings.fields.required')}
@@ -220,6 +234,68 @@ function FieldRow({
         </div>
       ) : null}
     </div>
+  )
+}
+
+function SourceEditor({
+  field,
+  others,
+  source,
+  onChange,
+}: {
+  field: Field
+  others: Field[]
+  source: Source
+  onChange: (source: Source) => void
+}) {
+  const { t } = useI18n()
+  const id = useId()
+  const targets = others.filter((candidate) => candidate.kind === 'text')
+  return (
+    <>
+      <div className="form-field">
+        <label className="form-label" htmlFor={`${id}-url`}>
+          {t('settings.fields.sourceUrl')}
+        </label>
+        <input
+          id={`${id}-url`}
+          className="input"
+          type="url"
+          value={source.url}
+          onChange={(event) => onChange({ ...source, url: event.target.value })}
+        />
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor={`${id}-token`}>
+          {t('settings.fields.sourceToken')}
+        </label>
+        <input
+          id={`${id}-token`}
+          className="input"
+          placeholder={`PROPOLIS_RECORDS_${field.key.toUpperCase()}_TOKEN`}
+          value={source.tokenEnv ?? ''}
+          onChange={(event) => onChange({ ...source, tokenEnv: event.target.value.trim() || undefined })}
+        />
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor={`${id}-id`}>
+          {t('settings.fields.sourceId')}
+        </label>
+        <select
+          id={`${id}-id`}
+          className="input"
+          value={source.idField ?? ''}
+          onChange={(event) => onChange({ ...source, idField: event.target.value || undefined })}
+        >
+          <option value="">{t('common.none')}</option>
+          {targets.map((target) => (
+            <option key={target.key} value={target.key}>
+              {target.label}
+            </option>
+          ))}
+        </select>
+      </div>
+    </>
   )
 }
 

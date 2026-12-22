@@ -2,11 +2,25 @@ export const STAGES = ['new', 'investigating', 'doing', 'waiting_requester', 'do
 
 export type Stage = (typeof STAGES)[number]
 
-export type Resolution = 'resolved' | 'canceled' | 'duplicate' | 'unanswered'
+export type Resolution = (typeof RESOLUTIONS)[number]
 
 export type Priority = 'high' | 'medium' | 'low'
 
-export type FieldKind = 'select' | 'text' | 'file' | 'person' | 'date'
+export const RESOLUTIONS = ['resolved', 'canceled', 'duplicate', 'unanswered'] as const
+
+export interface StageLabel {
+  key: Stage
+  label: string
+}
+
+export type FieldKind = 'select' | 'text' | 'file' | 'person' | 'date' | 'record'
+
+export interface RecordSource {
+  url: string
+  tokenEnv?: string
+  idField?: string
+  fill?: Record<string, string>
+}
 
 export interface FieldDefinition {
   key: string
@@ -16,6 +30,7 @@ export interface FieldDefinition {
   required?: boolean
   groupable?: boolean
   wakesAgent?: boolean
+  source?: RecordSource
 }
 
 export interface RequestType {
@@ -161,6 +176,8 @@ export interface RotationMember {
 export interface BoardSettings {
   inputs: BoardInputs
   types: RequestType[]
+  stages?: StageLabel[]
+  resolutionLabels?: Partial<Record<Resolution, string>>
   fields: FieldDefinition[]
   defaultGroupBy?: string
   agent?: BoardAgent
