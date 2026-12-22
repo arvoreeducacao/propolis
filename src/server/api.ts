@@ -16,8 +16,9 @@ import {
   visibilityOf,
 } from '../domain/access.js'
 import { type ApiToken, issueApiToken, listApiTokens, revokeApiToken } from '../domain/api-tokens.js'
-import { getBoard, listBoards, updateBoard } from '../domain/boards.js'
+import { fixedTitleOf, getBoard, listBoards, updateBoard } from '../domain/boards.js'
 import { DATE_FORMAT_HINT, isDateValue } from '../domain/dates.js'
+import { fieldApplies, listIssueTexts, MAX_FIELD_LENGTH } from '../domain/field-rules.js'
 import { getPerson, listPeople } from '../domain/people.js'
 import { findRecords, RecordSourceError } from '../domain/records.js'
 import {
@@ -80,7 +81,7 @@ function validateFields(
   board: Board,
   type: string | undefined,
   fields: Record<string, string> | undefined,
-  requireAll: boolean,
+  creating: boolean,
 ) {
   const issues: string[] = []
   if (type !== undefined && !board.settings.types.some((candidate) => candidate.key === type)) {
@@ -103,10 +104,20 @@ function validateFields(
     if (value !== '' && definition.kind === 'date' && !isDateValue(value)) {
       issues.push(`fields.${key}: must be a date as ${DATE_FORMAT_HINT}`)
     }
+    if (value !== '' && definition.kind === 'list') {
+      issues.push(...listIssueTexts(definition, value).map((issue) => `fields.${issue}`))
+    } else if (value.length > MAX_FIELD_LENGTH) {
+      issues.push(`fields.${key}: must have at most ${MAX_FIELD_LENGTH} characters`)
+    }
   }
-  if (requireAll) {
+  if (creating) {
     for (const definition of board.settings.fields) {
-      if (definition.required && !fields?.[definition.key]) issues.push(`fields.${definition.key}: required`)
+      const value = fields?.[definition.key]
+      if (fieldApplies(definition, board.settings.fields, type, fields ?? {})) {
+        if (definition.required && !value) issues.push(`fields.${definition.key}: required`)
+      } else if (value) {
+        issues.push(`fields.${definition.key}: does not apply to this request`)
+      }
     }
   }
   return issues
@@ -391,8 +402,10 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
     if (!parsed.ok) return c.json({ error: 'invalid_request', issues: parsed.issues }, 400)
     const board = getBoard(parsed.data.boardId)
     if (!board) return c.json({ error: 'board_not_found' }, 404)
-    const issues = validateFields(board, parsed.data.type, parsed.data.fields, true)
-    if (issues.length) return c.json({ error: 'invalid_request', issues }, 400)
+    const { fields, type } = parsed.data
+    const title = fixedTitleOf(board, type) ?? parsed.data.title
+    const issues = [...(title ? [] : ['title: required']), ...validateFields(board, type, fields, true)]
+    if (!title || issues.length) return c.json({ error: 'invalid_request', issues }, 400)
     const store = slackFileStore()
     if (input.images.length > 0 && !store) return c.json({ error: 'image_uploads_unavailable' }, 400)
     let attachments: Request['attachments']
@@ -410,7 +423,13 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
         return c.json({ error: 'image_upload_failed' }, 502)
       }
     }
-    const request = createRequest({ ...parsed.data, attachments, requesterId: person.id, origin: 'board' })
+    const request = createRequest({
+      ...parsed.data,
+      title,
+      attachments,
+      requesterId: person.id,
+      origin: 'board',
+    })
     return c.json(requestFor(request, person.id), 201)
   })
 

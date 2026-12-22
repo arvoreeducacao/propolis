@@ -1,6 +1,8 @@
 import { database } from '../db/database.js'
 import type { Board, BoardSettings } from './types.js'
 
+const MAX_TITLE_LENGTH = 200
+
 interface BoardRow {
   id: string
   name: string
@@ -79,6 +81,13 @@ export function getBoardOrThrow(id: string): Board {
   const board = getBoard(id)
   if (!board) throw new Error(`board not found: ${id}`)
   return board
+}
+
+export function fixedTitleOf(board: Board, type: string | undefined, requester?: string): string | undefined {
+  const chosen = type ? board.settings.types.find((candidate) => candidate.key === type) : undefined
+  if (!chosen?.fixedTitle) return undefined
+  const title = chosen.fixedTitle.replaceAll('{requester}', () => requester ?? '')
+  return title.replace(/[\s:,·-]+$/, '').slice(0, MAX_TITLE_LENGTH) || chosen.label
 }
 
 export function listBoards(): Board[] {

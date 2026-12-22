@@ -1,8 +1,10 @@
 import { type ReactNode, useEffect, useState } from 'react'
+import { fieldApplies, readList } from '../../../src/domain/field-rules.js'
 import { isBotPerson } from '../agent.js'
 import { type Activity, api, type Request, type RequestDetail } from '../api.js'
 import { Attachments } from '../components/attachments.js'
 import { Icon } from '../components/icons.js'
+import { RequestList } from '../components/list-field.js'
 import { PriorityGlyph, PropertyRow, PropertySelect, PropertyText, TypeDot } from '../components/property.js'
 import { PropertyRecord } from '../components/record-picker.js'
 import { Clamp, RichText, RichTextProvider } from '../components/rich-text.js'
@@ -149,6 +151,18 @@ export function RequestPage({ requestId }: { requestId: string }) {
     .reverse()
     .find((activity) => activity.kind === 'pull_request' && text(activity, 'url'))
 
+  const definitions = board?.settings.fields ?? []
+  const shownFields = definitions.filter(
+    (field) =>
+      Boolean(request.fields[field.key]) || fieldApplies(field, definitions, request.type, request.fields),
+  )
+  const isListed = (field: (typeof definitions)[number]) =>
+    field.kind === 'list' && (!request.fields[field.key] || Boolean(readList(request.fields[field.key])))
+  const lists = shownFields.filter(
+    (field) => isListed(field) && (canManage || Boolean(request.fields[field.key])),
+  )
+  const sideFields = shownFields.filter((field) => !isListed(field))
+
   const send = async () => {
     const value = draft.trim()
     if (!value || sending) return
@@ -291,6 +305,16 @@ export function RequestPage({ requestId }: { requestId: string }) {
             />
           ) : null}
 
+          {lists.map((field) => (
+            <RequestList
+              key={field.key}
+              field={field}
+              value={request.fields[field.key] ?? ''}
+              canEdit={canManage}
+              onSave={(value) => mutate('', 'PATCH', { fields: { [field.key]: value } })}
+            />
+          ))}
+
           {opening ? null : <RequestDescription request={request} />}
 
           <div className="activity-head">
@@ -431,7 +455,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
               </div>
             </PropertyRow>
           </div>
-          {board && (board.settings.types.length > 0 || board.settings.fields.length > 0) ? (
+          {board && (board.settings.types.length > 0 || sideFields.length > 0) ? (
             <>
               <hr />
               <div className="side-group props">
@@ -449,7 +473,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
                     onChange={(type) => mutate('', 'PATCH', { type })}
                   />
                 ) : null}
-                {board.settings.fields.map((field) =>
+                {sideFields.map((field) =>
                   field.kind === 'select' || field.kind === 'person' ? (
                     <PropertySelect
                       key={field.key}
@@ -485,7 +509,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
                       type={field.kind === 'date' ? 'date' : 'text'}
                       value={request.fields[field.key] ?? ''}
                       placeholder={t('prop.empty')}
-                      readOnly={!canManage}
+                      readOnly={!canManage || field.kind === 'list'}
                       onSave={(value) => mutate('', 'PATCH', { fields: { [field.key]: value } })}
                     />
                   ),

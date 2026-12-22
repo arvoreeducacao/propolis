@@ -1,18 +1,17 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { ApiError, type ApiToken, api, type Board, type BoardView } from '../api.js'
 import { Icon } from '../components/icons.js'
-import { nextTypeColor, SwatchPicker } from '../components/swatch-picker.js'
 import { Empty, SettingsSkeleton, Toggle } from '../components/ui.js'
 import { useAppData } from '../data.js'
-import { uniqueKey } from '../format.js'
 import { useApi } from '../hooks.js'
 import { useI18n } from '../i18n.js'
 import { Link, useRouter } from '../router.js'
 import { AgentSection } from './settings-agent.js'
 import { FieldsSection } from './settings-fields.js'
 import { RulesSection } from './settings-rules.js'
-import { ChannelPicker, MembersEditor, PersonPicker, RotationEditor } from './settings-slack.js'
+import { ChannelPicker, MembersEditor, RotationEditor } from './settings-slack.js'
 import { StagesSection } from './settings-stages.js'
+import { TypesSection } from './settings-types.js'
 import { TokensSheet } from './tokens-sheet.js'
 
 type Settings = Board['settings']
@@ -262,81 +261,7 @@ export function SettingsPage({ boardId }: { boardId: string }) {
         </Section>
 
         <Section title={t('settings.types.title')} hint={t('settings.types.hint')}>
-          <div className="list">
-            {settings.types.map((type, index) => (
-              <div className="row edit-row type-row" key={type.key}>
-                <SwatchPicker
-                  value={type.color}
-                  label={`${t('settings.types.color')}: ${type.label}`}
-                  onChange={(color) =>
-                    patchSettings({
-                      types: settings.types.map((item, position) =>
-                        position === index ? { ...item, color } : item,
-                      ),
-                    })
-                  }
-                />
-                <input
-                  className="input"
-                  aria-label={t('settings.types.label')}
-                  value={type.label}
-                  onChange={(event) =>
-                    patchSettings({
-                      types: settings.types.map((item, position) =>
-                        position === index ? { ...item, label: event.target.value } : item,
-                      ),
-                    })
-                  }
-                />
-                <PersonPicker
-                  value={type.ownerId}
-                  label={`${t('settings.types.owner')}: ${type.label}`}
-                  emptyLabel={t('settings.types.noOwner')}
-                  onChange={(ownerId) =>
-                    patchSettings({
-                      types: settings.types.map((item, position) => {
-                        if (position !== index) return item
-                        const { ownerId: _previous, ...rest } = item
-                        return ownerId ? { ...rest, ownerId } : rest
-                      }),
-                    })
-                  }
-                />
-                <button
-                  type="button"
-                  className="icon-button type-remove"
-                  aria-label={`${t('common.remove')}: ${type.label}`}
-                  onClick={() =>
-                    patchSettings({ types: settings.types.filter((_, position) => position !== index) })
-                  }
-                >
-                  <Icon name="trash" size={15} />
-                </button>
-              </div>
-            ))}
-            <button
-              type="button"
-              className="add-row"
-              onClick={() =>
-                patchSettings({
-                  types: [
-                    ...settings.types,
-                    {
-                      key: uniqueKey(
-                        'type',
-                        settings.types.map((type) => type.key),
-                      ),
-                      label: t('settings.types.add'),
-                      color: nextTypeColor(settings.types.map((type) => type.color)),
-                    },
-                  ],
-                })
-              }
-            >
-              <Icon name="plus" size={14} />
-              {t('settings.types.add')}
-            </button>
-          </div>
+          <TypesSection settings={settings} onChange={patchSettings} />
         </Section>
 
         <Section title={t('settings.stages.title')} hint={t('settings.stages.hint')}>

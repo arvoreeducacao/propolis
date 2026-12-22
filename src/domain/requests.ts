@@ -1,7 +1,8 @@
 import { database, transaction } from '../db/database.js'
 import { isRestricted, type Visibility } from './access.js'
-import { getBoardOrThrow, takeNextNumber } from './boards.js'
+import { fixedTitleOf, getBoardOrThrow, takeNextNumber } from './boards.js'
 import { emitRequestEvent } from './events.js'
+import { getPerson } from './people.js'
 import { detachChangedRecords } from './record-fields.js'
 import type {
   Activity,
@@ -151,6 +152,7 @@ export function createRequestOnce(input: CreateRequestInput & { externalReferenc
 
 export function createRequest(input: CreateRequestInput): Request {
   const board = getBoardOrThrow(input.boardId)
+  const title = fixedTitleOf(board, input.type, getPerson(input.requesterId)?.name) ?? input.title
   const at = input.now ?? nowIso()
   const request = transaction(database(), () => {
     const number = takeNextNumber(board.id)
@@ -158,8 +160,8 @@ export function createRequest(input: CreateRequestInput): Request {
       id: `${board.prefix}${number}`,
       boardId: board.id,
       number,
-      title: input.title,
-      summary: input.summary ?? input.title,
+      title,
+      summary: input.summary ?? title,
       description: input.description ?? '',
       stage: 'new',
       type: input.type,

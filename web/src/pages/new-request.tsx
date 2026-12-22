@@ -1,6 +1,8 @@
 import { type ClipboardEvent, type FormEvent, useEffect, useRef, useState } from 'react'
-import { ApiError, api, type Request } from '../api.js'
+import { fieldApplies, startingList } from '../../../src/domain/field-rules.js'
+import { ApiError, api, type Board, type Request } from '../api.js'
 import { Icon } from '../components/icons.js'
+import { FieldError, firstListProblem, ListEditor } from '../components/list-field.js'
 import { RecordInput } from '../components/record-picker.js'
 import { FormSkeleton } from '../components/ui.js'
 import { useAppData } from '../data.js'
@@ -12,6 +14,10 @@ const MAX_IMAGES = 5
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 
+const MAX_CHOICES = 5
+
+type Field = Board['settings']['fields'][number]
+
 interface PickedImage {
   file: File
   preview: string
@@ -19,19 +25,20 @@ interface PickedImage {
 
 export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {}) {
   const { t } = useI18n()
-  const { boards, people, reloadBoards, config } = useAppData()
+  const { boards, reloadBoards, config } = useAppData()
   const { navigate, search } = useRouter()
   const requested = fixedBoard ?? search.get('board')
   const [boardId, setBoardId] = useState(requested ?? '')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [type, setType] = useState('')
+  const [type, setType] = useState(search.get('type') ?? '')
   const [priority, setPriority] = useState<(typeof PRIORITIES)[number]>('medium')
   const [fields, setFields] = useState<Record<string, string>>({})
   const [issues, setIssues] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [images, setImages] = useState<PickedImage[]>([])
   const [rejected, setRejected] = useState(false)
+  const [attempts, setAttempts] = useState(0)
 
   const previews = useRef<string[]>([])
   previews.current = images.map((image) => image.preview)
@@ -74,22 +81,48 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
   const board = list.find((candidate) => candidate.id === boardId) ?? list[0]
   if (!board) return <FormSkeleton />
 
+  const definitions = board.settings.fields
+  const chosenType = board.settings.types.find((candidate) => candidate.key === type)
+  const asksTitle = !chosenType?.fixedTitle
+  const asksDescription = !chosenType?.hideDescription
+  const applied = definitions.filter((field) => fieldApplies(field, definitions, chosenType?.key, fields))
+  const isMain = (field: Field) =>
+    field.kind === 'list' ||
+    Boolean(field.when) ||
+    definitions.some((other) => other.when?.field === field.key && other.key !== field.key)
+  const mainFields = applied.filter(isMain)
+  const sideFields = applied.filter((field) => !isMain(field))
+  const currentValue = (field: Field) => fields[field.key] || startingList(field)
+  const inputId = (field: Field) => `new-field-${field.key}`
+  const problemOf = (field: Field) => {
+    if (field.kind === 'list') return firstListProblem(inputId(field), field, currentValue(field))
+    return field.required && !currentValue(field) ? inputId(field) : undefined
+  }
+
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (busy) return
+    const problem = [...mainFields, ...sideFields].map(problemOf).find(Boolean)
+    if (problem) {
+      setAttempts(attempts + 1)
+      document.getElementById(problem)?.focus()
+      return
+    }
     setBusy(true)
     setIssues([])
     try {
       const payload = {
         boardId: board.id,
-        title: title.trim(),
-        description: description.trim() || undefined,
-        type: type || undefined,
+        title: asksTitle ? title.trim() : undefined,
+        description: (asksDescription && description.trim()) || undefined,
+        type: chosenType?.key,
         priority,
-        fields: Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== '')),
+        fields: Object.fromEntries(
+          applied.map((field) => [field.key, currentValue(field)]).filter(([, value]) => value !== ''),
+        ),
       }
       let body: unknown = payload
-      if (images.length > 0) {
+      if (asksDescription && images.length > 0) {
         const form = new FormData()
         form.set('request', JSON.stringify(payload))
         for (const image of images) form.append('images', image.file, image.file.name)
@@ -104,6 +137,19 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
     }
   }
 
+  const fieldControl = (field: Field) => (
+    <FieldControl
+      key={`${board.id}:${chosenType?.key ?? ''}:${field.key}`}
+      id={inputId(field)}
+      boardId={board.id}
+      field={field}
+      value={fields[field.key] ?? ''}
+      attempts={attempts}
+      choices={isMain(field) && (field.options?.length ?? 0) <= MAX_CHOICES}
+      onChange={(next) => setFields((current) => ({ ...current, ...next }))}
+    />
+  )
+
   return (
     <>
       <div className="bar">
@@ -111,7 +157,7 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
           <b>{t('new.title')}</b>
         </div>
       </div>
-      <form className="page form-page new-request" onSubmit={submit}>
+      <form className="page form-page new-request" noValidate onSubmit={submit}>
         <div className="new-request-main">
           <h1 className="page-title">{t('new.title')}</h1>
           {board.restricted ? (
@@ -123,33 +169,38 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
               </div>
             </div>
           ) : null}
-          <div className="field-group">
-            <label className="label" htmlFor="new-title">
-              {t('new.requestTitle')}
-            </label>
-            <input
-              id="new-title"
-              className="input"
-              required
-              maxLength={200}
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-            />
-          </div>
-          <div className="field-group">
-            <label className="label" htmlFor="new-description">
-              {t('new.description')}
-            </label>
-            <textarea
-              id="new-description"
-              className="textarea"
-              rows={5}
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              onPaste={pasteImages}
-            />
-          </div>
-          {config.imageUploads ? (
+          {asksTitle ? (
+            <div className="field-group">
+              <label className="label" htmlFor="new-title">
+                {t('new.requestTitle')}
+              </label>
+              <input
+                id="new-title"
+                className="input"
+                required
+                maxLength={200}
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+              />
+            </div>
+          ) : null}
+          {mainFields.map(fieldControl)}
+          {asksDescription ? (
+            <div className="field-group">
+              <label className="label" htmlFor="new-description">
+                {t('new.description')}
+              </label>
+              <textarea
+                id="new-description"
+                className="textarea"
+                rows={5}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                onPaste={pasteImages}
+              />
+            </div>
+          ) : null}
+          {asksDescription && config.imageUploads ? (
             <div className="field-group">
               <span className="label">{t('new.images')}</span>
               {images.length > 0 ? (
@@ -191,6 +242,7 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
               </p>
             </div>
           ) : null}
+          {chosenType?.note ? <p className="form-note">{chosenType.note}</p> : null}
           {issues.length > 0 ? (
             <div className="error" role="alert">
               {issues.map((issue) => (
@@ -199,7 +251,7 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
             </div>
           ) : null}
           <div>
-            <button type="submit" className="button primary" disabled={busy || !title.trim()}>
+            <button type="submit" className="button primary" disabled={busy || (asksTitle && !title.trim())}>
               <Icon name="plus" size={15} />
               {t('new.create')}
             </button>
@@ -234,7 +286,7 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
             <select
               id="new-type"
               className="input"
-              value={type}
+              value={chosenType?.key ?? ''}
               onChange={(event) => setType(event.target.value)}
             >
               <option value="">{t('new.choose')}</option>
@@ -262,58 +314,101 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
               ))}
             </select>
           </div>
-          {board.settings.fields.map((field) => {
-            const id = `new-field-${field.key}`
-            const value = fields[field.key] ?? ''
-            const set = (next: string) => setFields({ ...fields, [field.key]: next })
-            const options =
-              field.kind === 'select'
-                ? (field.options ?? [])
-                : people.map((person) => ({ value: person.id, label: person.name }))
-            return (
-              <div className="field-group" key={field.key}>
-                <label className="label" htmlFor={id}>
-                  {field.label}
-                  {field.required ? ' *' : ''}
-                </label>
-                {field.kind === 'select' || field.kind === 'person' ? (
-                  <select
-                    id={id}
-                    className="input"
-                    required={field.required}
-                    value={value}
-                    onChange={(event) => set(event.target.value)}
-                  >
-                    <option value="">{t('new.choose')}</option>
-                    {options.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : field.kind === 'record' ? (
-                  <RecordInput
-                    id={id}
-                    boardId={board.id}
-                    field={field}
-                    value={value}
-                    onChange={(next) => setFields({ ...fields, ...next })}
-                  />
-                ) : (
-                  <input
-                    id={id}
-                    type={field.kind === 'date' ? 'date' : 'text'}
-                    className="input"
-                    required={field.required}
-                    value={value}
-                    onChange={(event) => set(event.target.value)}
-                  />
-                )}
-              </div>
-            )
-          })}
+          {sideFields.map(fieldControl)}
         </aside>
       </form>
     </>
+  )
+}
+
+function FieldControl({
+  id,
+  boardId,
+  field,
+  value,
+  attempts,
+  choices,
+  onChange,
+}: {
+  id: string
+  boardId: string
+  field: Field
+  value: string
+  attempts: number
+  choices: boolean
+  onChange: (values: Record<string, string>) => void
+}) {
+  const { t } = useI18n()
+  const { people } = useAppData()
+  const [attemptsBefore] = useState(attempts)
+  const set = (next: string) => onChange({ [field.key]: next })
+  if (field.kind === 'list') {
+    return <ListEditor id={id} field={field} value={value} attempts={attempts} onChange={set} />
+  }
+  const missing = attempts > attemptsBefore && Boolean(field.required) && !value
+  const errorId = `${id}-error`
+  const error = missing ? <FieldError id={errorId} text={t('field.required')} /> : null
+  const label = `${field.label}${field.required ? ' *' : ''}`
+  if (field.kind === 'select' && choices) {
+    return (
+      <fieldset className="field-group" aria-describedby={missing ? errorId : undefined}>
+        <legend className="label">{label}</legend>
+        <div className="board-options">
+          {(field.options ?? []).map((option, index) => (
+            <label key={option.value} className={`board-option ${value === option.value ? 'on' : ''}`}>
+              <input
+                id={index === 0 ? id : undefined}
+                type="radio"
+                name={id}
+                required={field.required}
+                checked={value === option.value}
+                onChange={() => set(option.value)}
+              />
+              <span className="radio" aria-hidden="true" />
+              {option.label}
+            </label>
+          ))}
+        </div>
+        {error}
+      </fieldset>
+    )
+  }
+  const shared = {
+    id,
+    className: 'input',
+    required: field.required,
+    value,
+    'aria-invalid': missing ? true : undefined,
+    'aria-describedby': missing ? errorId : undefined,
+  }
+  const options =
+    field.kind === 'select'
+      ? (field.options ?? [])
+      : people.map((person) => ({ value: person.id, label: person.name }))
+  return (
+    <div className="field-group">
+      <label className="label" htmlFor={id}>
+        {label}
+      </label>
+      {field.kind === 'select' || field.kind === 'person' ? (
+        <select {...shared} onChange={(event) => set(event.target.value)}>
+          <option value="">{t('new.choose')}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      ) : field.kind === 'record' ? (
+        <RecordInput id={id} boardId={boardId} field={field} value={value} onChange={onChange} />
+      ) : (
+        <input
+          {...shared}
+          type={field.kind === 'date' ? 'date' : 'text'}
+          onChange={(event) => set(event.target.value)}
+        />
+      )}
+      {error}
+    </div>
   )
 }

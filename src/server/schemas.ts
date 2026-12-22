@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { agentEndpointIssue } from '../agents/endpoint-guard.js'
+import { MAX_LIST_ITEMS } from '../domain/field-rules.js'
 import { RESOLUTIONS, STAGES, WRITE_METHODS } from '../domain/types.js'
 import { isSecretEnvName, SECRET_ENV_PREFIXES, type SecretEnvKind } from '../secret-env.js'
 import { headerNameIssue, writesTargetIssue } from '../writes/calls.js'
@@ -19,18 +20,69 @@ const recordSource = z.object({
 
 const stageLabel = z.object({ key: z.enum(STAGES), label: z.string().trim().min(1).max(40) })
 
+const fieldOptions = z
+  .array(z.object({ value: z.string().min(1).max(80), label: z.string().min(1).max(80) }))
+  .max(100)
+
+const listItems = z.number().int().min(1).max(MAX_LIST_ITEMS)
+
+const fieldList = z
+  .object({
+    columns: z
+      .array(
+        z.object({
+          key: slug,
+          label: z.string().min(1).max(80),
+          kind: z.enum(['text', 'email', 'select']),
+          options: fieldOptions.optional(),
+          required: z.boolean().optional(),
+          guide: z
+            .object({
+              label: z.string().trim().min(1).max(80),
+              values: z.record(z.string(), z.string().max(120)),
+            })
+            .optional(),
+        }),
+      )
+      .min(1)
+      .max(8),
+    itemLabel: z.string().trim().min(1).max(40).optional(),
+    min: listItems.optional(),
+    max: listItems.optional(),
+  })
+  .superRefine((list, ctx) => {
+    if ((list.min ?? 1) > (list.max ?? MAX_LIST_ITEMS)) {
+      ctx.addIssue({ code: 'custom', path: ['min'], message: 'must not be larger than max' })
+    }
+    const keys = new Set<string>()
+    for (const [index, column] of list.columns.entries()) {
+      if (keys.has(column.key)) {
+        ctx.addIssue({ code: 'custom', path: ['columns', index, 'key'], message: 'duplicate column key' })
+      }
+      keys.add(column.key)
+      if (column.kind === 'select' && !column.options?.length) {
+        ctx.addIssue({ code: 'custom', path: ['columns', index, 'options'], message: 'select needs options' })
+      }
+      const guided = Object.keys(column.guide?.values ?? {})
+      const known = column.kind === 'select' ? (column.options ?? []) : []
+      if (column.guide && !guided.every((value) => known.some((option) => option.value === value))) {
+        ctx.addIssue({ code: 'custom', path: ['columns', index, 'guide'], message: 'unknown option' })
+      }
+    }
+  })
+
 const fieldDefinition = z.object({
   key: slug,
   label: z.string().min(1).max(80),
-  kind: z.enum(['select', 'text', 'file', 'person', 'date', 'record']),
-  options: z
-    .array(z.object({ value: z.string().min(1).max(80), label: z.string().min(1).max(80) }))
-    .max(100)
-    .optional(),
+  kind: z.enum(['select', 'text', 'file', 'person', 'date', 'record', 'list']),
+  options: fieldOptions.optional(),
   required: z.boolean().optional(),
   groupable: z.boolean().optional(),
   wakesAgent: z.boolean().optional(),
   source: recordSource.optional(),
+  types: z.array(slug).max(30).optional(),
+  when: z.object({ field: slug, values: z.array(z.string().min(1).max(80)).min(1).max(100) }).optional(),
+  list: fieldList.optional(),
 })
 
 const requestType = z.object({
@@ -38,6 +90,9 @@ const requestType = z.object({
   label: z.string().min(1).max(60),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   ownerId: z.string().min(1).max(120).optional(),
+  fixedTitle: z.string().trim().min(1).max(200).optional(),
+  note: z.string().trim().min(1).max(300).optional(),
+  hideDescription: z.boolean().optional(),
 })
 
 const triageQuestion = z.object({
@@ -258,6 +313,30 @@ export const boardSettingsSchema = z
           message: 'only select fields group',
         })
       }
+      if ((field.kind === 'list') !== (field.list !== undefined)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['fields', index, 'list'],
+          message: 'a list field, and only a list field, needs columns',
+        })
+      }
+      if (field.when) {
+        const { when } = field
+        const control = settings.fields.find((candidate) => candidate.key === when.field)
+        if (control?.kind !== 'select' || control.when || control.key === field.key) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['fields', index, 'when', 'field'],
+            message: `must be another select field without a condition: ${when.field}`,
+          })
+        } else if (!when.values.every((value) => control.options?.some((option) => option.value === value))) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['fields', index, 'when', 'values'],
+            message: 'unknown option',
+          })
+        }
+      }
     }
     for (const [index, field] of settings.fields.entries()) {
       if (field.kind !== 'record') continue
@@ -332,6 +411,12 @@ export const boardSettingsSchema = z
             path: ['intakes', index, 'fields', fieldKey],
             message: 'unknown field',
           })
+        } else if (settings.fields.find((field) => field.key === fieldKey)?.kind === 'list') {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['intakes', index, 'fields', fieldKey],
+            message: 'an intake does not fill a list field',
+          })
         }
       }
       if (entry.type && !typeKeys.has(entry.type)) {
@@ -354,11 +439,11 @@ export const boardPatchSchema = z.object({
 })
 
 const priority = z.enum(['high', 'medium', 'low'])
-const fieldValues = z.record(z.string(), z.string().max(2000))
+const fieldValues = z.record(z.string(), z.string().max(40_000))
 
 export const createRequestSchema = z.object({
   boardId: z.string().min(1),
-  title: z.string().trim().min(1).max(200),
+  title: z.string().trim().min(1).max(200).optional(),
   summary: z.string().max(500).optional(),
   description: z.string().max(10000).optional(),
   type: z.string().optional(),

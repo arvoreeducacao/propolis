@@ -5,7 +5,7 @@ import { getPerson, upsertSlackPerson } from '../domain/people.js'
 import { getRequest, listRequests } from '../domain/requests.js'
 import type { PostInput, SlackApi, SlackView } from './api.js'
 import { messagesFor } from './messages.js'
-import { BOARD_ACTION, createShortcuts, MODAL_CALLBACK, type ViewState } from './shortcuts.js'
+import { BOARD_ACTION, createShortcuts, formBoards, MODAL_CALLBACK, type ViewState } from './shortcuts.js'
 
 type Block = {
   block_id?: string
@@ -125,6 +125,60 @@ describe('slack shortcuts', () => {
     expect(blocks[2]?.optional).toBe(false)
     expect(blocks[4]?.element?.type).toBe('users_select')
     expect(JSON.parse(view?.private_metadata as string)).toEqual({ boardId: 'tech' })
+  })
+
+  it('keeps lists, conditional fields and the types that need them out of the modal', async () => {
+    const guests = {
+      key: 'guests',
+      label: 'Guests',
+      kind: 'list',
+      required: true,
+      types: ['access'],
+      list: { columns: [{ key: 'name', label: 'Name', kind: 'text' }] },
+    }
+    const access = { key: 'access', label: 'Access', color: '#4C956C' }
+    const where = { key: 'where', label: 'Where', kind: 'text', when: { field: 'product', values: ['web'] } }
+    updateBoard('tech', {
+      settings: {
+        ...settings,
+        types: [...settings.types, access],
+        fields: [...settings.fields, guests, where],
+      } as never,
+    })
+    const { shortcuts, opened } = setup()
+    await shortcuts.openGlobal({ triggerId: 'trigger-1' })
+    const blocks = blocksOf(opened[0])
+    expect(blocks.map((block) => block.block_id)).not.toContain('field:guests')
+    expect(blocks.map((block) => block.block_id)).not.toContain('field:where')
+    expect(blocks[1]?.element?.options?.map((item) => item.value)).toEqual(['bug', 'question'])
+    const result = await shortcuts.submit({
+      userId: 'U0000000002',
+      view: submitted(opened[0] as SlackView, {
+        title: { value: { value: 'Access please' } },
+        type: { value: { selected_option: { value: 'access' } } },
+        'field:product': { value: { selected_option: { value: 'web' } } },
+      }),
+    })
+    expect(result.errors).toBeUndefined()
+    expect(result.request?.type).toBeUndefined()
+  })
+
+  it('leaves out a board that requires a list from everyone', async () => {
+    updateBoard('tech', {
+      settings: {
+        ...settings,
+        fields: [
+          {
+            key: 'guests',
+            label: 'Guests',
+            kind: 'list',
+            required: true,
+            list: { columns: [{ key: 'name', label: 'Name', kind: 'text' }] },
+          },
+        ],
+      } as never,
+    })
+    expect(formBoards()).toEqual([])
   })
 
   it('adds a board choice when more than one board takes the form, and skips boards without it', async () => {

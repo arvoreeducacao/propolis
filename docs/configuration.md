@@ -257,7 +257,7 @@ Bot scopes for this: `files:read` and `files:write`, on top of the scopes in the
 
 ## New request from Slack
 
-Two Slack shortcuts open the board form in a modal: title, type, the board's fields and description. Boards with `inputs.form` set to `false` do not show up; with more than one board the modal starts with a board choice and redraws for the chosen board. File fields stay on the web form.
+Two Slack shortcuts open the board form in a modal: title, type, the board's fields and description. Boards with `inputs.form` set to `false` do not show up; with more than one board the modal starts with a board choice and redraws for the chosen board. File fields, lists and [fields of one request type](#a-form-for-one-request-type) stay on the web form.
 
 - Global shortcut, callback ID `propolis_new_request`: opens an empty form.
 - Slash command `/pedido`: opens the form of the board whose channel it was typed in (the first board elsewhere), with the command text as title. Declare it on the main app only.
@@ -337,6 +337,89 @@ This gives a board a decision queue: the agent sets a list field to "Waiting for
 ```
 
 Anyone who can open the board can change a field. When only some people may decide, name them in the instructions of the agent, which sees the id of the person.
+
+## A form for one request type
+
+By default a field shows for every request type. Three settings give a type its own form. Set them on the Configure screen, in **Request types** and **Fields**, or through the API.
+
+```json
+{
+  "types": [
+    {
+      "key": "guest_access",
+      "label": "Guest access",
+      "color": "#4C956C",
+      "fixedTitle": "Guest access: {requester}",
+      "note": "The team tells you when the access is ready.",
+      "hideDescription": true
+    },
+    { "key": "question", "label": "Question", "color": "#6E8FA8" }
+  ],
+  "fields": [
+    {
+      "key": "action",
+      "label": "What to do",
+      "kind": "select",
+      "required": true,
+      "types": ["guest_access"],
+      "options": [
+        { "value": "add", "label": "Give access" },
+        { "value": "remove", "label": "Remove access" }
+      ]
+    },
+    {
+      "key": "guests",
+      "label": "Guests",
+      "kind": "list",
+      "required": true,
+      "types": ["guest_access"],
+      "when": { "field": "action", "values": ["add"] },
+      "list": {
+        "itemLabel": "Guest",
+        "min": 1,
+        "max": 5,
+        "columns": [
+          { "key": "name", "label": "Full name", "kind": "text", "required": true },
+          { "key": "email", "label": "Email", "kind": "email", "required": true }
+        ]
+      }
+    }
+  ]
+}
+```
+
+- `types` on a field names the request types that show it. Without `types`, the field shows for all of them.
+- `when` shows a field only after a choice in a select field of the same board. That select field cannot have a `when` of its own.
+- A field that does not show is never required, and the API refuses a value for it.
+- `fixedTitle` replaces the title that people write. `{requester}` becomes the name of who opened the request.
+- `note` is a sentence above the button of the form. `hideDescription` leaves out the description and the images.
+
+A field of kind `list` holds up to 20 items with the same columns: `text`, `email` or `select`. On the request each item is a row, with a button that copies one row or all of them to a spreadsheet. The value is a JSON array of objects, sent as text:
+
+```json
+{ "fields": { "guests": "[{\"name\":\"Ana Silva\",\"email\":\"ana@example.com\"}]" } }
+```
+
+A select column can have a `guide`: a second column that tells the board team what to do with each answer.
+
+```json
+{
+  "key": "size",
+  "label": "Group size",
+  "kind": "select",
+  "options": [
+    { "value": "small", "label": "Up to 10" },
+    { "value": "large", "label": "More than 10" }
+  ],
+  "guide": { "label": "Suggested room", "values": { "small": "Room A", "large": "Auditorium" } }
+}
+```
+
+The guide shows only to who attends the board, on the request page and in the copied rows. The requester does not get it from the API, and it never goes to Slack.
+
+**Slack and lists.** The request card in Slack shows how many items a list has, never what is in them. The form that opens inside Slack has no list, no field with `types` and no field with `when`. It leaves out the request types that require one of them, so people open those on the board. To keep personal data out of Slack, use a list for it with `fixedTitle` and `hideDescription`: the title and the description do go to the direct message of the owner. The text of a reply also goes there when `notifyOwnerOnReply` is on.
+
+An intake token cannot fill a list field.
 
 ## A field that points to a record of another system
 

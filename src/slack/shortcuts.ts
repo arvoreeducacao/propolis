@@ -1,7 +1,7 @@
 import { isRestricted } from '../domain/access.js'
 import { getBoard, listBoards } from '../domain/boards.js'
 import { createRequest } from '../domain/requests.js'
-import type { Board, Request } from '../domain/types.js'
+import type { Board, FieldDefinition, Request, RequestType } from '../domain/types.js'
 import type { SlackApi, SlackView } from './api.js'
 import type { Messages } from './messages.js'
 import { titleFromText } from './text.js'
@@ -69,8 +69,22 @@ function option(value: string, label: string) {
   return { text: plain(label, 75), value: value.slice(0, 150) }
 }
 
+function fitsModal(field: FieldDefinition): boolean {
+  return field.kind !== 'list' && !field.types && !field.when
+}
+
+function missesInModal(board: Board): FieldDefinition[] {
+  return board.settings.fields.filter((field) => field.required && !fitsModal(field))
+}
+
+function modalTypes(board: Board): RequestType[] {
+  const missing = missesInModal(board)
+  return board.settings.types.filter((type) => !missing.some((field) => field.types?.includes(type.key)))
+}
+
 function takesShortcuts(board: Board): boolean {
-  return board.settings.inputs.form !== false && !isRestricted(board)
+  const blocked = missesInModal(board).some((field) => !field.types)
+  return board.settings.inputs.form !== false && !isRestricted(board) && !blocked
 }
 
 export function formBoards(): Board[] {
@@ -135,7 +149,8 @@ export function buildModal(input: {
     },
   })
 
-  if (board.settings.types.length > 0) {
+  const types = modalTypes(board)
+  if (types.length > 0) {
     blocks.push({
       type: 'input',
       block_id: 'type',
@@ -145,12 +160,12 @@ export function buildModal(input: {
         type: 'static_select',
         action_id: VALUE,
         placeholder: plain(messages.form.choose, 150),
-        options: board.settings.types.slice(0, MAX_OPTIONS).map((type) => option(type.key, type.label)),
+        options: types.slice(0, MAX_OPTIONS).map((type) => option(type.key, type.label)),
       },
     })
   }
 
-  for (const field of board.settings.fields) {
+  for (const field of board.settings.fields.filter(fitsModal)) {
     const base = {
       type: 'input',
       block_id: `field:${field.key}`,
@@ -298,7 +313,7 @@ export function createShortcuts(deps: ShortcutDeps) {
 
     const type = read(values, 'type')?.selected_option?.value ?? undefined
     const fields: Record<string, string> = {}
-    for (const field of board.settings.fields) {
+    for (const field of board.settings.fields.filter(fitsModal)) {
       const blockId = `field:${field.key}`
       const value = read(values, blockId)
       let stored = ''
@@ -317,7 +332,7 @@ export function createShortcuts(deps: ShortcutDeps) {
       boardId: board.id,
       title,
       description: textOf(read(values, 'description')),
-      type: type && board.settings.types.some((candidate) => candidate.key === type) ? type : undefined,
+      type: modalTypes(board).find((candidate) => candidate.key === type)?.key,
       fields,
       requesterId,
       origin: 'slack',

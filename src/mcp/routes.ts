@@ -62,6 +62,9 @@ async function runAsync(operation: () => Promise<Record<string, unknown>>): Prom
   }
 }
 
+const FIELD_VALUES =
+  'Custom field values by field key. A list field takes a JSON array of objects, by column key, as text'
+
 export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
   const server = new McpServer({ name: 'propolis', version: '0.1.0' })
   server.registerTool(
@@ -74,7 +77,7 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
         title: z.string().min(1).max(300).describe('Short title'),
         description: z.string().max(20000).optional().describe('What is needed, in plain text'),
         type: z.string().optional().describe('Request type key defined by the board'),
-        fields: z.record(z.string(), z.string()).optional().describe('Custom field values by field key'),
+        fields: z.record(z.string(), z.string()).optional().describe(FIELD_VALUES),
         requester_slack_id: z.string().optional().describe('Slack user id of the person who asked'),
       },
     },
@@ -224,7 +227,7 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
         title: z.string().optional().describe('Short title for the request, up to 80 characters'),
         type: z.string().optional().describe('Request type key defined by the board'),
         priority: z.enum(['high', 'medium', 'low']).optional().describe('Priority'),
-        fields: z.record(z.string(), z.string()).optional().describe('Custom field values by field key'),
+        fields: z.record(z.string(), z.string()).optional().describe(FIELD_VALUES),
       },
     },
     (input) => run(() => classifyRequestTool(token, input, actor)),
