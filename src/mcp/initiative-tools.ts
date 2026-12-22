@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
+import type { ApiToken } from '../domain/api-tokens.js'
 import {
   addChecklistItem,
   addStream,
@@ -39,7 +40,7 @@ import {
   upsertEmailPerson,
 } from '../domain/people.js'
 import { getRequest } from '../domain/requests.js'
-import { type Actor, ToolError } from './tools.js'
+import { type Actor, canAccessBoard, ToolError } from './tools.js'
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean }
 
@@ -124,7 +125,7 @@ function taskSummary(task: InitiativeTask) {
   }
 }
 
-function taskDetail(task: InitiativeTask) {
+function taskDetail(token: ApiToken, task: InitiativeTask) {
   return {
     ...taskSummary(task),
     description: task.description,
@@ -135,7 +136,8 @@ function taskDetail(task: InitiativeTask) {
     links: task.links,
     requests: task.requestIds.map((id) => {
       const request = getRequest(id)
-      return request ? { id, title: request.title, stage: request.stage } : { id, missing: true }
+      if (!request || !canAccessBoard(token, request.boardId)) return { id, missing: true }
+      return { id, title: request.title, stage: request.stage }
     }),
     history: listTaskEvents(task.id).map((event) => ({
       kind: event.kind,
@@ -180,7 +182,7 @@ const taskArg = z
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const personArg = z.string().describe('Email, Slack user id, person id or "me"')
 
-export function registerInitiativeTools(server: McpServer, actor: Actor | undefined): void {
+export function registerInitiativeTools(server: McpServer, token: ApiToken, actor: Actor | undefined): void {
   const by = { actorId: actor?.personId, origin: 'agent' as const }
 
   server.registerTool(
@@ -320,7 +322,7 @@ export function registerInitiativeTools(server: McpServer, actor: Actor | undefi
         'Read one initiative task with description, dependencies, cautions, checklist, links, linked requests and history.',
       inputSchema: { initiative: initiativeArg, task: taskArg },
     },
-    (input) => run(() => taskDetail(requireTask(input.initiative, input.task))),
+    (input) => run(() => taskDetail(token, requireTask(input.initiative, input.task))),
   )
 
   server.registerTool(
@@ -460,7 +462,9 @@ export function registerInitiativeTools(server: McpServer, actor: Actor | undefi
         let task = requireTask(input.initiative, input.task)
         if (input.request) {
           const request = getRequest(input.request.toUpperCase()) ?? getRequest(input.request)
-          if (!request) throw new ToolError(`request not found: ${input.request}`)
+          if (!request || !canAccessBoard(token, request.boardId)) {
+            throw new ToolError(`request not found: ${input.request}`)
+          }
           task = linkRequest(task.id, request.id, by)
         }
         if (input.url) {
@@ -468,7 +472,7 @@ export function registerInitiativeTools(server: McpServer, actor: Actor | undefi
             ? updateTask(task.id, { pullRequestUrl: input.url }, by)
             : addTaskLink(task.id, { url: input.url, title: input.title ?? '' }, by)
         }
-        return taskDetail(task)
+        return taskDetail(token, task)
       }),
   )
 
@@ -499,7 +503,7 @@ export function registerInitiativeTools(server: McpServer, actor: Actor | undefi
           task = addChecklistItem(task.id, String(input.item), by)
           index = task.checklist.length - 1
         }
-        return taskDetail(setChecklistItem(task.id, index, done, by))
+        return taskDetail(token, setChecklistItem(task.id, index, done, by))
       }),
   )
 

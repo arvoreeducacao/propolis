@@ -143,6 +143,24 @@ describe('slack shortcuts', () => {
     expect(board?.element?.options?.map((item) => item.value)).toEqual(['tech', 'it'])
   })
 
+  it('keeps a restricted board out of the shortcut, even when a modal names it', async () => {
+    createBoard({
+      id: 'people',
+      name: 'People',
+      prefix: 'GEN-',
+      settings: { ...settings, fields: [], access: { members: ['slack:U1'] } } as never,
+    })
+    const { shortcuts, opened } = setup()
+    await shortcuts.openGlobal({ triggerId: 'trigger-1' })
+    expect(blockIds(opened[0])).not.toContain('board')
+    const result = await shortcuts.submit({
+      userId: 'U2',
+      view: { private_metadata: JSON.stringify({ boardId: 'people' }), state: { values: {} } },
+    })
+    expect(result.request).toBeUndefined()
+    expect(result.errors).toBeDefined()
+  })
+
   it('opens the form of the board of the channel where the command was typed, with the text as title', async () => {
     createBoard({
       id: 'it',

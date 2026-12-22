@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openTestDatabase } from '../db/test-database.js'
-import { createBoard } from '../domain/boards.js'
+import { createBoard, defaultSettings } from '../domain/boards.js'
 import { createInitiative, createTask } from '../domain/initiatives.js'
 import { createSession, upsertEmailPerson, upsertNamedPerson, upsertSlackPerson } from '../domain/people.js'
-import { changeStage, createRequest } from '../domain/requests.js'
+import { addMessage, changeStage, createRequest } from '../domain/requests.js'
 import { colmeiaRoutes } from './colmeia.js'
 
 const KEY = 'test-colmeia-key'
@@ -127,5 +127,98 @@ describe('colmeia work route', () => {
       requests: unknown[]
     }
     expect(empty).toEqual({ tasks: [], requests: [] })
+  })
+
+  it('leaves out requests of a restricted board', async () => {
+    const ana = upsertEmailPerson({ email: 'ana@example.com', name: 'Ana Silva' })
+    createBoard({
+      id: 'people',
+      name: 'People',
+      prefix: 'GEN-',
+      settings: { ...defaultSettings(), access: { members: [ana.id] } },
+    })
+    const closed = createRequest({
+      boardId: 'people',
+      title: 'Private matter',
+      requesterId: ana.id,
+      ownerId: ana.id,
+    })
+    changeStage({ requestId: closed.id, stage: 'done', resolution: 'resolved' })
+    const body = (await (await work(`email=ana@example.com&from=${today}&to=${today}`)).json()) as {
+      requests: unknown[]
+    }
+    expect(body.requests).toEqual([])
+  })
+})
+
+describe('colmeia own requests route', () => {
+  const own = (query: string, key = KEY) =>
+    colmeiaRoutes().request(`/requests?${query}`, { headers: { 'x-api-key': key } })
+
+  beforeEach(() => {
+    openTestDatabase()
+    process.env.COLMEIA_API_KEY = KEY
+  })
+
+  afterEach(() => {
+    delete process.env.COLMEIA_API_KEY
+  })
+
+  it('answers 401 without the key, 400 for a bad query and 404 for an unknown board', async () => {
+    expect((await own('email=ana@example.com&board=people', 'wrong')).status).toBe(401)
+    expect((await own('email=nobody&board=people')).status).toBe(400)
+    expect((await own('email=ana@example.com')).status).toBe(400)
+    expect((await own('email=ana@example.com&board=people')).status).toBe(404)
+  })
+
+  it('lists only the open requests the person asked for on that board', async () => {
+    const ana = upsertEmailPerson({ email: 'ana@example.com', name: 'Ana Silva' })
+    const bruno = upsertEmailPerson({ email: 'bruno@example.com', name: 'Bruno Costa' })
+    createBoard({
+      id: 'people',
+      name: 'People',
+      prefix: 'GEN-',
+      settings: {
+        ...defaultSettings(),
+        access: { members: [bruno.id] },
+        stages: [
+          { key: 'new', label: 'Received' },
+          { key: 'investigating', label: 'Under review' },
+          { key: 'doing', label: 'In progress' },
+          { key: 'waiting_requester', label: 'Waiting on you' },
+          { key: 'done', label: 'Done' },
+        ],
+      },
+    })
+    createBoard({ id: 'tech', name: 'Tech', prefix: 'REQ-' })
+    const ask = (boardId: string, title: string, requesterId: string) =>
+      createRequest({ boardId, title, requesterId })
+    const waiting = ask('people', 'Access for my family', ana.id)
+    addMessage({
+      requestId: waiting.id,
+      text: 'Who will use it?',
+      voice: 'team',
+      actorId: bruno.id,
+      origin: 'board',
+    })
+    changeStage({ requestId: waiting.id, stage: 'waiting_requester', actorId: bruno.id })
+    ask('people', 'Not hers', bruno.id)
+    ask('tech', 'Another board', ana.id)
+    changeStage({ requestId: ask('people', 'Closed', ana.id).id, stage: 'done' })
+
+    const response = await own('email=Ana@Example.com&board=people')
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as { requests: Record<string, unknown>[] }
+    expect(body.requests).toEqual([
+      {
+        id: waiting.id,
+        title: 'Access for my family',
+        stage: 'waiting_requester',
+        stageLabel: 'Waiting on you',
+        waitingOnYou: true,
+        createdAt: expect.any(String),
+        updatedAt: expect.any(String),
+      },
+    ])
   })
 })

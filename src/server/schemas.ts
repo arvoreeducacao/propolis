@@ -180,8 +180,11 @@ const rules = z.object({
   reminders: z.array(reminder).max(20).optional(),
 })
 
+const access = z.object({ members: z.array(z.string().min(1).max(120)).min(1).max(100) })
+
 export const boardSettingsSchema = z
   .object({
+    access: access.optional(),
     inputs: z.object({
       slackChannelId: z.string().max(40).optional(),
       slackDirectMessages: z.boolean().optional(),
@@ -212,6 +215,31 @@ export const boardSettingsSchema = z
     rules,
   })
   .superRefine((settings, ctx) => {
+    if (settings.access) {
+      const members = new Set(settings.access.members)
+      const attendants: [string, (string | number)[]][] = [
+        ...settings.rotation.map((member, index): [string, (string | number)[]] => [
+          member.personId,
+          ['rotation', index, 'personId'],
+        ]),
+        ...settings.types.flatMap((type, index): [string, (string | number)[]][] =>
+          type.ownerId ? [[type.ownerId, ['types', index, 'ownerId']]] : [],
+        ),
+        ...(settings.rules.operators ?? []).map((personId, index): [string, (string | number)[]] => [
+          personId,
+          ['rules', 'operators', index],
+        ]),
+      ]
+      for (const [personId, path] of attendants) {
+        if (!members.has(personId)) {
+          ctx.addIssue({
+            code: 'custom',
+            path,
+            message: `not a member of this restricted board: ${personId}`,
+          })
+        }
+      }
+    }
     const fieldKeys = new Set<string>()
     for (const [index, field] of settings.fields.entries()) {
       if (fieldKeys.has(field.key)) {

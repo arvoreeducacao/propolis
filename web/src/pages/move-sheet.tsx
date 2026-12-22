@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, type Board, type Request } from '../api.js'
+import { api, type BoardWithCount, type Request } from '../api.js'
 import { agentPicture } from '../agent.js'
 import { AgentAvatar, Sheet } from '../components/ui.js'
 import { useAppData } from '../data.js'
@@ -10,7 +10,10 @@ export function MoveSheet({ request, onClose }: { request: Request; onClose: () 
   const { t } = useI18n()
   const { boards, reloadBoards } = useAppData()
   const { navigate } = useRouter()
-  const options: Board[] = (boards?.boards ?? []).filter((board) => board.id !== request.boardId)
+  const options: BoardWithCount[] = (boards?.boards ?? []).filter(
+    (board) => board.canManage && board.id !== request.boardId,
+  )
+  const leavesRestricted = boards?.boards.some((board) => board.id === request.boardId && board.restricted)
   const [target, setTarget] = useState(options[0]?.id ?? '')
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -94,6 +97,9 @@ export function MoveSheet({ request, onClose }: { request: Request; onClose: () 
           </div>
           {targetBoard ? (
             <div className="preview">{t('move.preview', { board: targetBoard.name, id: request.id })}</div>
+          ) : null}
+          {targetBoard && !targetBoard.restricted && leavesRestricted ? (
+            <p className="form-hint warn">{t('move.opens', { board: targetBoard.name })}</p>
           ) : null}
           {failed ? (
             <p className="error" role="alert">

@@ -66,11 +66,13 @@ export function TokensSheet({
           onChange={(event) => setScope(event.target.value)}
         >
           <option value="">{t('tokens.anyBoard')}</option>
-          {boards?.boards.map((board) => (
-            <option key={board.id} value={board.id}>
-              {board.name}
-            </option>
-          ))}
+          {(boards?.boards ?? [])
+            .filter((board) => board.canManage)
+            .map((board) => (
+              <option key={board.id} value={board.id}>
+                {board.name}
+              </option>
+            ))}
         </select>
       </div>
       <div>

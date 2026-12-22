@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AuthEnv } from '../auth/session.js'
+import { readsRequest } from '../domain/access.js'
 import {
   addChecklistItem,
   addStream,
@@ -155,9 +156,9 @@ function failure(error: unknown): { body: { error: string; issues?: string[] }; 
   throw error
 }
 
-export function requestSummary(id: string) {
+export function requestSummary(id: string, personId: string) {
   const request = getRequest(id)
-  if (!request) return { id, missing: true as const }
+  if (!request || !readsRequest(request, personId)) return { id, missing: true as const }
   return {
     id: request.id,
     boardId: request.boardId,
@@ -268,7 +269,7 @@ export function initiativeRoutes(): Hono<AuthEnv> {
       initiative,
       streams: listStreams(initiative.id),
       events: listTaskEvents(task.id),
-      requests: task.requestIds.map(requestSummary),
+      requests: task.requestIds.map((id) => requestSummary(id, c.get('person').id)),
     })
   })
 
@@ -345,7 +346,7 @@ export function initiativeRoutes(): Hono<AuthEnv> {
     const parsed = parse(requestLinkSchema, body)
     if (!parsed.ok) return { error: 'invalid_request', issues: parsed.issues }
     const request = getRequest(parsed.data.requestId.toUpperCase()) ?? getRequest(parsed.data.requestId)
-    if (!request) return { error: 'request_not_found' }
+    if (!request || !readsRequest(request, personId)) return { error: 'request_not_found' }
     return linkRequest(task.id, request.id, actor(personId))
   })
 

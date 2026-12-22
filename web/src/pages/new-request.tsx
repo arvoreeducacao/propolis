@@ -114,6 +114,15 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
       <form className="page form-page new-request" onSubmit={submit}>
         <div className="new-request-main">
           <h1 className="page-title">{t('new.title')}</h1>
+          {board.restricted ? (
+            <div className="restricted-note">
+              <Icon name="lock" size={15} />
+              <div>
+                <b>{t('new.restricted', { board: board.name })}</b>
+                {board.description ? <p>{board.description}</p> : null}
+              </div>
+            </div>
+          ) : null}
           <div className="field-group">
             <label className="label" htmlFor="new-title">
               {t('new.requestTitle')}

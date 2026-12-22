@@ -1,4 +1,5 @@
 import { replyRuleIssue } from '../agents/reply-rules.js'
+import { managesBoard, visibilityOf } from '../domain/access.js'
 import type { ApiToken } from '../domain/api-tokens.js'
 import {
   type Approval,
@@ -51,8 +52,21 @@ export function resolveBoard(token: ApiToken, reference: string): Board {
   return board
 }
 
+export function canAccessBoard(token: ApiToken, boardId: string): boolean {
+  if (token.boardId) return token.boardId === boardId
+  const board = getBoard(boardId)
+  return !board || managesBoard(board, token.personId)
+}
+
 export function assertBoardAllowed(token: ApiToken, boardId: string): void {
-  if (token.boardId && token.boardId !== boardId) throw new ToolError('this token cannot access that board')
+  if (!canAccessBoard(token, boardId)) throw new ToolError('this token cannot access that board')
+}
+
+function assertOwnerAllowed(request: Request, personId: string): void {
+  const board = getBoard(request.boardId)
+  if (board && !managesBoard(board, personId)) {
+    throw new ToolError(`${personId} is not a member of the restricted board ${board.id}`)
+  }
 }
 
 export function requireRequest(token: ApiToken, id: string): Request {
@@ -296,6 +310,7 @@ export function updateStatusTool(
 ): Record<string, unknown> {
   const request = requireRequest(token, input.id)
   if (input.resolution && input.stage !== 'done') throw new ToolError('resolution only applies to stage done')
+  if (input.owner) assertOwnerAllowed(request, ownerId(input.owner))
   if (input.owner) assignOwner({ requestId: request.id, ownerId: ownerId(input.owner), origin: 'api' })
   const updated = changeStage({
     requestId: request.id,
@@ -325,6 +340,7 @@ export function listRequestsTool(
     boardId,
     stage: input.stage,
     open: input.open,
+    visibleTo: token.boardId ? undefined : { hiddenBoardIds: visibilityOf(token.personId).hiddenBoardIds },
     limit: Math.min(input.limit ?? 25, 100),
   })
   return { count: requests.length, requests: requests.map(summarize) }
@@ -350,9 +366,9 @@ export function assignRequestTool(
   input: { id: string; owner_slack_id: string },
 ): Record<string, unknown> {
   const request = requireRequest(token, input.id)
-  return summarize(
-    assignOwner({ requestId: request.id, ownerId: ownerId(input.owner_slack_id), origin: 'api' }),
-  )
+  const nextOwnerId = ownerId(input.owner_slack_id)
+  assertOwnerAllowed(request, nextOwnerId)
+  return summarize(assignOwner({ requestId: request.id, ownerId: nextOwnerId, origin: 'api' }))
 }
 
 export interface Actor {
@@ -404,6 +420,7 @@ export function startWorkTool(
   if (request.ownerId && request.ownerId !== person.personId) {
     throw new ToolError(`request ${request.id} is owned by someone else (${request.ownerId})`)
   }
+  assertOwnerAllowed(request, person.personId)
   assignOwner({ requestId: request.id, ownerId: person.personId, actorId: person.personId, origin: 'api' })
   const updated =
     request.stage === 'done'

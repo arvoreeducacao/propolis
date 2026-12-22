@@ -5,6 +5,7 @@ export interface ApiToken {
   id: string
   name: string
   boardId?: string
+  personId?: string
   createdAt: string
   revokedAt?: string
 }

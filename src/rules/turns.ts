@@ -1,4 +1,5 @@
 import { database } from '../db/database.js'
+import { visibilityOf } from '../domain/access.js'
 import { getBoard } from '../domain/boards.js'
 import { listRequests } from '../domain/requests.js'
 import type { Request } from '../domain/types.js'
@@ -149,7 +150,8 @@ function closesOn(request: Request, now: Date): string | undefined {
 }
 
 export function mineTurns(personId: string, now: Date = new Date()): MineTurns {
-  const owned = listRequests({ ownerId: personId, open: true, limit: 10_000 })
+  const visibleTo = visibilityOf(personId)
+  const owned = listRequests({ ownerId: personId, open: true, visibleTo, limit: 10_000 })
   const asked = listRequests({ requesterId: personId, open: true, limit: 10_000 }).filter(
     (request) => request.ownerId !== personId,
   )

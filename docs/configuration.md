@@ -19,7 +19,7 @@ Própolis reads its configuration from environment variables.
 | `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`                      | for Slack          | Bot token and Socket Mode app token.                                                             |
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_TEAM_ID` | for Slack sign-in  | OAuth app for signing in with Slack.                                                             |
 | `MCP_SERVICE_TOKENS` | no | Comma list of shared tokens for `/mcp`. With one, the header `X-Propolis-Actor-Email` says which person acts. |
-| `COLMEIA_API_KEY` | no | Key for the read-only `GET /internal/colmeia/users` route, sent in the `x-api-key` header. It lists the people who ever signed in. Empty: the route answers 401. |
+| `COLMEIA_API_KEY` | no | Key for the read-only `/internal/colmeia` routes, sent in the `x-api-key` header. `users` lists the people who ever signed in, `work` lists what a person finished in a period, without restricted boards, and `requests` lists the open requests a person asked for on one board. Empty: the routes answer 401. |
 | `AGENT_SIGNATURE_HEADER_PREFIX`                           | no                 | Header prefix of the first webhook format, default `x-agent`. Standard Webhooks need no setting. |
 | `AGENT_ALLOWED_HOSTS`                                     | no                 | Comma list of the only hosts a board agent may call. See [Agent endpoint](#agent-endpoint).      |
 | `AGENT_TRIAGE_URL`, `AGENT_TRIAGE_API_KEY`                | for triage         | Base URL and key of the API the triage classifiers call. See [Screening messages before the agent](#screening-messages-before-the-agent). |
@@ -59,6 +59,22 @@ Every board has the same five stages, because the rules, the reminders and the a
 ```
 
 The list has the five stages once each. `new` stays first and `done` stays last. The names appear on the board, on the request, in the list of the person and in the nudges. The agent gets both the key and the name, and keeps using the key in its tools. Without `stages`, the board uses the default names, in the language of the person.
+
+## Restricted boards
+
+Everyone who signs in reads and changes every board. A board that takes private matters can name who attends it:
+
+```json
+{ "access": { "members": ["slack:U0123456789", "slack:U9876543210"] } }
+```
+
+- **Members** see every request, and only they change the settings, the members and the tokens of the board. The people of the rotation, the owners of the types and the operators must be members, and only a member can own a request.
+- **Anyone else** can still open a request through the form, and then sees and answers only their own requests. They do not see internal notes, handoffs, the work of the agent, the members or the settings, and they cannot change the stage, the owner or the fields.
+- **MCP** opens the board to a token issued for that board and to a member who signed in. A token for every board and a service token stay out, even when the service token names a member in the actor header, because that header is not proof of who is asking.
+- **Slack shortcuts** do not offer a restricted board. If the board has a Slack channel, its cards go to that channel, so everyone in the channel reads them: use a private one.
+- **Moving** a request out to an open board shows it to everyone, and the board says so before the move. A request moved in leaves the closed original where it was, and whoever could read it still can.
+
+A board is restricted only when it is created, through `BOOTSTRAP_FILE`. The settings page changes the members, but never opens a restricted board and never closes an open one, so nobody loses a board by mistake.
 
 ## Agent endpoint
 

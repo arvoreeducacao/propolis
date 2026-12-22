@@ -10,6 +10,7 @@ Propolis does not run agents. Any agent can join a board through two standard pi
 ## Concepts
 
 - **Board:** one per team, with its own prefix (`REQ-12`), request types, custom fields, rotation and rules.
+- **Restricted board:** a board can name its members. Only they see every request on it; anyone else opens a request and sees only their own.
 - **Stages:** every board has the same five stages: new, investigating, doing, waiting for the requester, done. A board can give them its own names and order.
 - **Fields:** each board defines its own fields. A select field can group the board into swimlanes.
 - **Initiatives:** a period of planned work, split into weeks. Each initiative has streams, tasks with an owner and a week, milestones, and links from tasks to requests on any board. See `docs/initiatives.md`.

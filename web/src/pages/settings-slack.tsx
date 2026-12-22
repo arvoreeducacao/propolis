@@ -359,6 +359,104 @@ export function PersonPicker({
   )
 }
 
+function useResolveNames(ids: string[]): boolean {
+  const { personById, reloadPeople } = useAppData()
+  const [resolving, setResolving] = useState(false)
+  const asked = useRef(new Set<string>())
+  const pending = ids.filter((id) => isNameless(personById(id)) && !asked.current.has(id)).join(',')
+
+  useEffect(() => {
+    if (!pending) return
+    const unresolved = pending.split(',')
+    for (const id of unresolved) asked.current.add(id)
+    setResolving(true)
+    api('/people/resolve', { method: 'POST', body: { ids: unresolved } })
+      .then(() => reloadPeople())
+      .catch(() => undefined)
+      .finally(() => setResolving(false))
+  }, [pending, reloadPeople])
+
+  return resolving
+}
+
+export function MembersEditor({
+  members,
+  onChange,
+}: {
+  members: string[]
+  onChange: (next: string[]) => void
+}) {
+  const { t } = useI18n()
+  const { me, people, personById } = useAppData()
+  const ensurePerson = useEnsurePerson()
+  const resolving = useResolveNames(members)
+  const [adding, setAdding] = useState(false)
+  const anchor = useRef<HTMLButtonElement>(null)
+  const directory = useApi<MemberList>(adding ? '/slack/members' : null)
+  const items = usePersonItems(members.join(','), directory.data)
+
+  const add = async (personId: string) => {
+    setAdding(false)
+    await ensurePerson(personId)
+    onChange([...members, personId])
+  }
+
+  return (
+    <div className="rotation-list">
+      {members.map((personId) => {
+        const person = personById(personId)
+        const nameless = isNameless(person)
+        const name = nameless ? t('settings.rotation.unknown') : (person?.name ?? '')
+        return (
+          <div className="person-chip" key={personId}>
+            {nameless && resolving ? (
+              <span className="avatar sm skeleton round" />
+            ) : (
+              <Avatar person={nameless ? { name: '?' } : person} size="sm" />
+            )}
+            <span className="chip-name" title={nameless ? personId : undefined}>
+              {name}
+            </span>
+            {personId === me.id ? null : (
+              <button
+                type="button"
+                className="chip-action"
+                aria-label={`${t('common.remove')}: ${name}`}
+                onClick={() => onChange(members.filter((id) => id !== personId))}
+              >
+                <Icon name="x" size={13} />
+              </button>
+            )}
+          </div>
+        )
+      })}
+      <button
+        ref={anchor}
+        type="button"
+        className="button small dashed"
+        aria-haspopup="dialog"
+        aria-expanded={adding}
+        onClick={() => setAdding(!adding)}
+      >
+        <Icon name="plus" size={14} />
+        {t('settings.rotation.add')}
+      </button>
+      {adding ? (
+        <Popover anchor={anchor} label={t('settings.rotation.add')} onClose={() => setAdding(false)}>
+          <SearchList
+            items={items}
+            label={t('settings.rotation.search')}
+            placeholder={t('settings.rotation.search')}
+            emptyText={t('settings.rotation.noMatch')}
+            loading={directory.loading && !directory.data && people.length === 0}
+            onPick={(key) => void add(key)}
+          />
+        </Popover>
+      ) : null}
+    </div>
+  )
+}
+
 export function RotationEditor({
   rotation,
   onChange,
@@ -367,29 +465,12 @@ export function RotationEditor({
   onChange: (next: RotationMember[]) => void
 }) {
   const { t } = useI18n()
-  const { people, personById, reloadPeople } = useAppData()
+  const { people, personById } = useAppData()
   const ensurePerson = useEnsurePerson()
+  const resolving = useResolveNames(rotation.map((member) => member.personId))
   const [adding, setAdding] = useState(false)
-  const [resolving, setResolving] = useState(false)
   const anchor = useRef<HTMLButtonElement>(null)
   const members = useApi<MemberList>(adding ? '/slack/members' : null)
-  const asked = useRef(new Set<string>())
-
-  const unresolved = rotation
-    .map((member) => member.personId)
-    .filter((id) => isNameless(personById(id)) && !asked.current.has(id))
-  const pending = unresolved.join(',')
-
-  useEffect(() => {
-    if (!pending) return
-    const ids = pending.split(',')
-    for (const id of ids) asked.current.add(id)
-    setResolving(true)
-    api('/people/resolve', { method: 'POST', body: { ids } })
-      .then(() => reloadPeople())
-      .catch(() => undefined)
-      .finally(() => setResolving(false))
-  }, [pending, reloadPeople])
 
   const rotationKey = rotation.map((member) => member.personId).join(',')
   const items = usePersonItems(rotationKey, members.data)

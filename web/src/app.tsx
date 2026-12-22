@@ -115,11 +115,11 @@ function Routes() {
   const { navigate } = useRouter()
   const { t } = useI18n()
   const segments = path.split('/').filter(Boolean).map(decodeURIComponent)
+  const home = boards?.boards.find((board) => board.canManage)?.id
 
   useEffect(() => {
-    if (segments.length === 0 && boards?.boards[0])
-      navigate(`/b/${encodeURIComponent(boards.boards[0].id)}`, { replace: true })
-  }, [segments.length, boards, navigate])
+    if (segments.length === 0 && home) navigate(`/b/${encodeURIComponent(home)}`, { replace: true })
+  }, [segments.length, home, navigate])
 
   useEffect(() => {
     let next: string | null = null
@@ -146,7 +146,7 @@ function Routes() {
   if (first === 'initiatives' && second && third === 't' && fourth)
     return <InitiativeTaskPage key={`${second}/${fourth}`} initiativeId={second} number={fourth} />
   if (segments.length === 0) {
-    if (!boards || boards.boards.length > 0) return <BoardSkeleton />
+    if (!boards || home) return <BoardSkeleton />
     return (
       <div className="board-empty">
         <EmptyState icon="hexagon" title={t('home.emptyTitle')}>

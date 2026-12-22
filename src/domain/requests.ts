@@ -1,4 +1,5 @@
 import { database, transaction } from '../db/database.js'
+import type { Visibility } from './access.js'
 import { getBoardOrThrow, takeNextNumber } from './boards.js'
 import { emitRequestEvent } from './events.js'
 import { detachChangedRecords } from './record-fields.js'
@@ -234,6 +235,7 @@ export interface ListRequestsFilter {
   requesterId?: string
   open?: boolean
   closedSince?: string
+  visibleTo?: Visibility
   limit?: number
 }
 
@@ -261,6 +263,11 @@ export function listRequests(filter: ListRequestsFilter = {}): Request[] {
   if (filter.closedSince) {
     where.push('(closed_at IS NULL OR closed_at >= ?)')
     params.push(filter.closedSince)
+  }
+  if (filter.visibleTo && filter.visibleTo.hiddenBoardIds.length > 0) {
+    const { hiddenBoardIds, personId } = filter.visibleTo
+    where.push(`(board_id NOT IN (${hiddenBoardIds.map(() => '?').join(', ')}) OR requester_id = ?)`)
+    params.push(...hiddenBoardIds, personId ?? '')
   }
   const sql = `SELECT id, data FROM requests ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY updated_at DESC LIMIT ?`
   params.push(filter.limit ?? 500)

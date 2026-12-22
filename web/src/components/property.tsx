@@ -42,12 +42,24 @@ export function PropertyRow({ label, children }: { label: string; children: Reac
   )
 }
 
+function StaticValue({ glyph, text }: { glyph?: ReactNode; text: string }) {
+  return (
+    <div className="prop-static">
+      {glyph ?? null}
+      <span className="option-name" title={text}>
+        {text}
+      </span>
+    </div>
+  )
+}
+
 export function PropertySelect({
   label,
   value,
   options,
   placeholder,
   clearText,
+  readOnly,
   onChange,
 }: {
   label: string
@@ -55,6 +67,7 @@ export function PropertySelect({
   options: PropertyOption[]
   placeholder?: string
   clearText?: string
+  readOnly?: boolean
   onChange: (next: string) => void | Promise<void>
 }) {
   const { t } = useI18n()
@@ -79,6 +92,14 @@ export function PropertySelect({
       text: clearText,
       render: <span className="option-name muted">{clearText}</span>,
     })
+  }
+
+  if (readOnly) {
+    return (
+      <PropertyRow label={label}>
+        <StaticValue glyph={selected?.glyph} text={selected?.text ?? placeholder ?? t('common.none')} />
+      </PropertyRow>
+    )
   }
 
   return (
@@ -126,12 +147,14 @@ export function PropertyText({
   type = 'text',
   value,
   placeholder,
+  readOnly,
   onSave,
 }: {
   label: string
   type?: 'text' | 'date'
   value: string
   placeholder: string
+  readOnly?: boolean
   onSave: (next: string) => void | Promise<void>
 }) {
   const id = useId()
@@ -148,6 +171,7 @@ export function PropertyText({
           type={type}
           className="prop-input"
           placeholder={placeholder}
+          readOnly={readOnly}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onBlur={() => {
