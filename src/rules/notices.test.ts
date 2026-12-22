@@ -14,7 +14,7 @@ import {
 import type { BoardSettings } from '../domain/types.js'
 import { type Notifier, setNotifier } from '../notify.js'
 import { announceHandoff, notifyOwnerOfAssignment, reportAgentFailure } from './notices.js'
-import { startRules } from './scheduler.js'
+import { runRulesTick, startRules } from './scheduler.js'
 
 const BASE = 'https://board.example.com/'
 
@@ -155,6 +155,98 @@ describe('team notices', () => {
     expect(dms[0]?.text).toContain('&lt;before&gt;')
     expect(dms[0]?.personId).toBe('slack:U0000000002')
     expect(dms[0]?.text).toContain('it is with you')
+  })
+
+  describe('with one handoff message a day', () => {
+    const day = (days: number, hour: number) => {
+      const date = new Date()
+      date.setUTCHours(hour, 5, 0, 0)
+      date.setUTCDate(date.getUTCDate() + ((8 - date.getUTCDay()) % 7 || 7) + days)
+      return date
+    }
+    const handedOff = (title: string, requesterId = 'slack:U0000000001') => {
+      const request = createRequest({ boardId: 'tech', title, requesterId, ownerId: 'slack:U0000000002' })
+      recordHandoff({ requestId: request.id, title: `${title}?`, diagnosis: 'Cause.' })
+      return request
+    }
+
+    beforeEach(() => {
+      updateBoard('tech', {
+        settings: settings({
+          handoffDigestAtHour: 17,
+          nudgeAfterDays: undefined,
+          workHours: { start: 8, end: 17 },
+          timeZone: 'UTC',
+        }),
+      })
+    })
+
+    it('stays quiet at the handoff and sends one list at the chosen hour', async () => {
+      const stop = startRules({ baseUrl: BASE } as never)
+      const first = createRequest({
+        boardId: 'tech',
+        title: 'Report is empty',
+        requesterId: 'slack:U0000000001',
+      })
+      recordHandoff({ requestId: first.id, title: 'Report is empty?', diagnosis: 'Cause.' })
+      recordHandoff({ requestId: first.id, title: 'Report <again>', diagnosis: 'Cause.' })
+      await settle()
+      stop()
+      expect(dms).toHaveLength(0)
+      handedOff('Export fails')
+      await runRulesTick(day(0, 16), BASE)
+      expect(dms).toHaveLength(0)
+      await runRulesTick(day(0, 17), BASE)
+      await runRulesTick(day(0, 18), BASE)
+      expect(dms).toHaveLength(1)
+      expect(dms[0]?.personId).toBe('slack:U0000000002')
+      const [header, ...rows] = (dms[0]?.text ?? '').split('\n')
+      expect(header).toBe('2 requests are waiting for you:')
+      expect(rows.sort()).toEqual([
+        '• <https://board.example.com/r/REQ-1|REQ-1> Report &lt;again&gt;',
+        '• <https://board.example.com/r/REQ-2|REQ-2> Export fails?',
+      ])
+      await runRulesTick(day(1, 17), BASE)
+      expect(dms).toHaveLength(1)
+    })
+
+    it('leaves out what the owner answered, what waits on the requester and what closed', async () => {
+      const answered = handedOff('Answered')
+      changeStage({ requestId: answered.id, stage: 'doing', actorId: 'slack:U0000000002' })
+      const waiting = handedOff('Waiting')
+      changeStage({ requestId: waiting.id, stage: 'waiting_requester' })
+      const closed = handedOff('Closed')
+      changeStage({ requestId: closed.id, stage: 'done' })
+      await runRulesTick(day(0, 17), BASE)
+      expect(dms).toHaveLength(0)
+    })
+
+    it('waits for a working day and says how many did not fit', async () => {
+      for (let index = 0; index < 17; index += 1) handedOff(`Help ${index}`)
+      await runRulesTick(day(5, 17), BASE)
+      expect(dms).toHaveLength(0)
+      await runRulesTick(day(7, 17), BASE)
+      const rows = (dms[0]?.text ?? '').split('\n')
+      expect(rows[0]).toBe('17 requests are waiting for you:')
+      expect(rows).toHaveLength(17)
+      expect(rows.at(-1)).toBe('And 2 more on the board.')
+    })
+
+    it('tries again the next day when the message fails', async () => {
+      handedOff('Report is empty')
+      setNotifier({
+        ...notifier,
+        async sendDirectMessage() {
+          throw new Error('slack is down')
+        },
+      })
+      await runRulesTick(day(0, 17), BASE)
+      setNotifier(notifier)
+      await runRulesTick(day(0, 18), BASE)
+      expect(dms).toHaveLength(0)
+      await runRulesTick(day(1, 17), BASE)
+      expect(dms).toHaveLength(1)
+    })
   })
 
   it('reports an agent failure once an hour, only to the owner', async () => {

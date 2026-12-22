@@ -34,6 +34,9 @@ interface Messages {
     links: string
   }): string
   handoffToOwner(input: { id: string; title: string; diagnosis: string; links: string }): string
+  handoffDigest(count: number): string
+  handoffDigestLine(input: { id: string; title: string; url: string }): string
+  handoffDigestMore(count: number): string
   agentFailed(input: { id: string; title: string; agent: string; reason: string; links: string }): string
   triageSkipped(agent: string, reason: string): string
   agentWorking: string
@@ -99,6 +102,10 @@ const en: Messages = {
       diagnosis && `Diagnosis: ${diagnosis}`,
       links,
     ),
+  handoffDigest: (count) =>
+    count === 1 ? '1 request is waiting for you:' : `${count} requests are waiting for you:`,
+  handoffDigestLine: ({ id, title, url }) => `• <${url}|${id}> ${title}`,
+  handoffDigestMore: (count) => `And ${count} more on the board.`,
   agentFailed: ({ id, title, agent, reason, links }) =>
     lines(
       `:warning: ${agent || 'The agent'} could not answer ${id}: *${title}*`,
@@ -166,6 +173,9 @@ const ptBR: Messages = {
       diagnosis && `Diagnóstico: ${diagnosis}`,
       links,
     ),
+  handoffDigest: (count) => (count === 1 ? '1 pedido espera você:' : `${count} pedidos esperam você:`),
+  handoffDigestLine: ({ id, title, url }) => `• <${url}|${id}> ${title}`,
+  handoffDigestMore: (count) => `E mais ${count} no quadro.`,
   agentFailed: ({ id, title, agent, reason, links }) =>
     lines(
       `:warning: ${agent || 'O agente'} não conseguiu responder o ${id}: *${title}*`,

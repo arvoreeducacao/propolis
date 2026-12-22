@@ -157,6 +157,7 @@ const rules = z.object({
   nudgeAfterDays: z.number().int().min(0).max(365).optional(),
   notifyOwnerOnReply: z.boolean().optional(),
   notifyOwnerOnAssign: z.boolean().optional(),
+  handoffDigestAtHour: z.number().int().min(0).max(23).optional(),
   autoCloseAfterBusinessDays: z.number().int().min(0).max(365).optional(),
   reopenOnReply: z.boolean().optional(),
   stillNeededAfterDays: z.number().int().min(0).max(365).optional(),
