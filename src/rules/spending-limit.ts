@@ -1,8 +1,6 @@
 import { emitRequestEvent } from '../domain/events.js'
 import { insertActivity, listRequests } from '../domain/requests.js'
 import type { Board, Request } from '../domain/types.js'
-import { notifier } from '../notify.js'
-import { escapeSlackText } from '../slack/text.js'
 import { messages } from './i18n.js'
 import { addMark, latestMark } from './marks.js'
 import { localParts } from './time.js'
@@ -21,19 +19,17 @@ function dayOf(board: Board, at: Date): string {
   return localParts(at, board.settings.rules.timeZone ?? 'UTC').dateKey
 }
 
-export async function reportSpendingLimit(request: Request, board: Board, now: Date): Promise<boolean> {
+export function recordSpendingLimit(request: Request, board: Board, now: Date): void {
+  const told = latestMark(request.id, LIMIT_MARK)
   addMark(request.id, LIMIT_MARK, now)
-  const boardKey = `board:${board.id}`
-  const told = latestMark(boardKey, LIMIT_MARK)
-  if (told && dayOf(board, new Date(told)) === dayOf(board, now)) return false
-  const personId = request.ownerId ?? board.settings.rotation[0]?.personId
-  if (!personId) return false
-  addMark(boardKey, LIMIT_MARK, now)
-  await notifier().sendDirectMessage(
-    personId,
-    messages().agentLimitReached(escapeSlackText(board.settings.agent?.name ?? '')),
-  )
-  return true
+  if (told && dayOf(board, new Date(told)) === dayOf(board, now)) return
+  insertActivity({
+    requestId: request.id,
+    kind: 'internal_note',
+    at: now.toISOString(),
+    origin: 'system',
+    data: { text: messages().agentLimitReached(board.settings.agent?.name ?? '') },
+  })
 }
 
 export function resumeAfterSpendingLimit(board: Board, now: Date): void {
