@@ -171,11 +171,19 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
   server.registerTool(
     'list_requests',
     {
-      description: 'List requests, newest activity first. Filter by board, stage and open or closed.',
+      description:
+        'List requests, newest activity first. Filter by board, stage and open or closed. Use query to find the past requests about a school, a person or a subject.',
       inputSchema: {
         board: z.string().optional().describe('Board id or prefix'),
         stage: stage.optional().describe('Only this stage'),
         open: z.boolean().optional().describe('True for open requests, false for closed ones'),
+        query: z
+          .string()
+          .max(200)
+          .optional()
+          .describe(
+            'Words to look for in the id, the title, the summary and the record fields. Every word must match; accents and case do not matter. Count is the total found, even above the limit.',
+          ),
         limit: z.number().int().min(1).max(100).optional().describe('Maximum results, default 25'),
       },
     },
