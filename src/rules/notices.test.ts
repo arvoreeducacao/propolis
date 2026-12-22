@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { openTestDatabase } from '../db/test-database.js'
 import { createBoard, defaultSettings, updateBoard } from '../domain/boards.js'
-import { clearRequestEventListeners } from '../domain/events.js'
+import { clearRequestEventListeners, onRequestEvent } from '../domain/events.js'
 import { upsertSlackPerson } from '../domain/people.js'
 import {
   assignOwner,
@@ -270,6 +270,68 @@ describe('team notices', () => {
     expect(channelPosts).toHaveLength(0)
     changeStage({ requestId: request.id, stage: 'done' })
     expect(await reportAgentFailure(request.id, 'late', BASE, new Date('2026-03-02T17:00:00Z'))).toBe(false)
+  })
+
+  describe('when the agent reaches the daily spending limit', () => {
+    const REASON = 'The agent could not answer (failed_limit_reached).'
+    const today = new Date('2026-03-02T11:00:00Z')
+    const tomorrow = new Date('2026-03-03T10:00:00Z')
+
+    function openRequest(title: string) {
+      return createRequest({
+        boardId: 'tech',
+        title,
+        requesterId: 'slack:U0000000001',
+        ownerId: 'slack:U0000000002',
+      })
+    }
+
+    it('tells one person once a day, and does not ask anybody to look', async () => {
+      const first = openRequest('Report is empty')
+      const second = openRequest('Export fails')
+      expect(await reportAgentFailure(first.id, REASON, BASE, today)).toBe(true)
+      expect(await reportAgentFailure(second.id, 'agent_over_cap', BASE, today)).toBe(false)
+      expect(dms).toHaveLength(1)
+      expect(dms[0]?.text).toContain('Helper reached the AI spending limit of today')
+      expect(dms[0]?.text).not.toContain('Someone needs to look')
+      expect(await reportAgentFailure(first.id, REASON, BASE, tomorrow)).toBe(true)
+    })
+
+    it('wakes the agent the next day, one request at a time and once each', async () => {
+      const first = openRequest('Report is empty')
+      const second = openRequest('Export fails')
+      openRequest('Never stopped')
+      await reportAgentFailure(first.id, REASON, BASE, today)
+      await reportAgentFailure(second.id, REASON, BASE, today)
+      const woken: string[] = []
+      const stop = onRequestEvent((event) => {
+        if (event.name === 'request.reminder_due') woken.push(event.request.id)
+      })
+      await runRulesTick(new Date('2026-03-02T12:00:00Z'), BASE)
+      expect(woken).toEqual([])
+      await runRulesTick(tomorrow, BASE)
+      await settle()
+      expect(woken).toHaveLength(1)
+      await runRulesTick(new Date('2026-03-03T10:01:00Z'), BASE)
+      await runRulesTick(new Date('2026-03-03T10:02:00Z'), BASE)
+      await settle()
+      stop()
+      expect([...woken].sort()).toEqual([first.id, second.id].sort())
+    })
+
+    it('leaves a closed request alone', async () => {
+      const request = openRequest('Report is empty')
+      await reportAgentFailure(request.id, REASON, BASE, today)
+      changeStage({ requestId: request.id, stage: 'done' })
+      const woken: string[] = []
+      const stop = onRequestEvent((event) => {
+        if (event.name === 'request.reminder_due') woken.push(event.request.id)
+      })
+      await runRulesTick(tomorrow, BASE)
+      await settle()
+      stop()
+      expect(woken).toEqual([])
+    })
   })
 
   it('gives an unowned request to the rotation when the agent fails, and tells that person once', async () => {

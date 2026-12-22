@@ -8,6 +8,7 @@ import { inWorkWindow } from './decisions.js'
 import { messages } from './i18n.js'
 import { addMark, latestMark } from './marks.js'
 import { isRotationReason, takeFromRotation } from './rotation.js'
+import { isSpendingLimit, reportSpendingLimit } from './spending-limit.js'
 import { localParts } from './time.js'
 
 const SUMMARY_CHARS = 280
@@ -145,6 +146,7 @@ export async function reportAgentFailure(
   const request = getRequest(requestId)
   if (!request || request.stage === 'done') return false
   const board = getBoard(request.boardId)
+  if (board && isSpendingLimit(reason)) return reportSpendingLimit(request, board, now)
   const last = latestMark(request.id, 'agent_failure')
   if (last && now.getTime() - new Date(last).getTime() < FAILURE_REPEAT_MS) return false
   const ownerId = request.ownerId ?? takeFromRotation(request.id, now, 'agent_failure')

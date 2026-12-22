@@ -23,6 +23,7 @@ import { addMark, awaitsValidation, latestMark } from './marks.js'
 import { announceHandoff, notifyOwnerOfAssignment, runHandoffDigest } from './notices.js'
 import { runReminders } from './reminders.js'
 import { assignFromRotation } from './rotation.js'
+import { resumeAfterSpendingLimit } from './spending-limit.js'
 import { localParts } from './time.js'
 
 const TICK_MS = 60_000
@@ -142,7 +143,14 @@ export async function runRulesTick(now: Date = new Date(), baseUrl = ''): Promis
     )
     const window = workWindowOf(board.settings.rules)
     if (!inWorkWindow(now, timeZoneOf(board), window.start, window.end)) continue
-    for (const run of [runNudges, runAutoClose, runStillNeeded, runGroupMentions, runReminders]) {
+    for (const run of [
+      runNudges,
+      runAutoClose,
+      runStillNeeded,
+      runGroupMentions,
+      runReminders,
+      resumeAfterSpendingLimit,
+    ]) {
       try {
         await run(board, now)
       } catch (error) {
