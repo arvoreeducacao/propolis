@@ -1,5 +1,12 @@
 import { listBoards } from '../domain/boards.js'
-import { getPerson, listPeople, needsProfile, slackUserIdOf, upsertSlackPerson } from '../domain/people.js'
+import {
+  getPerson,
+  listPeople,
+  needsProfile,
+  setPersonAvatar,
+  slackUserIdOf,
+  upsertSlackPerson,
+} from '../domain/people.js'
 import type { Person } from '../domain/types.js'
 import type { SlackApi, SlackChannel, SlackMember } from './api.js'
 
@@ -68,6 +75,21 @@ export function createDirectory(api: SlackApi, now: () => number = Date.now): Sl
     })
   }
 
+  async function refreshAvatars(): Promise<void> {
+    const listed = await members()
+    const bySlackId = new Map(listed.map((member) => [member.slackUserId, member]))
+    const byEmail = new Map(listed.map((member) => [member.email?.toLowerCase(), member]))
+    for (const person of listPeople()) {
+      const member = person.slackUserId
+        ? bySlackId.get(person.slackUserId)
+        : person.email
+          ? byEmail.get(person.email.toLowerCase())
+          : undefined
+      if (member?.avatarUrl && member.avatarUrl !== person.avatarUrl)
+        setPersonAvatar(person.id, member.avatarUrl)
+    }
+  }
+
   async function resolve(personIds: string[]): Promise<Person[]> {
     const resolved: Person[] = []
     for (const personId of new Set(personIds)) {
@@ -110,6 +132,9 @@ export function createDirectory(api: SlackApi, now: () => number = Date.now): Sl
         ])
           if (!getPerson(personId)) ids.add(personId)
       const resolved = await resolve([...ids])
+      await refreshAvatars().catch((error: unknown) =>
+        console.error('could not refresh the photos', slackErrorCode(error)),
+      )
       return resolved.filter((person) => !needsProfile(person)).length
     },
   }

@@ -65,3 +65,38 @@ describe('markdown', () => {
     })
   })
 })
+
+describe('slack dialect', () => {
+  it('reads the emphasis marks Slack writes', () => {
+    expect(parseInline('*Tried now* and ~not~ _done_ `error`', 'slack').map((node) => node.kind)).toEqual([
+      'strong',
+      'text',
+      'strike',
+      'text',
+      'em',
+      'text',
+      'code',
+    ])
+    expect(parseInline('2 * 3 * 4 and a*b*c', 'slack')).toEqual([{ kind: 'text', text: '2 * 3 * 4 and a*b*c' }])
+  })
+
+  it('turns bare and labelled addresses into links', () => {
+    expect(parseInline('see https://example.com/a, ok', 'slack')).toEqual([
+      { kind: 'text', text: 'see ' },
+      { kind: 'link', href: 'https://example.com/a', children: [{ kind: 'text', text: 'example.com/a' }] },
+      { kind: 'text', text: ', ok' },
+    ])
+    expect(parseInline('<https://example.com/a|panel>', 'slack')).toMatchObject([
+      { kind: 'link', href: 'https://example.com/a', children: [{ text: 'panel' }] },
+    ])
+    expect(parseInline('example.com/a (https://example.com/a)', 'slack')).toEqual([
+      { kind: 'link', href: 'https://example.com/a', children: [{ kind: 'text', text: 'example.com/a' }] },
+    ])
+  })
+
+  it('keeps the depth of nested lists', () => {
+    expect(parseMarkdown('• one\n  • two\n• three', 'slack')).toMatchObject([
+      { kind: 'list', ordered: false, depths: [0, 1, 0] },
+    ])
+  })
+})

@@ -5,9 +5,9 @@ import type {
   Stream,
   TaskEvent,
 } from '../../src/domain/initiatives.js'
-import type { Activity, Board, Person, Request } from '../../src/domain/types.js'
+import type { Activity, Attachment, Board, Person, Request } from '../../src/domain/types.js'
+import type { ReactionView } from '../../src/slack/reactions.js'
 
-export type { Activity, Board, Request }
 export type {
   ChecklistItem,
   Initiative,
@@ -20,6 +20,7 @@ export type {
   TaskEvent,
   TaskStatus,
 } from '../../src/domain/initiatives.js'
+export type { Activity, Attachment, Board, ReactionView, Request }
 
 export interface InitiativeWithCounts extends Initiative {
   openCount: number

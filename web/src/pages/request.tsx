@@ -1,202 +1,100 @@
-import { Fragment, type ReactNode, useEffect, useState } from 'react'
-import { type Inline, parseMarkdown } from '../../../src/domain/markdown.js'
-import { agentPicture, isBotPerson } from '../agent.js'
-import { type Activity, api, type PublicPerson, type Request, type RequestDetail } from '../api.js'
+import { type ReactNode, useEffect, useState } from 'react'
+import { isBotPerson } from '../agent.js'
+import { type Activity, api, type Request, type RequestDetail } from '../api.js'
+import { Attachments } from '../components/attachments.js'
 import { Icon } from '../components/icons.js'
 import { PriorityGlyph, PropertyRow, PropertySelect, PropertyText, TypeDot } from '../components/property.js'
 import { PropertyRecord } from '../components/record-picker.js'
+import { Clamp, RichText, RichTextProvider } from '../components/rich-text.js'
 import { AgentAvatar, AgentTag, Avatar, Empty, RequestSkeleton, StageGlyph } from '../components/ui.js'
 import { useAppData } from '../data.js'
-import { ago, clock, dateTime, type StageName, slackLink } from '../format.js'
+import { ago, dateTime, slackLink } from '../format.js'
 import { useApi } from '../hooks.js'
 import { type MessageKey, useI18n } from '../i18n.js'
 import { Link } from '../router.js'
 import { glyphStage, RESOLUTIONS, resolutionText, stagesOf, stageText } from '../stages.js'
 import { MoveSheet } from './move-sheet.js'
+import { activityText, descriptionBody, openingOf, RequestFeed } from './request-feed.js'
 
 const PRIORITIES = ['high', 'medium', 'low'] as const
-const WRITE_EVENTS: Record<string, MessageKey> = {
-  done: 'ev.writesDone',
-  failed: 'ev.writesFailed',
-  cancelled: 'ev.writesCancelled',
-  superseded: 'ev.writesSuperseded',
-  expired: 'ev.writesExpired',
-  interrupted: 'ev.writesInterrupted',
-}
+const text = activityText
 
-function text(activity: Activity, key: string): string | undefined {
-  const value = activity.data[key]
-  return typeof value === 'string' && value.length > 0 ? value : undefined
-}
-
-function Mentions({ value, people }: { value: string; people: PublicPerson[] }) {
-  const parts = value.split(/(<@[A-Z0-9]+>|@[\p{L}][\p{L}\p{N}._-]*)/gu)
-  return (
-    <>
-      {parts.map((part, index) => {
-        const key = `${index}:${part}`
-        const slackMention = part.match(/^<@([A-Z0-9]+)>$/)
-        if (slackMention) {
-          const person = people.find((candidate) => candidate.slackUserId === slackMention[1])
-          return (
-            <span className="mention" key={key}>
-              @{person?.name ?? slackMention[1]}
-            </span>
-          )
-        }
-        if (part.startsWith('@')) {
-          return (
-            <span className="mention" key={key}>
-              {part}
-            </span>
-          )
-        }
-        return <Fragment key={key}>{part}</Fragment>
-      })}
-    </>
-  )
-}
-
-function keyed<T>(items: T[]): { key: string; value: T }[] {
-  return items.map((value, position) => ({ key: `${position}:${JSON.stringify(value).slice(0, 40)}`, value }))
-}
-
-function InlineNodes({ nodes, people }: { nodes: Inline[]; people: PublicPerson[] }) {
-  return (
-    <>
-      {nodes.map((node, index) => {
-        const key = `${index}:${node.kind}`
-        if (node.kind === 'text') return <Mentions key={key} value={node.text} people={people} />
-        if (node.kind === 'code') return <code key={key}>{node.text}</code>
-        if (node.kind === 'link')
-          return (
-            <a key={key} href={node.href} target="_blank" rel="noreferrer">
-              <InlineNodes nodes={node.children} people={people} />
-            </a>
-          )
-        const Tag = node.kind === 'strong' ? 'strong' : node.kind === 'em' ? 'em' : 's'
-        return (
-          <Tag key={key}>
-            <InlineNodes nodes={node.children} people={people} />
-          </Tag>
-        )
-      })}
-    </>
-  )
-}
-
-function MarkdownText({ value, people }: { value: string; people: PublicPerson[] }) {
-  return (
-    <div className="md">
-      {parseMarkdown(value).map((block, index) => {
-        const key = `${index}:${block.kind}`
-        if (block.kind === 'code')
-          return (
-            <pre key={key}>
-              <code>{block.text}</code>
-            </pre>
-          )
-        if (block.kind === 'list') {
-          const List = block.ordered ? 'ol' : 'ul'
-          return (
-            <List key={key}>
-              {keyed(block.items).map((item) => (
-                <li key={item.key}>
-                  <InlineNodes nodes={item.value} people={people} />
-                </li>
-              ))}
-            </List>
-          )
-        }
-        if (block.kind === 'table')
-          return (
-            <div className="md-table" key={key}>
-              <table>
-                <thead>
-                  <tr>
-                    {keyed(block.header).map((cell) => (
-                      <th key={cell.key}>
-                        <InlineNodes nodes={cell.value} people={people} />
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {keyed(block.rows).map((row) => (
-                    <tr key={row.key}>
-                      {keyed(row.value).map((cell) => (
-                        <td key={cell.key}>
-                          <InlineNodes nodes={cell.value} people={people} />
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )
-        const Tag = block.kind === 'heading' ? 'h4' : block.kind === 'quote' ? 'blockquote' : 'p'
-        return (
-          <Tag key={key}>
-            <InlineNodes nodes={block.children} people={people} />
-          </Tag>
-        )
-      })}
-    </div>
-  )
-}
-
-const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
-const IMAGE_EXTENSIONS: Record<string, string> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-}
-const SLACK_FILE_LINE = /^<https:\/\/files\.slack\.com\/[^|>]+\|[^>]*>$/
-
-function isImage(file: { name: string; mimetype?: string }): boolean {
-  const declared = file.mimetype?.split(';')[0]?.trim().toLowerCase()
-  if (declared && declared !== 'application/octet-stream') return IMAGE_TYPES.has(declared)
-  return Boolean(IMAGE_EXTENSIONS[file.name.split('.').pop()?.toLowerCase() ?? ''])
-}
-
-function RequestDescription({ request, people }: { request: Request; people: PublicPerson[] }) {
+function RequestDescription({ request }: { request: Request }) {
   const { t } = useI18n()
-  const body = request.description
-    .split('\n')
-    .filter((line) => !SLACK_FILE_LINE.test(line.trim()))
-    .join('\n')
-    .trim()
-  const files = (request.attachments ?? []).map((file, index) => ({ ...file, index }))
-  const images = files.filter(isImage)
-  const others = files.filter((file) => !isImage(file))
+  const body = descriptionBody(request)
+  const files = request.attachments ?? []
   if (!body && files.length === 0) return null
-  const base = `/api/requests/${encodeURIComponent(request.id)}/attachments`
   return (
     <section className="description" aria-label={t('req.description')}>
       <div className="label">{t('req.description')}</div>
       {body ? (
         <div className="description-text">
-          <Mentions value={body} people={people} />
+          <RichText value={body} />
         </div>
       ) : null}
-      {images.length > 0 ? (
-        <div className="description-images">
-          {images.map((image) => (
-            <a key={image.index} href={`${base}/${image.index}`} target="_blank" rel="noreferrer">
-              <img src={`${base}/${image.index}`} alt={image.name} loading="lazy" />
-            </a>
-          ))}
-        </div>
+      <Attachments files={files} base={`/api/requests/${encodeURIComponent(request.id)}/attachments`} />
+    </section>
+  )
+}
+
+function Handoff({
+  handoff,
+  open,
+  onToggle,
+  actions,
+}: {
+  handoff: Activity
+  open: boolean
+  onToggle: () => void
+  actions: ReactNode
+}) {
+  const { t } = useI18n()
+  const [copied, setCopied] = useState(false)
+  const needs = text(handoff, 'title')
+  const diagnosis = text(handoff, 'diagnosis')
+  const prompt = text(handoff, 'prompt')
+
+  const copyPrompt = async (value: string) => {
+    await navigator.clipboard.writeText(value)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1800)
+  }
+
+  return (
+    <section className="handoff" aria-label={t('handoff.label')}>
+      <div className="handoff-head">
+        <div className="label">{t('handoff.label')}</div>
+        <button type="button" className="link-button" onClick={onToggle} aria-expanded={open}>
+          {open ? t('handoff.minimize') : t('handoff.expand')}
+          <Icon name={open ? 'caret-up' : 'caret-down'} size={12} />
+        </button>
+      </div>
+      <div className={`handoff-title ${open ? '' : 'one-line'}`}>
+        <RichText value={needs ?? t('handoff.title')} dialect="markdown" />
+      </div>
+      {open ? (
+        <>
+          {diagnosis ? (
+            <div className="handoff-checked">
+              <div className="label">{t('handoff.checked')}</div>
+              <Clamp>
+                <RichText value={diagnosis} dialect="markdown" />
+              </Clamp>
+            </div>
+          ) : null}
+          {prompt || actions ? (
+            <div className="handoff-actions">
+              {actions}
+              {prompt ? (
+                <button type="button" className="button small" onClick={() => copyPrompt(prompt)}>
+                  <Icon name={copied ? 'check' : 'clipboard'} size={15} />
+                  {copied ? t('common.copied') : t('handoff.copy')}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </>
       ) : null}
-      {others.map((file) => (
-        <a key={file.index} className="attachment" href={file.url} target="_blank" rel="noreferrer">
-          <Icon name="file" size={13} />
-          {file.name}
-        </a>
-      ))}
     </section>
   )
 }
@@ -210,8 +108,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [title, setTitle] = useState('')
-  const [handoffOpen, setHandoffOpen] = useState(true)
-  const [copied, setCopied] = useState(false)
+  const [handoffChoice, setHandoffChoice] = useState<boolean | undefined>(undefined)
 
   const request = detail.data?.request
   useEffect(() => {
@@ -240,11 +137,11 @@ export function RequestPage({ requestId }: { requestId: string }) {
   const requester = personById(request.requesterId)
   const members = board?.settings.access?.members
   const assignable = members ? people.filter((person) => members.includes(person.id)) : people
-  const agentName = board?.settings.agent?.name || t('agent.tag')
-  const picture = agentPicture(board)
   const hasThread = Boolean(request.slack)
   const handoff = [...activities].reverse().find((activity) => activity.kind === 'handoff')
-  const messages = activities.filter((activity) => activity.kind === 'message')
+  const handoffOpen = handoffChoice ?? !(done || request.stage === 'waiting_requester')
+  const opening = openingOf(request, activities)
+  const messageCount = activities.filter((activity) => activity.kind === 'message').length + (opening ? 1 : 0)
   const movedTo = activities
     .filter((activity) => activity.kind === 'moved' && text(activity, 'to'))
     .map((activity) => text(activity, 'to') as string)
@@ -267,28 +164,6 @@ export function RequestPage({ requestId }: { requestId: string }) {
   const discard = async () => {
     if (window.confirm(t('req.discardConfirm')))
       await mutate('/stage', 'POST', { stage: 'done', resolution: 'canceled' })
-  }
-
-  const copyPrompt = async (prompt: string) => {
-    await navigator.clipboard.writeText(prompt)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1800)
-  }
-
-  const agentActor = (activity: Activity): { imageUrl?: string } | undefined => {
-    const person = personById(activity.actorId)
-    if (person && isBotPerson(board, person)) return { imageUrl: person.avatarUrl }
-    if (activity.voice === 'agent' || (!person && activity.origin === 'agent')) return { imageUrl: picture }
-    return undefined
-  }
-
-  const actorName = (activity: Activity): string => {
-    const person = personById(activity.actorId)
-    if (person) return person.name
-    if (activity.voice === 'agent' || activity.origin === 'agent') return agentName
-    const named = text(activity, 'authorName')
-    if (named) return named
-    return activity.origin === 'system' ? t('ev.system') : t('ev.someone')
   }
 
   const trailSource: MessageKey = request.movedFrom
@@ -314,76 +189,8 @@ export function RequestPage({ requestId }: { requestId: string }) {
             ? 'origin.import'
             : 'origin.board'
 
-  const renderEvent = (activity: Activity): ReactNode => {
-    const actor = actorName(activity)
-    switch (activity.kind) {
-      case 'stage_changed': {
-        const to = text(activity, 'to') as StageName | undefined
-        if (to === 'done') {
-          return t('ev.done', {
-            actor,
-            resolution: resolutionText(
-              board,
-              (text(activity, 'resolution') ?? 'resolved') as (typeof RESOLUTIONS)[number],
-              t,
-            ).toLowerCase(),
-          })
-        }
-        return to ? t('ev.stage', { actor, stage: stageText(board, to, t) }) : null
-      }
-      case 'owner_changed': {
-        const next = personById(text(activity, 'to'))
-        return next ? t('ev.owner', { actor, owner: next.name }) : t('ev.unassigned', { actor })
-      }
-      case 'moved': {
-        const to = text(activity, 'to')
-        const from = text(activity, 'from')
-        return to ? t('ev.movedTo', { id: to }) : from ? t('ev.movedFrom', { id: from }) : null
-      }
-      case 'created':
-        return t('ev.created', { actor })
-      case 'fields_changed':
-        return t('ev.fields', { actor })
-      case 'pull_request':
-        return t('ev.pr')
-      case 'approval_requested': {
-        const approver = personById(text(activity, 'approverId'))
-        return t('ev.approvalRequested', {
-          owner: approver?.name ?? t('ev.someone'),
-          title: text(activity, 'title') ?? '',
-        })
-      }
-      case 'approval_decided':
-        return t(text(activity, 'decision') === 'approved' ? 'ev.approved' : 'ev.declined', {
-          actor,
-          title: text(activity, 'title') ?? '',
-        })
-      case 'writes_proposed':
-        return t('ev.writesProposed', {
-          requester: personById(request.requesterId)?.name ?? t('ev.someone'),
-          label: text(activity, 'label') ?? '',
-        })
-      case 'writes_settled': {
-        const key = WRITE_EVENTS[text(activity, 'status') ?? '']
-        return key ? t(key, { actor, label: text(activity, 'label') ?? '' }) : null
-      }
-      default:
-        return null
-    }
-  }
-
-  const marker = (activity: Activity): { icon: 'slack' | 'hexagon' | 'sparkle'; label: string } => {
-    const time = clock(activity.at, locale)
-    if (activity.origin === 'slack') return { icon: 'slack', label: t('marker.slack', { time }) }
-    if (activity.origin === 'agent') return { icon: 'sparkle', label: t('marker.agent', { time }) }
-    if (activity.origin === 'board') {
-      return { icon: 'hexagon', label: t(hasThread ? 'marker.boardSlack' : 'marker.board', { time }) }
-    }
-    return { icon: 'hexagon', label: t(activity.origin === 'api' ? 'marker.api' : 'marker.other', { time }) }
-  }
-
   return (
-    <>
+    <RichTextProvider>
       <div className="bar">
         <div className="crumb">
           <Link to={`/b/${encodeURIComponent(request.boardId)}`}>{board?.name ?? request.boardId}</Link>
@@ -429,8 +236,9 @@ export function RequestPage({ requestId }: { requestId: string }) {
       <div className="request-body">
         <div className="doc">
           <div>
-            <input
+            <textarea
               className="title-input"
+              rows={1}
               aria-label={t('req.titleEdit')}
               value={title}
               readOnly={!canManage}
@@ -441,7 +249,9 @@ export function RequestPage({ requestId }: { requestId: string }) {
                 else setTitle(request.title)
               }}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') event.currentTarget.blur()
+                if (event.key !== 'Enter') return
+                event.preventDefault()
+                event.currentTarget.blur()
               }}
             />
             <nav className="trail" aria-label={t('req.trail')}>
@@ -462,72 +272,30 @@ export function RequestPage({ requestId }: { requestId: string }) {
           </div>
 
           {handoff ? (
-            <section className="handoff" aria-label={t('handoff.label')}>
-              <div className="handoff-head">
-                <div>
-                  <div className="label">{t('handoff.label')}</div>
-                  <div className="handoff-title">{t('handoff.title')}</div>
-                </div>
-                <button
-                  type="button"
-                  className="link-button"
-                  onClick={() => setHandoffOpen(!handoffOpen)}
-                  aria-expanded={handoffOpen}
-                >
-                  {handoffOpen ? t('handoff.minimize') : t('handoff.expand')}
-                  <Icon name={handoffOpen ? 'caret-up' : 'caret-down'} size={12} />
-                </button>
-              </div>
-              {handoffOpen ? (
-                <>
-                  {text(handoff, 'diagnosis') ? (
-                    <div className="box">
-                      <div className="label">{t('handoff.checked')}</div>
-                      <p>{text(handoff, 'diagnosis')}</p>
-                    </div>
-                  ) : null}
-                  {text(handoff, 'title') ? (
-                    <div className="box">
-                      <div className="label">{t('handoff.needs')}</div>
-                      <p>{text(handoff, 'title')}</p>
-                    </div>
-                  ) : null}
-                  {text(handoff, 'prompt') ? (
-                    <div className="fold">
-                      <Icon name="terminal" size={14} />
-                      {t('handoff.prompt')}
-                      <button
-                        type="button"
-                        className="button small"
-                        onClick={() => copyPrompt(text(handoff, 'prompt') as string)}
-                      >
-                        <Icon name={copied ? 'check' : 'clipboard'} size={15} />
-                        {copied ? t('common.copied') : t('handoff.copy')}
-                      </button>
-                    </div>
-                  ) : null}
-                  {!done ? (
-                    <div className="handoff-actions">
-                      <button
-                        type="button"
-                        className="button small"
-                        onClick={() => mutate('/stage', 'POST', { stage: 'done', resolution: 'resolved' })}
-                      >
-                        <Icon name="check" size={15} />
-                        {t('handoff.complete')}
-                      </button>
-                    </div>
-                  ) : null}
-                </>
-              ) : null}
-            </section>
+            <Handoff
+              handoff={handoff}
+              open={handoffOpen}
+              onToggle={() => setHandoffChoice(!handoffOpen)}
+              actions={
+                done ? null : (
+                  <button
+                    type="button"
+                    className="button small"
+                    onClick={() => mutate('/stage', 'POST', { stage: 'done', resolution: 'resolved' })}
+                  >
+                    <Icon name="check" size={15} />
+                    {t('handoff.complete')}
+                  </button>
+                )
+              }
+            />
           ) : null}
 
-          <RequestDescription request={request} people={people} />
+          {opening ? null : <RequestDescription request={request} />}
 
           <div className="activity-head">
             {t('activity.title')}
-            <span className="muted">{plural('activity.count', messages.length)}</span>
+            <span className="muted">{plural('activity.count', messageCount)}</span>
             <span className="legend">
               <span>
                 <Icon name="slack" size={12} />
@@ -540,103 +308,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
             </span>
           </div>
 
-          <div className="feed">
-            {activities.map((activity) => {
-              if (activity.kind === 'message') {
-                const agent = agentActor(activity)
-                const person = personById(activity.actorId)
-                const mark = marker(activity)
-                const body = text(activity, 'text') ?? ''
-                const attachments = Array.isArray(activity.data.attachments)
-                  ? (activity.data.attachments as { name: string; url: string }[])
-                  : []
-                return (
-                  <div className={`msg ${activity.voice === 'team' ? 'team' : ''}`} key={activity.id}>
-                    {agent ? (
-                      <AgentAvatar imageUrl={agent.imageUrl} size="lg" />
-                    ) : (
-                      <Avatar person={person ?? { name: actorName(activity) }} size="lg" />
-                    )}
-                    <div>
-                      <div className="who">
-                        {actorName(activity)}
-                        {agent ? <AgentTag /> : null}
-                        <span className="where">
-                          <Icon name={mark.icon} size={12} />
-                          {mark.label}
-                        </span>
-                      </div>
-                      <div className="msg-text">
-                        {agent ? (
-                          <MarkdownText value={body} people={people} />
-                        ) : (
-                          <Mentions value={body} people={people} />
-                        )}
-                      </div>
-                      {attachments.map((file) => (
-                        <a
-                          key={file.url}
-                          className="attachment"
-                          href={file.url}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          <Icon name="file" size={13} />
-                          {file.name}
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                )
-              }
-              if (activity.kind === 'internal_note') {
-                const agent = agentActor(activity)
-                return (
-                  <div className="msg note" key={activity.id}>
-                    {agent ? (
-                      <AgentAvatar imageUrl={agent.imageUrl} size="lg" />
-                    ) : (
-                      <Avatar
-                        person={personById(activity.actorId) ?? { name: actorName(activity) }}
-                        size="lg"
-                      />
-                    )}
-                    <div>
-                      <div className="who">
-                        {actorName(activity)}
-                        {agent ? <AgentTag /> : null}
-                        <span className="where">
-                          <Icon name="lock" size={12} />
-                          {t('note.label')} · {t('note.hint')} · {clock(activity.at, locale)}
-                        </span>
-                      </div>
-                      <div className="msg-text">
-                        <Mentions value={text(activity, 'text') ?? ''} people={people} />
-                      </div>
-                    </div>
-                  </div>
-                )
-              }
-              if (activity.kind === 'agent_work') {
-                const calls = typeof activity.data.calls === 'number' ? activity.data.calls : 1
-                return (
-                  <div className="tool" key={activity.id}>
-                    <AgentAvatar imageUrl={picture} size="sm" />
-                    {t('ev.agentWork')}
-                    <span className="muted end">{plural('ev.calls', calls)}</span>
-                  </div>
-                )
-              }
-              const line = renderEvent(activity)
-              if (!line) return null
-              return (
-                <div className="event" key={activity.id}>
-                  {line}
-                  <span className="muted"> · {ago(activity.at)}</span>
-                </div>
-              )
-            })}
-          </div>
+          <RequestFeed request={request} board={board} activities={activities} />
 
           <div className="composer">
             <textarea
@@ -872,6 +544,6 @@ export function RequestPage({ requestId }: { requestId: string }) {
         </aside>
       </div>
       {moving ? <MoveSheet request={request} onClose={() => setMoving(false)} /> : null}
-    </>
+    </RichTextProvider>
   )
 }
