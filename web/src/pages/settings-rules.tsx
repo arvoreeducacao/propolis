@@ -141,7 +141,12 @@ function TimeZonePicker({ value, onChange }: { value?: string; onChange: (zone?:
         <Icon name="caret-down" size={13} />
       </button>
       {open ? (
-        <Popover anchor={anchor} label={t('settings.rules.timeZone')} onClose={() => setOpen(false)} align="end">
+        <Popover
+          anchor={anchor}
+          label={t('settings.rules.timeZone')}
+          onClose={() => setOpen(false)}
+          align="end"
+        >
           <SearchList
             items={items}
             label={t('settings.rules.timeZoneSearch')}
@@ -220,11 +225,18 @@ function EscalationRow({ rules, onChange }: { rules: Rules; onChange: (patch: Pa
   )
 }
 
-export function RulesSection({ rules, onChange }: { rules: Rules; onChange: (patch: Partial<Rules>) => void }) {
+export function RulesSection({
+  rules,
+  onChange,
+}: {
+  rules: Rules
+  onChange: (patch: Partial<Rules>) => void
+}) {
   const { t } = useI18n()
   const nudge = rules.nudgeAfterDays !== undefined
   const autoClose = rules.autoCloseAfterBusinessDays !== undefined
   const stillNeeded = rules.stillNeededAfterDays !== undefined
+  const handoffDigest = rules.handoffDigestAtHour !== undefined
 
   return (
     <div className="list">
@@ -272,6 +284,28 @@ export function RulesSection({ rules, onChange }: { rules: Rules; onChange: (pat
         onToggle={(next) => onChange({ notifyOwnerOnReply: next })}
       >
         {t('settings.rules.replyText')}
+      </RuleRow>
+      <RuleRow
+        icon="bell"
+        title={t('settings.rules.handoffDigest')}
+        enabled={handoffDigest}
+        onToggle={(next) => onChange({ handoffDigestAtHour: next ? 17 : undefined })}
+      >
+        <Template
+          template={t('settings.rules.handoffDigestText')}
+          slots={{
+            hour: (
+              <NumberInput
+                label={`${t('settings.rules.handoffDigest')}: ${t('settings.rules.hour')}`}
+                enabled={handoffDigest}
+                value={rules.handoffDigestAtHour ?? 17}
+                min={0}
+                max={23}
+                onChange={(value) => onChange({ handoffDigestAtHour: value })}
+              />
+            ),
+          }}
+        />
       </RuleRow>
       <RuleRow
         icon="hourglass"

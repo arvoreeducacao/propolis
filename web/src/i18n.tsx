@@ -364,6 +364,9 @@ const en = {
   'settings.rules.timeZone': 'Time zone',
   'settings.rules.reply': 'The requester replied',
   'settings.rules.replyText': 'The owner gets a notice right away',
+  'settings.rules.handoffDigest': 'Handoffs in one daily message',
+  'settings.rules.handoffDigestText':
+    'On working days, at {hour}h, one list of what the agent handed to each person',
   'settings.rules.autoClose': 'Closes without an answer',
   'settings.rules.autoCloseText': 'Waiting for the requester for {days} business days, with a notice before',
   'settings.rules.autoCloseNote': 'Tells the thread when it closes without an answer',
@@ -934,6 +937,9 @@ const pt: Record<MessageKey, string> = {
   'settings.rules.timeZone': 'Fuso horário',
   'settings.rules.reply': 'Quem pediu respondeu',
   'settings.rules.replyText': 'O dono recebe aviso na hora',
+  'settings.rules.handoffDigest': 'Encaminhamentos numa mensagem por dia',
+  'settings.rules.handoffDigestText':
+    'Em dia útil, às {hour}h, uma lista do que o agente passou para cada pessoa',
   'settings.rules.autoClose': 'Fecha sem resposta',
   'settings.rules.autoCloseText': 'Esperando quem pediu há {days} dias úteis, com aviso antes',
   'settings.rules.autoCloseNote': 'Avisa na conversa quando fecha sem resposta',
