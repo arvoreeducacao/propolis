@@ -17,6 +17,7 @@ import {
   closeRequestTool,
   commentRequestTool,
   createRequestTool,
+  findPeopleTool,
   findRecordsTool,
   findRequestByThreadTool,
   getApprovalTool,
@@ -111,6 +112,22 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
       },
     },
     (input) => runAsync(() => findRecordsTool(token, input)),
+  )
+  server.registerTool(
+    'find_people',
+    {
+      description:
+        'Find people of the workspace by Slack user id or by email. Returns the Slack id, the name and the email of each one, and in `missing` what matched nobody. Use it to go from the requester of a request to an email another system knows, or from an email to someone you can mention.',
+      inputSchema: {
+        slack_ids: z
+          .array(z.string().regex(/^[UW][A-Z0-9]{1,20}$/))
+          .max(20)
+          .optional()
+          .describe('Slack user ids, for example U0123456789'),
+        emails: z.array(z.string().email().max(320)).max(20).optional().describe('Work emails'),
+      },
+    },
+    (input) => runAsync(() => findPeopleTool(input)),
   )
   server.registerTool(
     'comment_request',

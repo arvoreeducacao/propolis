@@ -7,6 +7,7 @@ import { upsertSlackPerson } from '../domain/people.js'
 import { assignOwner, createRequest, getRequestOrThrow, listActivities } from '../domain/requests.js'
 import { type ApprovalNotice, setNotifier } from '../notify.js'
 import { awaitsValidation } from '../rules/marks.js'
+import { type SlackDirectory, setSlackDirectory } from '../slack/directory.js'
 import type { WriteProposal } from '../writes/proposals.js'
 import { mcpRoutes } from './routes.js'
 
@@ -91,6 +92,33 @@ describe('mcp server', () => {
     expect(foreign.text).toContain('this token cannot access that board')
   })
 
+  it('finds people by Slack id and by email, in the directory first and then among the known people', async () => {
+    upsertSlackPerson({ slackUserId: 'U7', name: 'Rowan Ito', email: 'Rowan@northwind.test' })
+    setSlackDirectory({
+      members: async () => [{ slackUserId: 'U8', name: 'Noa Reyes', email: 'noa@northwind.test' }],
+      knownMembers: () => [],
+    } as unknown as SlackDirectory)
+    try {
+      const found = await tool(scoped, 'find_people', {
+        slack_ids: ['U7', 'U8', 'U9'],
+        emails: ['NOA@northwind.test', 'rowan@northwind.test', 'nobody@northwind.test'],
+      })
+      expect(JSON.parse(found.text)).toEqual({
+        people: [
+          { slack_id: 'U7', name: 'Rowan Ito', email: 'Rowan@northwind.test' },
+          { slack_id: 'U8', name: 'Noa Reyes', email: 'noa@northwind.test' },
+        ],
+        missing: ['U9', 'nobody@northwind.test'],
+      })
+      expect(await tool(scoped, 'find_people', {})).toEqual({
+        isError: true,
+        text: 'send slack_ids or emails',
+      })
+    } finally {
+      setSlackDirectory(undefined)
+    }
+  })
+
   it('lists only the request tools to a token held by one board', async () => {
     const response = await call(scoped, 'tools/list')
     const body = (await response.json()) as { result: { tools: { name: string }[] } }
@@ -100,6 +128,7 @@ describe('mcp server', () => {
       'close_request',
       'comment_request',
       'create_request',
+      'find_people',
       'find_records',
       'find_request_by_thread',
       'get_approval',
