@@ -287,6 +287,14 @@ export function RulesSection({
       </RuleRow>
       <RuleRow
         icon="bell"
+        title={t('settings.rules.answer')}
+        enabled={rules.notifyRequester === true}
+        onToggle={(next) => onChange({ notifyRequester: next || undefined })}
+      >
+        {t('settings.rules.answerText')}
+      </RuleRow>
+      <RuleRow
+        icon="bell"
         title={t('settings.rules.handoffDigest')}
         enabled={handoffDigest}
         onToggle={(next) => onChange({ handoffDigestAtHour: next ? 17 : undefined })}

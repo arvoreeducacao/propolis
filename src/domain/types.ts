@@ -124,6 +124,7 @@ export interface BoardRules {
   nudgeAfterDays?: number
   notifyOwnerOnReply?: boolean
   notifyOwnerOnAssign?: boolean
+  notifyRequester?: boolean
   handoffDigestAtHour?: number
   autoCloseAfterBusinessDays?: number
   reopenOnReply?: boolean

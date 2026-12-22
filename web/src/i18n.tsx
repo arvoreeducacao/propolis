@@ -364,6 +364,8 @@ const en = {
   'settings.rules.timeZone': 'Time zone',
   'settings.rules.reply': 'The requester replied',
   'settings.rules.replyText': 'The owner gets a notice right away',
+  'settings.rules.answer': 'The team answered or closed',
+  'settings.rules.answerText': 'Who asked gets a direct message with the link, without the content',
   'settings.rules.handoffDigest': 'Handoffs in one daily message',
   'settings.rules.handoffDigestText':
     'On working days, at {hour}h, one list of what the agent handed to each person',
@@ -937,6 +939,8 @@ const pt: Record<MessageKey, string> = {
   'settings.rules.timeZone': 'Fuso horário',
   'settings.rules.reply': 'Quem pediu respondeu',
   'settings.rules.replyText': 'O dono recebe aviso na hora',
+  'settings.rules.answer': 'O time respondeu ou encerrou',
+  'settings.rules.answerText': 'Quem pediu recebe uma mensagem direta com o link, sem o conteúdo',
   'settings.rules.handoffDigest': 'Encaminhamentos numa mensagem por dia',
   'settings.rules.handoffDigestText':
     'Em dia útil, às {hour}h, uma lista do que o agente passou para cada pessoa',
