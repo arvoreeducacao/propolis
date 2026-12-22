@@ -4,12 +4,14 @@ import { getRequest } from '../domain/requests.js'
 import type { Request, RequestEvent } from '../domain/types.js'
 import { notifier } from '../notify.js'
 import { escapeSlackText, slackMrkdwn } from '../slack/text.js'
+import { shouldNotifyReply } from './decisions.js'
 import { messages } from './i18n.js'
 import { addMark, latestMark } from './marks.js'
 import { isRotationReason, takeFromRotation } from './rotation.js'
 
 const SUMMARY_CHARS = 280
 const FAILURE_REPEAT_MS = 60 * 60_000
+const answerNotifiedAt = new Map<string, number>()
 
 function oneLine(text: string, max: number): string {
   const collapsed = text.replace(/\s+/g, ' ').trim()
@@ -61,6 +63,33 @@ export async function notifyOwnerOfAssignment(event: RequestEvent, baseUrl: stri
   })
   await notifier().sendDirectMessage(ownerId, text)
   return true
+}
+
+export async function notifyRequesterOfAnswer(
+  event: RequestEvent,
+  baseUrl: string,
+  nowMs: number = Date.now(),
+): Promise<boolean> {
+  if (event.name !== 'request.commented') return false
+  const { request, activity } = event
+  if (activity?.voice === 'requester') {
+    answerNotifiedAt.delete(request.id)
+    return false
+  }
+  if (activity?.voice !== 'team' && activity?.voice !== 'agent') return false
+  if (activity.actorId === request.requesterId) return false
+  if (getBoard(request.boardId)?.settings.rules.notifyRequesterOnReply !== true) return false
+  if (!shouldNotifyReply(answerNotifiedAt.get(request.id), nowMs)) return false
+  answerNotifiedAt.set(request.id, nowMs)
+  await notifier().sendDirectMessage(
+    request.requesterId,
+    messages().answerNotice(request.id, `${baseUrlOf(baseUrl)}/r/${request.id}`),
+  )
+  return true
+}
+
+export function resetAnswerDebounce(): void {
+  answerNotifiedAt.clear()
 }
 
 export async function announceHandoff(event: RequestEvent, baseUrl: string): Promise<boolean> {

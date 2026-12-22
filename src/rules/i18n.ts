@@ -11,6 +11,7 @@ interface Messages {
     ownerName?: string,
   ): string
   replyNotice(requestId: string, title: string, text: string): string
+  answerNotice(requestId: string, url: string): string
   autoCloseWarning(): string
   autoCloseNote(days: number): string
   autoCloseReason(days: number): string
@@ -63,6 +64,8 @@ const en: Messages = {
       nobody: `Nobody else in the rotation can take ${requestId} now.`,
     })[result],
   nudgeLine: (requestId, title, stage, idleDays) => `- ${requestId} ${title} (${stage}, ${idleDays}d idle)`,
+  answerNotice: (requestId, url) =>
+    `There is an answer to your request ${requestId}. <${url}|Open the request>`,
   replyNotice: (requestId, title, text) => `The requester replied on ${requestId} "${title}":\n${text}`,
   autoCloseWarning: () =>
     'We have not heard back yet. If there is no reply by tomorrow, this request will be closed automatically.',
@@ -130,6 +133,7 @@ const ptBR: Messages = {
       nobody: `Ninguém mais do rodízio pode pegar ${requestId} agora.`,
     })[result],
   nudgeLine: (requestId, title, stage, idleDays) => `- ${requestId} ${title} (${stage}, ${idleDays}d parado)`,
+  answerNotice: (requestId, url) => `Seu pedido ${requestId} tem resposta. <${url}|Abrir o pedido>`,
   replyNotice: (requestId, title, text) => `Quem pediu respondeu em ${requestId} "${title}":\n${text}`,
   autoCloseWarning: () =>
     'Ainda não recebemos resposta. Se não houver retorno até amanhã, este pedido será encerrado automaticamente.',

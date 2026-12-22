@@ -274,6 +274,14 @@ export function RulesSection({ rules, onChange }: { rules: Rules; onChange: (pat
         {t('settings.rules.replyText')}
       </RuleRow>
       <RuleRow
+        icon="bell"
+        title={t('settings.rules.answer')}
+        enabled={rules.notifyRequesterOnReply === true}
+        onToggle={(next) => onChange({ notifyRequesterOnReply: next || undefined })}
+      >
+        {t('settings.rules.answerText')}
+      </RuleRow>
+      <RuleRow
         icon="hourglass"
         title={t('settings.rules.autoClose')}
         enabled={autoClose}

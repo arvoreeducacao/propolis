@@ -20,7 +20,7 @@ import {
 import { runGroupMentions } from './group-mention.js'
 import { messages } from './i18n.js'
 import { addMark, awaitsValidation, latestMark } from './marks.js'
-import { announceHandoff, notifyOwnerOfAssignment } from './notices.js'
+import { announceHandoff, notifyOwnerOfAssignment, notifyRequesterOfAnswer } from './notices.js'
 import { runReminders } from './reminders.js'
 import { assignFromRotation } from './rotation.js'
 import { localParts } from './time.js'
@@ -192,6 +192,7 @@ export function startRules(config: Config): () => void {
     const notices = [
       async () => reopenOnReply(event),
       () => notifyOwnerOfReply(event),
+      () => notifyRequesterOfAnswer(event, config.baseUrl),
       () => notifyOwnerOfAssignment(event, config.baseUrl),
       () => announceHandoff(event, config.baseUrl),
     ]
