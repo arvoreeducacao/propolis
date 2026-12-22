@@ -76,6 +76,7 @@ const EVENTS_THAT_NEED_ACTION = new Set<RequestEvent['name']>([
   'request.approval_decided',
   'request.writes_settled',
   'request.reminder_due',
+  'request.field_changed',
 ])
 
 export function shouldDispatch(event: RequestEvent): boolean {

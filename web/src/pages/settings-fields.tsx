@@ -98,6 +98,7 @@ function FieldRow({
     t(`kind.${field.kind}` as MessageKey),
     isList ? plural('settings.fields.optionCount', field.options?.length ?? 0) : undefined,
     field.required ? t('settings.fields.required') : undefined,
+    field.wakesAgent ? t('settings.fields.wakesAgent') : undefined,
     groupsByDefault
       ? t('settings.fields.default')
       : field.groupable
@@ -183,6 +184,12 @@ function FieldRow({
               hint={t('settings.fields.requiredHint')}
               checked={Boolean(field.required)}
               onChange={(required) => onChange({ required })}
+            />
+            <SwitchRow
+              label={t('settings.fields.wakesAgent')}
+              hint={t('settings.fields.wakesAgentHint')}
+              checked={Boolean(field.wakesAgent)}
+              onChange={(wakesAgent) => onChange({ wakesAgent })}
             />
             {isList ? (
               <SwitchRow

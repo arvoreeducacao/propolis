@@ -15,6 +15,7 @@ export interface FieldDefinition {
   options?: { value: string; label: string }[]
   required?: boolean
   groupable?: boolean
+  wakesAgent?: boolean
 }
 
 export interface RequestType {
@@ -271,6 +272,7 @@ export type RequestEventName =
   | 'request.approval_decided'
   | 'request.writes_settled'
   | 'request.reminder_due'
+  | 'request.field_changed'
 
 export interface RequestEvent {
   name: RequestEventName

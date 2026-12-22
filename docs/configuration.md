@@ -267,6 +267,29 @@ On a board with an agent, a Slack message that mentions the bot serving the boar
 
 The mention goes out during work hours and is recorded as a team note.
 
+## A field that wakes the agent
+
+Set `wakesAgent` to `true` on a field to tell the board agent when a person changes it. The agent gets the `request.field_changed` event with the old value, the new value and the person who made the change. A change made by the agent, or through the API, does not wake it. Other fields stay silent.
+
+This gives a board a decision queue: the agent sets a list field to "Waiting for approval", and a person moves it to "Approved" on the board.
+
+```json
+{
+  "key": "change_queue",
+  "label": "Change queue",
+  "kind": "select",
+  "groupable": true,
+  "wakesAgent": true,
+  "options": [
+    { "value": "waiting", "label": "Waiting for approval" },
+    { "value": "approved", "label": "Approved" },
+    { "value": "declined", "label": "Declined" }
+  ]
+}
+```
+
+Anyone who can open the board can change a field. When only some people may decide, name them in the instructions of the agent, which sees the id of the person.
+
 ## Reminders from a date field
 
 A field of kind `date` holds a day as `YYYY-MM-DD`, in the board time zone. `rules.reminders` wakes the board agent around that day:

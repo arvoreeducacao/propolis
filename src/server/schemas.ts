@@ -20,6 +20,7 @@ const fieldDefinition = z.object({
     .optional(),
   required: z.boolean().optional(),
   groupable: z.boolean().optional(),
+  wakesAgent: z.boolean().optional(),
 })
 
 const requestType = z.object({
