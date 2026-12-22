@@ -42,10 +42,14 @@ import { proposeWrites, WriteProposalError } from '../writes/flow.js'
 
 export class ToolError extends Error {}
 
+function withoutDash(reference: string): string {
+  return reference.trim().toLowerCase().replace(/-$/, '')
+}
+
 export function resolveBoard(token: ApiToken, reference: string): Board {
-  const wanted = reference.toLowerCase()
+  const wanted = withoutDash(reference)
   const board = listBoards().find(
-    (candidate) => candidate.id.toLowerCase() === wanted || candidate.prefix.toLowerCase() === wanted,
+    (candidate) => candidate.id.toLowerCase() === wanted || withoutDash(candidate.prefix) === wanted,
   )
   if (!board) throw new ToolError(`unknown board: ${reference}`)
   assertBoardAllowed(token, board.id)
