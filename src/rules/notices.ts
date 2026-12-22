@@ -147,7 +147,7 @@ export async function reportAgentFailure(
   if (!request || request.stage === 'done') return false
   const board = getBoard(request.boardId)
   if (board && isSpendingLimit(reason)) {
-    recordSpendingLimit(request, board, now)
+    await recordSpendingLimit(request, board, now)
     return false
   }
   const last = latestMark(request.id, 'agent_failure')
