@@ -4,6 +4,7 @@ import { createBoard, defaultSettings, updateBoard } from '../domain/boards.js'
 import { clearRequestEventListeners, onRequestEvent } from '../domain/events.js'
 import { upsertSlackPerson } from '../domain/people.js'
 import {
+  addMessage,
   assignOwner,
   changeStage,
   createRequest,
@@ -33,12 +34,15 @@ function settle(): Promise<void> {
 
 describe('team notices', () => {
   const dms: { personId: string; text: string }[] = []
+  const threadPosts: { requestId: string; text: string }[] = []
   const channelPosts: { channel: string; text: string; boardId?: string }[] = []
   const notifier: Notifier = {
     async sendDirectMessage(personId, text) {
       dms.push({ personId, text })
     },
-    async postToRequestThread() {},
+    async postToRequestThread(requestId, text) {
+      threadPosts.push({ requestId, text })
+    },
     async postToChannel({ channel, text, boardId }) {
       channelPosts.push({ channel, text, boardId })
       return '1.1'
@@ -53,6 +57,7 @@ describe('team notices', () => {
     clearRequestEventListeners()
     dms.length = 0
     channelPosts.length = 0
+    threadPosts.length = 0
     setNotifier(notifier)
     upsertSlackPerson({ slackUserId: 'U0000000001', name: 'Rita Alves' })
     upsertSlackPerson({ slackUserId: 'U0000000002', name: 'Caio Prado' })
@@ -294,6 +299,25 @@ describe('team notices', () => {
       const notes = listActivities(request.id).filter((activity) => activity.kind === 'internal_note')
       expect(notes).toHaveLength(1)
       expect(notes[0]?.data.text).toContain('Helper reached the AI spending limit of today')
+    })
+
+    it('tells the requester once a day in the thread that the answer comes later', async () => {
+      const request = openRequest('Report is empty')
+      await reportAgentFailure(request.id, REASON, BASE, today)
+      await reportAgentFailure(request.id, REASON, BASE, today)
+      expect(threadPosts).toHaveLength(1)
+      expect(threadPosts[0]?.requestId).toBe(request.id)
+      expect(threadPosts[0]?.text).toContain('next working day')
+    })
+
+    it('stays quiet in the thread while the team was the last to write, and tells the requester after they write', async () => {
+      const request = openRequest('Report is empty')
+      addMessage({ requestId: request.id, text: 'Looking at it', voice: 'team', origin: 'board' })
+      await reportAgentFailure(request.id, REASON, BASE, today)
+      expect(threadPosts).toHaveLength(0)
+      addMessage({ requestId: request.id, text: 'Any news?', voice: 'requester', origin: 'slack' })
+      await reportAgentFailure(request.id, REASON, BASE, today)
+      expect(threadPosts).toHaveLength(1)
     })
 
     it('wakes the agent the next day, one request at a time and once each', async () => {
