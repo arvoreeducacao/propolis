@@ -410,7 +410,8 @@ kbd {
 }
 
 .bar .agent-badge,
-.bar .rotation {
+.bar .rotation,
+.bar .tag {
   white-space: nowrap;
   flex: none;
 }
