@@ -151,6 +151,7 @@ export function verifyIdToken(idToken: string, options: VerifyOptions): IdTokenC
     if (typeof issuedAt !== 'number' || options.nowSeconds - issuedAt > options.maxAgeSeconds) {
       throw new IdTokenError('too_old')
     }
+    if (issuedAt - options.nowSeconds > CLOCK_SKEW_SECONDS) throw new IdTokenError('not_yet_valid')
   }
   if (claims.email_verified !== true && claims.email_verified !== 'true') {
     throw new IdTokenError('email_not_verified')

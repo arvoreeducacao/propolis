@@ -184,6 +184,7 @@ describe('google sign-in', () => {
     ['a token of the web client', appClaims({ aud: 'client-id' }), 'invalid_token'],
     ['an old token', appClaims({ iat: NOW_MS / 1000 - 601 }), 'invalid_token'],
     ['a token without the issue time', appClaims({ iat: undefined }), 'invalid_token'],
+    ['a token from the future', appClaims({ iat: NOW_MS / 1000 + 120 }), 'invalid_token'],
     ['another company', appClaims({ email: 'eve@other.com', hd: 'other.com' }), 'domain_not_allowed'],
   ])('refuses %s from the phone app', async (_, claims, code) => {
     const response = await signInFromApp(claims, { returnTo: 'https://evil.example.com' })
