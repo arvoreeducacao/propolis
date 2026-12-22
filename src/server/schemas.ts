@@ -364,6 +364,11 @@ export const createRequestSchema = z.object({
   fields: fieldValues.optional(),
 })
 
+export const reactionSchema = z.object({
+  name: z.string().regex(/^[a-z0-9_+'-]{1,80}(::skin-tone-[2-6])?$/),
+  on: z.boolean(),
+})
+
 export const messageSchema = z.object({
   text: z.string().trim().min(1).max(10000),
   internal: z.boolean().optional(),

@@ -29,6 +29,7 @@ import {
   RESOLVE_ACTION,
 } from './handlers.js'
 import { type Messages, messagesFor } from './messages.js'
+import { createSlackReactions, setSlackReactions } from './reactions.js'
 import { setRelayedMessageHandler } from './relay.js'
 import {
   BOARD_ACTION,
@@ -45,6 +46,8 @@ import { CANCEL_WRITES_ACTION, CONFIRM_WRITES_ACTION } from './write-card.js'
 export type SlackApp = Pick<App, 'client' | 'event' | 'shortcut' | 'command' | 'action' | 'view' | 'start'>
 
 export type SlackAppFactory = (options: { token: string; appToken: string }) => SlackApp
+
+const PROFILE_SWEEP_MS = 24 * 60 * 60_000
 
 const socketModeApp: SlackAppFactory = ({ token, appToken }) => new App({ token, appToken, socketMode: true })
 
@@ -322,6 +325,7 @@ export async function startSlack(config: Config, createApp: SlackAppFactory = so
   setSlackDirectory(directory)
   directory.knownMembers()
   setSlackFileStore(createSlackFileStore(api))
+  setSlackReactions(createSlackReactions(api))
   const shared: SharedContext = { baseUrl: config.baseUrl, messages, pending, createApp }
   for (const hosted of hostedBoardApps()) {
     try {
@@ -333,8 +337,11 @@ export async function startSlack(config: Config, createApp: SlackAppFactory = so
   }
   await app.start()
   console.log('slack connected in socket mode')
-  directory
-    .sweep()
-    .then((count) => console.log(`slack profiles resolved: ${count}`))
-    .catch((error: unknown) => console.error('slack profile sweep failed', errorText(error)))
+  const sweep = () =>
+    directory
+      .sweep()
+      .then((count) => console.log(`slack profiles resolved: ${count}`))
+      .catch((error: unknown) => console.error('slack profile sweep failed', errorText(error)))
+  void sweep()
+  setInterval(sweep, PROFILE_SWEEP_MS).unref()
 }
