@@ -5,6 +5,7 @@ export interface GoogleConfig {
   clientSecret?: string
   allowedDomains: string[]
   callbackPath: string
+  appClientIds?: string[]
 }
 
 export interface Jwk {
@@ -19,6 +20,7 @@ export interface IdTokenClaims {
   iss: string
   aud: string | string[]
   exp: number
+  iat?: number
   email?: string
   email_verified?: boolean | string
   hd?: string
@@ -35,6 +37,7 @@ export type TokenErrorCode =
   | 'bad_issuer'
   | 'bad_audience'
   | 'expired'
+  | 'too_old'
   | 'email_not_verified'
   | 'bad_nonce'
   | 'domain_not_allowed'
@@ -55,6 +58,13 @@ export function parseAllowedDomains(value: string | undefined): string[] {
     .filter((domain) => domain.length > 0)
 }
 
+export function parseClientIds(value: string | undefined): string[] {
+  return (value ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter((id) => id.length > 0)
+}
+
 export function normalizeCallbackPath(value: string | undefined): string {
   const path = (value ?? '').trim()
   if (path.length === 0) return '/auth/google/callback'
@@ -67,6 +77,7 @@ export function loadGoogleConfig(env: Record<string, string | undefined> = proce
     clientSecret: env.GOOGLE_CLIENT_SECRET || undefined,
     allowedDomains: parseAllowedDomains(env.GOOGLE_ALLOWED_DOMAINS),
     callbackPath: normalizeCallbackPath(env.GOOGLE_CALLBACK_PATH),
+    appClientIds: parseClientIds(env.GOOGLE_APP_CLIENT_IDS),
   }
 }
 
@@ -98,10 +109,11 @@ function decodeSegment(segment: string): unknown {
 
 export interface VerifyOptions {
   keys: Jwk[]
-  clientId: string
+  clientId: string | readonly string[]
   allowedDomains: string[]
   nowSeconds: number
   nonce?: string
+  maxAgeSeconds?: number
 }
 
 export function verifyIdToken(idToken: string, options: VerifyOptions): IdTokenClaims {
@@ -129,9 +141,17 @@ export function verifyIdToken(idToken: string, options: VerifyOptions): IdTokenC
   const claims = decodeSegment(payloadPart) as IdTokenClaims
   if (!ISSUERS.has(claims.iss)) throw new IdTokenError('bad_issuer')
   const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud]
-  if (!audiences.includes(options.clientId)) throw new IdTokenError('bad_audience')
+  const accepted = typeof options.clientId === 'string' ? [options.clientId] : options.clientId
+  if (!audiences.some((audience) => accepted.includes(audience))) throw new IdTokenError('bad_audience')
   if (typeof claims.exp !== 'number' || claims.exp + CLOCK_SKEW_SECONDS < options.nowSeconds) {
     throw new IdTokenError('expired')
+  }
+  if (options.maxAgeSeconds !== undefined) {
+    const issuedAt = claims.iat
+    if (typeof issuedAt !== 'number' || options.nowSeconds - issuedAt > options.maxAgeSeconds) {
+      throw new IdTokenError('too_old')
+    }
+    if (issuedAt - options.nowSeconds > CLOCK_SKEW_SECONDS) throw new IdTokenError('not_yet_valid')
   }
   if (claims.email_verified !== true && claims.email_verified !== 'true') {
     throw new IdTokenError('email_not_verified')
