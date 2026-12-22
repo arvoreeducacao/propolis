@@ -4,16 +4,17 @@ import { agentPicture, isBotPerson } from '../agent.js'
 import { type Activity, api, type PublicPerson, type Request, type RequestDetail } from '../api.js'
 import { Icon } from '../components/icons.js'
 import { PriorityGlyph, PropertyRow, PropertySelect, PropertyText, TypeDot } from '../components/property.js'
+import { PropertyRecord } from '../components/record-picker.js'
 import { AgentAvatar, AgentTag, Avatar, Empty, RequestSkeleton, StageGlyph } from '../components/ui.js'
 import { useAppData } from '../data.js'
-import { ago, clock, dateTime, STAGES, type StageName, slackLink } from '../format.js'
+import { ago, clock, dateTime, type StageName, slackLink } from '../format.js'
 import { useApi } from '../hooks.js'
 import { type MessageKey, useI18n } from '../i18n.js'
 import { Link } from '../router.js'
+import { glyphStage, RESOLUTIONS, resolutionText, stagesOf, stageText } from '../stages.js'
 import { MoveSheet } from './move-sheet.js'
 
 const PRIORITIES = ['high', 'medium', 'low'] as const
-const RESOLUTIONS = ['resolved', 'canceled', 'duplicate', 'unanswered'] as const
 const WRITE_EVENTS: Record<string, MessageKey> = {
   done: 'ev.writesDone',
   failed: 'ev.writesFailed',
@@ -319,12 +320,14 @@ export function RequestPage({ requestId }: { requestId: string }) {
         if (to === 'done') {
           return t('ev.done', {
             actor,
-            resolution: t(
-              `resolution.${(text(activity, 'resolution') ?? 'resolved') as (typeof RESOLUTIONS)[number]}`,
+            resolution: resolutionText(
+              board,
+              (text(activity, 'resolution') ?? 'resolved') as (typeof RESOLUTIONS)[number],
+              t,
             ).toLowerCase(),
           })
         }
-        return to ? t('ev.stage', { actor, stage: t(`stage.${to}`) }) : null
+        return to ? t('ev.stage', { actor, stage: stageText(board, to, t) }) : null
       }
       case 'owner_changed': {
         const next = personById(text(activity, 'to'))
@@ -690,10 +693,10 @@ export function RequestPage({ requestId }: { requestId: string }) {
             <PropertySelect
               label={t('side.stage')}
               value={request.stage}
-              options={STAGES.map((stage) => ({
+              options={stagesOf(board).map((stage) => ({
                 key: stage,
-                text: t(`stage.${stage}`),
-                glyph: <StageGlyph stage={stage} />,
+                text: stageText(board, stage, t),
+                glyph: <StageGlyph stage={glyphStage(board, stage)} />,
               }))}
               onChange={(stage) =>
                 mutate('/stage', 'POST', { stage, resolution: stage === 'done' ? 'resolved' : undefined })
@@ -705,7 +708,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
                 value={request.resolution ?? 'resolved'}
                 options={RESOLUTIONS.map((resolution) => ({
                   key: resolution,
-                  text: t(`resolution.${resolution}`),
+                  text: resolutionText(board, resolution, t),
                   glyph: <Icon name="check-circle" size={14} />,
                 }))}
                 onChange={(resolution) => mutate('/stage', 'POST', { stage: 'done', resolution })}
@@ -780,6 +783,14 @@ export function RequestPage({ requestId }: { requestId: string }) {
                             }))
                       }
                       onChange={(value) => mutate('', 'PATCH', { fields: { [field.key]: value } })}
+                    />
+                  ) : field.kind === 'record' ? (
+                    <PropertyRecord
+                      key={field.key}
+                      boardId={board.id}
+                      field={field}
+                      value={request.fields[field.key] || undefined}
+                      onChange={(fields) => mutate('', 'PATCH', { fields })}
                     />
                   ) : (
                     <PropertyText

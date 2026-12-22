@@ -169,7 +169,7 @@ export function buildModal(input: {
       })
     } else if (field.kind === 'date') {
       blocks.push({ ...base, element: { type: 'datepicker', action_id: VALUE } })
-    } else if (field.kind === 'text') {
+    } else if (field.kind === 'text' || field.kind === 'record') {
       blocks.push({ ...base, element: { type: 'plain_text_input', action_id: VALUE, max_length: 500 } })
     }
   }
@@ -301,7 +301,7 @@ export function createShortcuts(deps: ShortcutDeps) {
       else if (field.kind === 'person' && value?.selected_user)
         stored = await deps.ensurePerson(value.selected_user)
       else if (field.kind === 'date') stored = value?.selected_date ?? ''
-      else if (field.kind === 'text') stored = textOf(value)
+      else if (field.kind === 'text' || field.kind === 'record') stored = textOf(value)
       if (stored) fields[field.key] = stored
       else if (field.required && field.kind !== 'file') errors[blockId] = messages.form.required
     }

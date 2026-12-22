@@ -62,6 +62,12 @@ describe('api', () => {
     createBoard({ id: 'it', name: 'IT', prefix: 'IT-' })
   })
 
+  it('searches records only for a signed-in person and only on a record field', async () => {
+    expect((await call('/boards/tech/fields/customer/records?q=example', { as: '' })).status).toBe(401)
+    expect((await call('/boards/tech/fields/customer/records?q=example')).status).toBe(404)
+    expect((await call('/boards/nope/fields/customer/records?q=example')).status).toBe(404)
+  })
+
   it('splits my requests by whose turn it is and counts only mine', async () => {
     const owned = createRequest({ boardId: 'tech', title: 'Owned', requesterId: other.id, ownerId: me.id })
     const asked = createRequest({ boardId: 'tech', title: 'Asked', requesterId: me.id, ownerId: other.id })

@@ -21,6 +21,9 @@ export function SearchList({
   emptyText,
   loading,
   selectedKey,
+  notice,
+  query: controlled,
+  onQuery,
   onPick,
 }: {
   items: SearchItem[]
@@ -29,10 +32,16 @@ export function SearchList({
   placeholder: string
   emptyText: string
   loading?: boolean
+  notice?: string
+  query?: string
+  onQuery?: (query: string) => void
   onPick: (key: string) => void
 }) {
   const id = useId()
-  const [query, setQuery] = useState('')
+  const [own, setOwn] = useState('')
+  const query = controlled ?? own
+  const setQuery = onQuery ?? setOwn
+  const filters = controlled === undefined
   const [active, setActive] = useState(() =>
     Math.max(
       0,
@@ -40,9 +49,9 @@ export function SearchList({
     ),
   )
   const shown = useMemo(() => {
-    const needle = normalize(query)
+    const needle = filters ? normalize(query) : ''
     return items.filter((item) => !needle || normalize(item.text).includes(needle)).slice(0, LIMIT)
-  }, [items, query])
+  }, [items, query, filters])
   const current = Math.min(active, Math.max(shown.length - 1, 0))
 
   useEffect(() => {
@@ -84,6 +93,7 @@ export function SearchList({
         />
       </div>
       <div className="search-list-options" role="listbox" id={`${id}-list`} aria-label={label}>
+        {notice && !loading ? <div className="search-list-empty">{notice}</div> : null}
         {loading ? (
           ['l1', 'l2', 'l3'].map((key) => (
             <div className="search-option" key={key} aria-hidden="true">
@@ -92,7 +102,9 @@ export function SearchList({
             </div>
           ))
         ) : shown.length === 0 ? (
-          <div className="search-list-empty">{emptyText}</div>
+          notice ? null : (
+            <div className="search-list-empty">{emptyText}</div>
+          )
         ) : (
           shown.map((item, index) => (
             <div

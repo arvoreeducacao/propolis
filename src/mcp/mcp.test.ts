@@ -84,6 +84,13 @@ describe('mcp server', () => {
     expect((await call('ppt_wrong', 'tools/list')).status).toBe(401)
   })
 
+  it('searches records only on a record field of the board', async () => {
+    const other = await tool(scoped, 'find_records', { board: 'tech', field: 'product', query: 'web' })
+    expect(other).toEqual({ isError: true, text: expect.stringContaining('"product" is not a record field') })
+    const foreign = await tool(scoped, 'find_records', { board: 'it', field: 'product', query: 'web' })
+    expect(foreign.text).toContain('this token cannot access that board')
+  })
+
   it('lists only the request tools to a token held by one board', async () => {
     const response = await call(scoped, 'tools/list')
     const body = (await response.json()) as { result: { tools: { name: string }[] } }
@@ -93,6 +100,7 @@ describe('mcp server', () => {
       'close_request',
       'comment_request',
       'create_request',
+      'find_records',
       'find_request_by_thread',
       'get_approval',
       'get_request',

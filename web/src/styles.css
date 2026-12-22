@@ -772,6 +772,13 @@ kbd {
   flex: none;
 }
 
+.stage-head:last-child .count {
+  flex: 0 9999 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .stage-head:last-child {
   border-right: 0;
 }
@@ -3592,4 +3599,69 @@ kbd {
     grid-column: 2;
     width: 100%;
   }
+}
+
+.row.edit-row.stage-row {
+  grid-template-columns: 32px minmax(0, 1fr) 64px;
+}
+
+.stage-moves button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.stage-heading {
+  padding: 12px 14px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink2);
+}
+
+.prop-value.record-value {
+  height: auto;
+  white-space: normal;
+}
+
+.record-value .option-name {
+  white-space: normal;
+  text-align: left;
+  line-height: 1.35;
+}
+
+.stage-moves {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.record-option {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 6px 0;
+}
+
+.record-option .option-name {
+  flex: none;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.record-hint {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--ink3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.record-input {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  cursor: pointer;
+}
+
+.record-input.empty {
+  color: var(--ink3);
 }

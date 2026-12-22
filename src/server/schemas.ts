@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { agentEndpointIssue } from '../agents/endpoint-guard.js'
-import { STAGES, WRITE_METHODS } from '../domain/types.js'
+import { RESOLUTIONS, STAGES, WRITE_METHODS } from '../domain/types.js'
 import { isSecretEnvName, SECRET_ENV_PREFIXES, type SecretEnvKind } from '../secret-env.js'
 import { headerNameIssue, writesTargetIssue } from '../writes/calls.js'
 
@@ -10,10 +10,19 @@ const envName = (kind: SecretEnvKind) =>
   })
 const slug = z.string().regex(/^[a-z][a-z0-9_]*$/)
 
+const recordSource = z.object({
+  url: z.string().max(500),
+  tokenEnv: envName('records').optional(),
+  idField: slug.optional(),
+  fill: z.record(z.string().regex(/^[A-Za-z0-9_.-]{1,60}$/), slug).optional(),
+})
+
+const stageLabel = z.object({ key: z.enum(STAGES), label: z.string().trim().min(1).max(40) })
+
 const fieldDefinition = z.object({
   key: slug,
   label: z.string().min(1).max(80),
-  kind: z.enum(['select', 'text', 'file', 'person', 'date']),
+  kind: z.enum(['select', 'text', 'file', 'person', 'date', 'record']),
   options: z
     .array(z.object({ value: z.string().min(1).max(80), label: z.string().min(1).max(80) }))
     .max(100)
@@ -21,6 +30,7 @@ const fieldDefinition = z.object({
   required: z.boolean().optional(),
   groupable: z.boolean().optional(),
   wakesAgent: z.boolean().optional(),
+  source: recordSource.optional(),
 })
 
 const requestType = z.object({
@@ -191,6 +201,8 @@ export const boardSettingsSchema = z
       form: z.boolean().optional(),
     }),
     types: z.array(requestType).max(30),
+    stages: z.array(stageLabel).length(STAGES.length).optional(),
+    resolutionLabels: z.partialRecord(z.enum(RESOLUTIONS), z.string().trim().min(1).max(40)).optional(),
     fields: z.array(fieldDefinition).max(30),
     defaultGroupBy: z.string().optional(),
     agent: agent.optional(),
@@ -215,6 +227,35 @@ export const boardSettingsSchema = z
           path: ['fields', index, 'groupable'],
           message: 'only select fields group',
         })
+      }
+    }
+    for (const [index, field] of settings.fields.entries()) {
+      if (field.kind !== 'record') continue
+      if (!field.source) {
+        ctx.addIssue({ code: 'custom', path: ['fields', index, 'source'], message: 'record needs a source' })
+        continue
+      }
+      const issue = agentEndpointIssue(field.source.url)
+      if (issue) ctx.addIssue({ code: 'custom', path: ['fields', index, 'source', 'url'], message: issue })
+      const targets = [field.source.idField, ...Object.values(field.source.fill ?? {})]
+      for (const target of targets) {
+        if (target === undefined) continue
+        if (target === field.key || !fieldKeys.has(target)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['fields', index, 'source'],
+            message: `must fill another field of the board: ${target}`,
+          })
+        }
+      }
+    }
+    if (settings.stages) {
+      const keys = settings.stages.map((stage) => stage.key)
+      if (new Set(keys).size !== keys.length) {
+        ctx.addIssue({ code: 'custom', path: ['stages'], message: 'each stage appears once' })
+      }
+      if (keys[0] !== 'new' || keys.at(-1) !== 'done') {
+        ctx.addIssue({ code: 'custom', path: ['stages'], message: 'new comes first and done comes last' })
       }
     }
     const reminderKeys = new Set<string>()
@@ -302,7 +343,7 @@ export const messageSchema = z.object({
 
 export const stageSchema = z.object({
   stage: z.enum(STAGES),
-  resolution: z.enum(['resolved', 'canceled', 'duplicate', 'unanswered']).optional(),
+  resolution: z.enum(RESOLUTIONS).optional(),
 })
 
 export const ownerSchema = z.object({ ownerId: z.string().min(1).nullable() })

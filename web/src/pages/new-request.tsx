@@ -1,6 +1,7 @@
 import { type ClipboardEvent, type FormEvent, useEffect, useRef, useState } from 'react'
 import { ApiError, api, type Request } from '../api.js'
 import { Icon } from '../components/icons.js'
+import { RecordInput } from '../components/record-picker.js'
 import { FormSkeleton } from '../components/ui.js'
 import { useAppData } from '../data.js'
 import { useI18n } from '../i18n.js'
@@ -281,6 +282,14 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
                       </option>
                     ))}
                   </select>
+                ) : field.kind === 'record' ? (
+                  <RecordInput
+                    id={id}
+                    boardId={board.id}
+                    field={field}
+                    value={value}
+                    onChange={(next) => setFields({ ...fields, ...next })}
+                  />
                 ) : (
                   <input
                     id={id}

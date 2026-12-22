@@ -9,6 +9,7 @@ import { issueApiToken, listApiTokens, revokeApiToken } from '../domain/api-toke
 import { getBoard, listBoards, updateBoard } from '../domain/boards.js'
 import { DATE_FORMAT_HINT, isDateValue } from '../domain/dates.js'
 import { getPerson, listPeople } from '../domain/people.js'
+import { findRecords, RecordSourceError } from '../domain/records.js'
 import {
   addInternalNote,
   addMessage,
@@ -197,6 +198,21 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
     const board = getBoard(c.req.param('id'))
     if (!board) return c.json({ error: 'board_not_found' }, 404)
     return c.json(board)
+  })
+
+  api.get('/boards/:id/fields/:key/records', async (c) => {
+    const board = getBoard(c.req.param('id'))
+    if (!board) return c.json({ error: 'board_not_found' }, 404)
+    const field = board.settings.fields.find((candidate) => candidate.key === c.req.param('key'))
+    if (field?.kind !== 'record') return c.json({ error: 'not_a_record_field' }, 404)
+    const query = c.req.query('q')?.trim() ?? ''
+    if (query.length < 2) return c.json([])
+    try {
+      return c.json(await findRecords(field, query.slice(0, 120), board.settings.fields))
+    } catch (error) {
+      if (error instanceof RecordSourceError) return c.json({ error: 'source_unavailable' }, 502)
+      throw error
+    }
   })
 
   api.put('/boards/:id/settings', async (c) => {
