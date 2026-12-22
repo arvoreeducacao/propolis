@@ -119,6 +119,52 @@ describe('mcp server', () => {
     }
   })
 
+  it('finds past requests by words, without accents, and tells how many there are', async () => {
+    createBoard({
+      id: 'visits',
+      name: 'Visits',
+      prefix: 'VS-',
+      settings: {
+        ...defaultSettings(),
+        fields: [
+          {
+            key: 'customer',
+            label: 'Customer',
+            kind: 'record',
+            source: { url: 'http://crm.test/customers', idField: 'customer_id', fill: { group: 'group' } },
+          },
+          { key: 'group', label: 'Group', kind: 'text' },
+          { key: 'customer_id', label: 'Customer id', kind: 'text' },
+          { key: 'note', label: 'Note', kind: 'text' },
+        ],
+      },
+    })
+    const requesterId = upsertSlackPerson({ slackUserId: 'U7', name: 'Rowan Ito' }).id
+    for (const [title, fields] of [
+      ['Training', { customer: 'São José School', group: 'North', customer_id: 'ab-12' }],
+      ['Visit to São José School', {}],
+      ['Visit to Santa Rita School', { group: 'North', note: 'Asked about São José' }],
+    ] as [string, Record<string, string>][])
+      createRequest({ boardId: 'visits', title, fields, requesterId })
+    const search = async (args: Record<string, unknown>) => {
+      const body = JSON.parse((await tool(token, 'list_requests', { board: 'visits', ...args })).text)
+      return { count: body.count, titles: body.requests.map((item: { title: string }) => item.title).sort() }
+    }
+    expect(await search({ query: 'sao jose' })).toEqual({
+      count: 2,
+      titles: ['Training', 'Visit to São José School'],
+    })
+    expect(await search({ query: 'NORTH school' })).toEqual({
+      count: 2,
+      titles: ['Training', 'Visit to Santa Rita School'],
+    })
+    expect(await search({ query: 'ab-12' })).toEqual({ count: 1, titles: ['Training'] })
+    expect((await search({ query: 'school', limit: 1 })).count).toBe(3)
+    expect((await search({ query: 'school', limit: 1 })).titles).toHaveLength(1)
+    expect((await search({ query: 'nowhere' })).count).toBe(0)
+    expect((await search({ query: '  ' })).count).toBe(3)
+  })
+
   it('lists only the request tools to a token held by one board', async () => {
     const response = await call(scoped, 'tools/list')
     const body = (await response.json()) as { result: { tools: { name: string }[] } }

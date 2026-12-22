@@ -17,6 +17,7 @@ import {
   personIdForSlackUser,
   slackUserIdOf,
 } from '../domain/people.js'
+import { linkedFields } from '../domain/record-fields.js'
 import { findRecords, RecordSourceError } from '../domain/records.js'
 import {
   addInternalNote,
@@ -89,6 +90,8 @@ export function requireRequest(token: ApiToken, id: string): Request {
 function ownerId(slackUserId: string): string {
   return personIdForSlackUser(slackUserId)
 }
+
+const SEARCH_LIMIT = 10_000
 
 function summarize(request: Request): Record<string, unknown> {
   return {
@@ -346,17 +349,46 @@ export function findRequestByThreadTool(
 
 export function listRequestsTool(
   token: ApiToken,
-  input: { board?: string; stage?: Stage; open?: boolean; limit?: number },
+  input: { board?: string; stage?: Stage; open?: boolean; query?: string; limit?: number },
 ): Record<string, unknown> {
   const boardId = input.board ? resolveBoard(token, input.board).id : token.boardId
-  const requests = listRequests({
+  const limit = Math.min(input.limit ?? 25, 100)
+  const words = searchable(input.query ?? '')
+    .split(' ')
+    .filter(Boolean)
+  const found = listRequests({
     boardId,
     stage: input.stage,
     open: input.open,
     visibleTo: token.boardId ? undefined : { hiddenBoardIds: visibilityOf(token.personId).hiddenBoardIds },
-    limit: Math.min(input.limit ?? 25, 100),
+    limit: words.length > 0 ? SEARCH_LIMIT : limit,
   })
-  return { count: requests.length, requests: requests.map(summarize) }
+  if (words.length === 0) return { count: found.length, requests: found.map(summarize) }
+  const matches = found.filter((request) => {
+    const text = searchable(
+      [request.id, request.title, request.summary, ...recordTexts(request)].filter(Boolean).join(' '),
+    )
+    return words.every((word) => text.includes(word))
+  })
+  return { count: matches.length, requests: matches.slice(0, limit).map(summarize) }
+}
+
+function searchable(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+}
+
+function recordTexts(request: Request): string[] {
+  const board = getBoard(request.boardId)
+  if (!board) return []
+  return board.settings.fields.flatMap((field) => {
+    if (field.kind !== 'record') return []
+    return [field.key, ...linkedFields(field)].map((key) => request.fields[key] ?? '')
+  })
 }
 
 export function handoffRequestTool(
