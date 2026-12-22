@@ -116,7 +116,7 @@ const en: Messages = {
       links,
     ),
   agentLimitReached: (agent) =>
-    `${agent || 'The agent'} reached the AI spending limit of today and stopped answering. It comes back tomorrow, and on the next working day it picks up the requests that were left without an answer. You do not need to do anything.`,
+    `${agent || 'The agent'} reached the AI spending limit of today. It continues this request on the next working day.`,
   agentLimitResumed: (agent) =>
     `${agent || 'The agent'} is back after the daily spending limit and continues this request.`,
   triageSkipped: (agent, reason) => `${agent || 'The agent'} was not woken for this message: ${reason}`,
@@ -190,7 +190,7 @@ const ptBR: Messages = {
       links,
     ),
   agentLimitReached: (agent) =>
-    `${agent || 'O agente'} atingiu o limite de gasto com IA de hoje e parou de responder. Ele volta amanhã e, no próximo dia útil, retoma os pedidos que ficaram sem resposta. Você não precisa fazer nada.`,
+    `${agent || 'O agente'} atingiu o limite de gasto com IA de hoje. Ele continua este pedido no próximo dia útil.`,
   agentLimitResumed: (agent) =>
     `${agent || 'O agente'} voltou depois do limite de gasto do dia e continua este pedido.`,
   triageSkipped: (agent, reason) => `${agent || 'O agente'} não foi acordado por esta mensagem: ${reason}`,

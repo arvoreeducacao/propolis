@@ -286,15 +286,14 @@ describe('team notices', () => {
       })
     }
 
-    it('tells one person once a day, and does not ask anybody to look', async () => {
-      const first = openRequest('Report is empty')
-      const second = openRequest('Export fails')
-      expect(await reportAgentFailure(first.id, REASON, BASE, today)).toBe(true)
-      expect(await reportAgentFailure(second.id, 'agent_over_cap', BASE, today)).toBe(false)
-      expect(dms).toHaveLength(1)
-      expect(dms[0]?.text).toContain('Helper reached the AI spending limit of today')
-      expect(dms[0]?.text).not.toContain('Someone needs to look')
-      expect(await reportAgentFailure(first.id, REASON, BASE, tomorrow)).toBe(true)
+    it('leaves one note a day on the request and sends no direct message', async () => {
+      const request = openRequest('Report is empty')
+      expect(await reportAgentFailure(request.id, REASON, BASE, today)).toBe(false)
+      expect(await reportAgentFailure(request.id, 'agent_over_cap', BASE, today)).toBe(false)
+      expect(dms).toHaveLength(0)
+      const notes = listActivities(request.id).filter((activity) => activity.kind === 'internal_note')
+      expect(notes).toHaveLength(1)
+      expect(notes[0]?.data.text).toContain('Helper reached the AI spending limit of today')
     })
 
     it('wakes the agent the next day, one request at a time and once each', async () => {

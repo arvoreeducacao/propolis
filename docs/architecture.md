@@ -47,7 +47,7 @@ POST {agent.endpoint}
 -> 202 { "messageId": "...", "status": "queued" }
 ```
 
-`409` with `agent_paused` or `agent_over_cap`, and `429` with `insufficient_quota`, are recorded and not retried right away. When the reason is the daily spending limit (also `failed_limit_reached` in a failed answer), one person of the board gets a single message that day, and from the next working day on the board wakes the agent again, one request per minute in work hours, with a `request.reminder_due` event.
+`409` with `agent_paused` or `agent_over_cap`, and `429` with `insufficient_quota`, are recorded and not retried right away. When the reason is the daily spending limit (also `failed_limit_reached` in a failed answer), the request gets a team note and nobody gets a direct message, and from the next working day on the board wakes the agent again, one request per minute in work hours, with a `request.reminder_due` event.
 
 With `agent.triage` on, a new message from people (`request.commented`) first goes to the board's classifiers, which answer the board's yes or no questions about it. A held message is recorded as a `skipped` delivery and a team note with the reason, and the agent is not called. Any triage failure wakes the agent. With `agent.triage.intakeQuestions`, the same classifiers screen a new top-level message in the board channel before it becomes a request; a held message opens no request and posts nothing. See `docs/configuration.md`.
 
