@@ -245,7 +245,10 @@ export function BoardPage({ boardId }: { boardId: string }) {
                 }
               >
                 {board.canManage
-                  ? t('board.emptyText', { sources: intakeSources(board, t, locale) })
+                  ? t('board.emptyText', {
+                      sources: intakeSources(board, t, locale),
+                      stage: stageText(board, 'new', t),
+                    })
                   : board.description}
               </EmptyState>
             </div>
