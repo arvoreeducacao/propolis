@@ -23,10 +23,12 @@ export function Avatar({
   person?: Pick<PublicPerson, 'name'> & { avatarUrl?: string }
   size?: 'sm' | 'lg'
 }) {
+  const [broken, setBroken] = useState<string | undefined>(undefined)
+  const imageUrl = person?.avatarUrl
   return (
     <span className={`avatar ${size ?? ''}`} aria-hidden="true">
-      {person?.avatarUrl ? (
-        <img src={person.avatarUrl} alt="" referrerPolicy="no-referrer" />
+      {imageUrl && broken !== imageUrl ? (
+        <img src={imageUrl} alt="" referrerPolicy="no-referrer" onError={() => setBroken(imageUrl)} />
       ) : (
         initials(person?.name)
       )}

@@ -126,9 +126,23 @@ describe('slack relay', () => {
         dm({ channel: 'D0IT00001', user: 'U0PERSON1', ts: '200.2', thread_ts: '200.1', text: 'still down' }),
       ),
     )
+    await routes.request(
+      '/ti',
+      signed(
+        dm({
+          channel: 'D0IT00001',
+          user: 'U0PERSON1',
+          bot_id: 'B0APP0001',
+          ts: '200.3',
+          thread_ts: '200.1',
+          text: 'sent from an app',
+        }),
+      ),
+    )
     const request = findRequestBySlackThread('D0IT00001', '200.1')
     const texts = listActivities(request?.id as string).map((activity) => activity.data.text)
     expect(texts).toContain('still down')
+    expect(texts).toContain('sent from an app')
   })
 
   it('refuses a bad signature and boards without their own app', async () => {

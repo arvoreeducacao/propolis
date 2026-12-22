@@ -120,7 +120,9 @@ Bot scopes for this: `users:read.email` and `chat:write.customize`, on top of th
 
 ## Posts from other apps
 
-Messages from bots are ignored unless the board lists the bot. Put the bot user id (`U…`) or bot id (`B…`) of a form or another app in `inputs.slackBotUserIds`, and each top-level post it makes in the board channel opens a request. Replies of those bots in a thread stay ignored. When the post has blocks, the request text comes from its section, context and link button blocks, and image blocks become attachments.
+Messages from bots are ignored unless the board lists the bot. Put the bot user id (`U…`) or bot id (`B…`) of a form or another app in `inputs.slackBotUserIds`, and each top-level post it makes in the board channel opens a request. Replies of bots in a thread stay ignored. When the post has blocks, the request text comes from its section, context and link button blocks, and image blocks become attachments.
+
+A thread reply that an app sends with a person's own token, such as a desktop client or an assistant that writes for that person, counts as a reply from the person. Própolis asks Slack (`users.info`) whether the author is a bot and keeps the answer in memory. Top-level posts sent that way still open nothing.
 
 ## Agent name in Slack
 
@@ -463,4 +465,5 @@ Authorization: Bearer <token>
 - When a request gets an owner (from the rotation, the board, the API or an agent), the owner gets a direct message with the title, who asked, a short summary and links to the board and the Slack thread. Nobody is told when they take a request themselves. Set `rules.notifyOwnerOnAssign` to `false` to turn it off.
 - Set `rules.notifyRequester` to `true` to tell the requester by direct message when the team or the agent answers, and when the request closes. The message has only the request number and the link, never the title or the text of the answer. It is off by default. An answer and a closing less than 2 minutes apart send one message. More answers in the next 10 minutes do not send another one, unless the requester replies in between. Nobody is told about what they did themselves.
 - When a request is handed off to engineering, the owner gets a direct message with the diagnosis. That direct message replaces the "you have" message when the rotation picked the owner because of the handoff. Própolis never posts handoffs in a team channel.
+- Set `rules.handoffDigestAtHour` (0 to 23, in the board time zone) to send handoffs in one direct message a day instead of one message each. On working days, from that hour on, each owner gets one list of the open requests handed off since the last list. A request that waits on the requester, or that the owner already acted on after the handoff, stays out. Approval cards still arrive at once.
 - When the board agent fails to answer (the webhook fails after its retries, or the agent reports `answer.failed`), Própolis tells the owner by direct message, taking the next rotation person when the request has no owner. The same request is reported at most once an hour.

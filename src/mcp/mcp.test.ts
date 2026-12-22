@@ -119,6 +119,52 @@ describe('mcp server', () => {
     }
   })
 
+  it('finds past requests by words, without accents, and tells how many there are', async () => {
+    createBoard({
+      id: 'visits',
+      name: 'Visits',
+      prefix: 'VS-',
+      settings: {
+        ...defaultSettings(),
+        fields: [
+          {
+            key: 'customer',
+            label: 'Customer',
+            kind: 'record',
+            source: { url: 'http://crm.test/customers', idField: 'customer_id', fill: { group: 'group' } },
+          },
+          { key: 'group', label: 'Group', kind: 'text' },
+          { key: 'customer_id', label: 'Customer id', kind: 'text' },
+          { key: 'note', label: 'Note', kind: 'text' },
+        ],
+      },
+    })
+    const requesterId = upsertSlackPerson({ slackUserId: 'U7', name: 'Rowan Ito' }).id
+    for (const [title, fields] of [
+      ['Training', { customer: 'São José School', group: 'North', customer_id: 'ab-12' }],
+      ['Visit to São José School', {}],
+      ['Visit to Santa Rita School', { group: 'North', note: 'Asked about São José' }],
+    ] as [string, Record<string, string>][])
+      createRequest({ boardId: 'visits', title, fields, requesterId })
+    const search = async (args: Record<string, unknown>) => {
+      const body = JSON.parse((await tool(token, 'list_requests', { board: 'visits', ...args })).text)
+      return { count: body.count, titles: body.requests.map((item: { title: string }) => item.title).sort() }
+    }
+    expect(await search({ query: 'sao jose' })).toEqual({
+      count: 2,
+      titles: ['Training', 'Visit to São José School'],
+    })
+    expect(await search({ query: 'NORTH school' })).toEqual({
+      count: 2,
+      titles: ['Training', 'Visit to Santa Rita School'],
+    })
+    expect(await search({ query: 'ab-12' })).toEqual({ count: 1, titles: ['Training'] })
+    expect((await search({ query: 'school', limit: 1 })).count).toBe(3)
+    expect((await search({ query: 'school', limit: 1 })).titles).toHaveLength(1)
+    expect((await search({ query: 'nowhere' })).count).toBe(0)
+    expect((await search({ query: '  ' })).count).toBe(3)
+  })
+
   it('lists only the request tools to a token held by one board', async () => {
     const response = await call(scoped, 'tools/list')
     const body = (await response.json()) as { result: { tools: { name: string }[] } }
@@ -458,10 +504,25 @@ describe('mcp server', () => {
       })
     })
 
-    it('refuses a request without an owner on the board team', async () => {
-      const result = await tool(token, 'request_approval', { id: opsRequest(), title: 't', text: 'x' })
+    it('takes the owner from the rotation when the request has none, with the card as the only message', async () => {
+      const id = opsRequest()
+      const result = await tool(token, 'request_approval', { id, title: 't', text: 'x' })
+      expect(result.isError).toBe(false)
+      expect(JSON.parse(result.text)).toMatchObject({ approver: { slack_id: 'U0000000010' } })
+      const kinds = listActivities(id).map((activity) => activity.kind)
+      expect(kinds).toEqual(['created', 'owner_changed', 'approval_requested'])
+      expect(listActivities(id)[1]?.data.reason).toBe('handoff')
+      expect(sent).toHaveLength(1)
+    })
+
+    it('refuses a request whose owner is outside the board team', async () => {
+      const result = await tool(token, 'request_approval', {
+        id: opsRequest('slack:U1'),
+        title: 't',
+        text: 'x',
+      })
       expect(result.isError).toBe(true)
-      expect(result.text).toMatch(/hand it off first/)
+      expect(result.text).toMatch(/has no owner on the board team/)
       expect(sent).toHaveLength(0)
     })
 

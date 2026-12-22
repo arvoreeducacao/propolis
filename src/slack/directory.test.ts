@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { openTestDatabase } from '../db/test-database.js'
 import { createBoard } from '../domain/boards.js'
-import { getPerson, needsProfile, upsertSlackPerson } from '../domain/people.js'
+import {
+  getPerson,
+  listPeople,
+  needsProfile,
+  upsertEmailPerson,
+  upsertSlackPerson,
+} from '../domain/people.js'
 import type { SlackApi } from './api.js'
 import { createDirectory, slackErrorCode } from './directory.js'
 
@@ -52,6 +58,31 @@ describe('slack directory', () => {
     ])
     expect(getPerson('slack:U0000000001')?.avatarUrl).toBe('https://img.example.com/U0000000001.png')
     expect(calls.profile).toEqual(['U0000000001', 'U0000000002'])
+  })
+
+  it('fills a missing or old photo from the member list in one call', async () => {
+    upsertSlackPerson({ slackUserId: 'U0000000003', name: 'Joana Prado' })
+    upsertEmailPerson({ email: 'rui@example.com', name: 'Rui Batista' })
+    const { api, calls } = fakeApi({
+      async listMembers() {
+        calls.members += 1
+        return [
+          { slackUserId: 'U0000000003', name: 'Joana Prado', avatarUrl: 'https://img.example.com/3.png' },
+          {
+            slackUserId: 'U0000000007',
+            name: 'Rui',
+            email: 'Rui@example.com',
+            avatarUrl: 'https://img.example.com/7.png',
+          },
+        ]
+      },
+    })
+    await createDirectory(api).sweep()
+    expect(listPeople().map((person) => person.avatarUrl)).toEqual([
+      'https://img.example.com/3.png',
+      'https://img.example.com/7.png',
+    ])
+    expect(calls).toMatchObject({ profile: [], members: 1 })
   })
 
   it('keeps an unknown person addressable when Slack does not answer', async () => {

@@ -171,11 +171,19 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
   server.registerTool(
     'list_requests',
     {
-      description: 'List requests, newest activity first. Filter by board, stage and open or closed.',
+      description:
+        'List requests, newest activity first. Filter by board, stage and open or closed. Use query to find the past requests about a school, a person or a subject.',
       inputSchema: {
         board: z.string().optional().describe('Board id or prefix'),
         stage: stage.optional().describe('Only this stage'),
         open: z.boolean().optional().describe('True for open requests, false for closed ones'),
+        query: z
+          .string()
+          .max(200)
+          .optional()
+          .describe(
+            'Words to look for in the id, the title, the summary and the record fields. Every word must match; accents and case do not matter. Count is the total found, even above the limit.',
+          ),
         limit: z.number().int().min(1).max(100).optional().describe('Maximum results, default 25'),
       },
     },
@@ -279,7 +287,7 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
     'request_approval',
     {
       description:
-        'Ask the owner of a request to approve an action before you take it. The card goes by direct message to the owner, or to the request thread mentioning the owner when the board asks for it. The owner must be on the board team (rotation or operators); without such an owner, hand the request off first. Only the owner can decide. The decision comes back as the request.approval_decided event; read it with get_approval.',
+        'Ask the owner of a request to approve an action before you take it. The card goes by direct message to the owner, or to the request thread mentioning the owner when the board asks for it. A request without an owner gets one from the rotation, so do not hand it off for the same decision: the person would get two messages. An owner outside the board team (rotation or operators) cannot approve. Only the owner can decide. The decision comes back as the request.approval_decided event; read it with get_approval.',
       inputSchema: {
         id: z.string().describe('Request id'),
         title: z.string().min(1).max(150).describe('What needs approval, in one line'),

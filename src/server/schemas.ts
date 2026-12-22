@@ -158,6 +158,7 @@ const rules = z.object({
   notifyOwnerOnReply: z.boolean().optional(),
   notifyOwnerOnAssign: z.boolean().optional(),
   notifyRequester: z.boolean().optional(),
+  handoffDigestAtHour: z.number().int().min(0).max(23).optional(),
   autoCloseAfterBusinessDays: z.number().int().min(0).max(365).optional(),
   reopenOnReply: z.boolean().optional(),
   stillNeededAfterDays: z.number().int().min(0).max(365).optional(),
@@ -363,6 +364,11 @@ export const createRequestSchema = z.object({
   type: z.string().optional(),
   priority: priority.optional(),
   fields: fieldValues.optional(),
+})
+
+export const reactionSchema = z.object({
+  name: z.string().regex(/^[a-z0-9_+'-]{1,80}(::skin-tone-[2-6])?$/),
+  on: z.boolean(),
 })
 
 export const messageSchema = z.object({

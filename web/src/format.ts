@@ -33,6 +33,25 @@ export function clock(iso: string, locale: Locale): string {
   return new Date(iso).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
 }
 
+export function dayLabel(
+  iso: string,
+  locale: Locale,
+  words: { today: string; yesterday: string },
+  now = new Date(),
+): string {
+  const date = new Date(iso)
+  const daysBack = (days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - days)
+  if (date >= daysBack(0)) return words.today
+  if (date >= daysBack(1)) return words.yesterday
+  const label = date.toLocaleDateString(locale, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+  })
+  return label.charAt(0).toLocaleUpperCase(locale) + label.slice(1)
+}
+
 export function dateTime(iso: string, locale: Locale): string {
   return new Date(iso).toLocaleString(locale, {
     day: '2-digit',

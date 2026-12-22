@@ -105,6 +105,10 @@ export function upsertEmailPerson(input: { email: string; name: string; avatarUr
   return getPerson(id) as Person
 }
 
+export function setPersonAvatar(id: string, avatarUrl: string): void {
+  database().prepare('UPDATE people SET avatar_url = ? WHERE id = ?').run(avatarUrl, id)
+}
+
 const SLACK_USER_ID = /^[UW][A-Z0-9]{6,}$/
 
 export function slackUserIdOf(personId: string): string | undefined {

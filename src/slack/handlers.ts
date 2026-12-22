@@ -48,6 +48,7 @@ import {
   extractMentionIds,
   ignoreReason,
   isAcceptedBotPost,
+  isAppReply,
   isEmailFile,
   isEmailPost,
   isThreadReply,
@@ -173,6 +174,7 @@ export function createHandlers(deps: HandlerDeps) {
   const baseUrl = deps.baseUrl.endsWith('/') ? deps.baseUrl.slice(0, -1) : deps.baseUrl
   const pending = deps.pending ?? createPendingWork()
   const redirecting = new Set<string>()
+  const personLookups = new Map<string, Promise<boolean>>()
 
   function serves(boardId: string): boolean {
     return deps.board ? boardId === deps.board : !deps.hostedBoards?.has(boardId)
@@ -388,10 +390,6 @@ export function createHandlers(deps: HandlerDeps) {
     )
   }
 
-  function isBotPost(event: SlackMessageEvent): boolean {
-    return Boolean(event.bot_id) || event.subtype === 'bot_message'
-  }
-
   async function notARequest(
     event: SlackMessageEvent,
     boardId: string,
@@ -399,7 +397,7 @@ export function createHandlers(deps: HandlerDeps) {
     text: string,
     hasFiles: boolean,
   ): Promise<boolean> {
-    if (isBotPost(event) || summonsAgent(event)) return false
+    if (acceptsBotPost(event) || summonsAgent(event)) return false
     const board = getBoard(boardId)
     const agent = board?.settings.agent
     if (!intakeTriageApplies(agent)) return false
@@ -611,6 +609,25 @@ export function createHandlers(deps: HandlerDeps) {
     return accepted.length > 0 && isAcceptedBotPost(event, accepted)
   }
 
+  function isPerson(slackUserId: string): Promise<boolean> {
+    const known = personLookups.get(slackUserId)
+    if (known) return known
+    const lookup = api
+      .fetchProfile(slackUserId)
+      .then((profile) => profile !== undefined && profile.isBot !== true)
+      .catch((error) => {
+        personLookups.delete(slackUserId)
+        console.error('could not tell a person from a bot', errorText(error))
+        return false
+      })
+    personLookups.set(slackUserId, lookup)
+    return lookup
+  }
+
+  async function isPersonReplyThroughApp(event: SlackMessageEvent): Promise<boolean> {
+    return isAppReply(event) && (await isPerson(event.user as string))
+  }
+
   function acceptsEmailPost(event: SlackMessageEvent): boolean {
     return (
       event.channel_type !== 'im' &&
@@ -622,7 +639,7 @@ export function createHandlers(deps: HandlerDeps) {
   async function onMessage(event: SlackMessageEvent): Promise<void> {
     if (
       ignoreReason(event, deps.botUserId, {
-        acceptBot: acceptsBotPost(event),
+        acceptBot: acceptsBotPost(event) || (await isPersonReplyThroughApp(event)),
         acceptEmail: acceptsEmailPost(event),
       })
     )
@@ -637,7 +654,7 @@ export function createHandlers(deps: HandlerDeps) {
   }
 
   async function onRelayedMessage(boardId: string, event: SlackMessageEvent): Promise<void> {
-    if (ignoreReason(event, undefined)) return
+    if (ignoreReason(event, undefined, { acceptBot: await isPersonReplyThroughApp(event) })) return
     try {
       if (isThreadReply(event)) {
         const request = findRequestBySlackThread(event.channel, event.thread_ts as string)

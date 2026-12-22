@@ -19,6 +19,7 @@ export interface SlackProfile {
   realName?: string
   email?: string
   avatarUrl?: string
+  isBot?: boolean
 }
 
 export interface SlackChannel {
@@ -47,6 +48,16 @@ export interface UploadedFile {
   size?: number
 }
 
+export interface SlackReaction {
+  name: string
+  users: string[]
+}
+
+export interface ThreadReactions {
+  ts: string
+  reactions: SlackReaction[]
+}
+
 export type SlackView = Record<string, unknown>
 
 export interface SlackApi {
@@ -55,6 +66,15 @@ export interface SlackApi {
   fetchProfile(slackUserId: string): Promise<SlackProfile | undefined>
   listChannels?(): Promise<SlackChannel[]>
   listMembers?(): Promise<SlackMember[]>
+  botUserId?(token?: string): Promise<string | undefined>
+  threadReactions?(channel: string, threadTs: string, token?: string): Promise<ThreadReactions[]>
+  setReaction?(input: {
+    channel: string
+    ts: string
+    name: string
+    on: boolean
+    token?: string
+  }): Promise<void>
   permalink(channel: string, ts: string): Promise<string | undefined>
   threadRoot?(channel: string, threadTs: string): Promise<string | undefined>
   downloadFile(url: string, maxBytes: number, token?: string): Promise<Uint8Array | undefined>
@@ -75,6 +95,8 @@ function isSlackFileUrl(value: string): boolean {
 }
 
 const PAGE_LIMIT = 20
+const THREAD_PAGE_LIMIT = 5
+const SLACKBOT_USER_ID = 'USLACKBOT'
 
 function firstText(...values: unknown[]): string | undefined {
   const found = values.find((value) => typeof value === 'string' && value.trim().length > 0)
@@ -101,6 +123,37 @@ export function createBoltApi(client: App['client']): SlackApi {
     async openDirectMessage(slackUserId) {
       const response = await client.conversations.open({ users: slackUserId })
       return response.channel?.id
+    },
+    async botUserId(token) {
+      const response = await client.auth.test(token ? { token } : {})
+      return response.user_id
+    },
+    async threadReactions(channel, threadTs, token) {
+      const found: ThreadReactions[] = []
+      let cursor: string | undefined
+      for (let page = 0; page < THREAD_PAGE_LIMIT; page += 1) {
+        const response = await client.conversations.replies({
+          ...(token ? { token } : {}),
+          channel,
+          ts: threadTs,
+          limit: 200,
+          cursor,
+        })
+        for (const message of response.messages ?? []) {
+          const reactions = (message.reactions ?? []).flatMap((reaction) =>
+            reaction.name ? [{ name: reaction.name, users: reaction.users ?? [] }] : [],
+          )
+          if (message.ts && reactions.length > 0) found.push({ ts: message.ts, reactions })
+        }
+        cursor = response.response_metadata?.next_cursor || undefined
+        if (!cursor) break
+      }
+      return found
+    },
+    async setReaction({ channel, ts, name, on, token }) {
+      const input = { ...(token ? { token } : {}), channel, timestamp: ts, name }
+      if (on) await client.reactions.add(input)
+      else await client.reactions.remove(input)
     },
     async permalink(channel, ts) {
       const response = await client.chat.getPermalink({ channel, message_ts: ts })
@@ -181,7 +234,9 @@ export function createBoltApi(client: App['client']): SlackApi {
     },
     async fetchProfile(slackUserId) {
       const response = await client.users.info({ user: slackUserId })
-      return response.user ? toProfile(response.user, slackUserId) : undefined
+      if (!response.user) return undefined
+      const isBot = response.user.is_bot === true || slackUserId === SLACKBOT_USER_ID
+      return { ...toProfile(response.user, slackUserId), ...(isBot ? { isBot } : {}) }
     },
     async listChannels() {
       const channels: SlackChannel[] = []
@@ -213,7 +268,8 @@ export function createBoltApi(client: App['client']): SlackApi {
       for (let page = 0; page < PAGE_LIMIT; page += 1) {
         const response = await client.users.list({ limit: 1000, cursor })
         for (const user of response.members ?? []) {
-          if (!user.id || user.deleted || user.is_bot || user.is_app_user || user.id === 'USLACKBOT') continue
+          if (!user.id || user.deleted || user.is_bot || user.is_app_user || user.id === SLACKBOT_USER_ID)
+            continue
           members.push({ slackUserId: user.id, ...toProfile(user, user.id) })
         }
         cursor = response.response_metadata?.next_cursor || undefined

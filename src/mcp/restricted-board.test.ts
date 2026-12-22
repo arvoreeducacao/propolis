@@ -94,6 +94,15 @@ describe('restricted board over mcp', () => {
     expect(listRequestsTool(tokenOf('people'), {})).toMatchObject({ count: 1 })
   })
 
+  it('finds a board by its id or its prefix, with or without the dash', () => {
+    const token = person('slack:U1')
+    for (const board of ['people', 'GEN-', 'GEN', 'gen']) {
+      expect(listRequestsTool(token, { board })).toMatchObject({ count: 1 })
+    }
+    expect(() => listRequestsTool(token, { board: 'GE' })).toThrow('unknown board: GE')
+    expect(() => listRequestsTool(tokenOf(), { board: 'GEN' })).toThrow(/cannot access that board/)
+  })
+
   it('gives a request only to a member', () => {
     const token = tokenOf('people')
     expect(() => assignRequestTool(token, { id: requestId, owner_slack_id: 'U2' })).toThrow(/not a member/)

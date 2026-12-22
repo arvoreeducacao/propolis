@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { type Context, Hono } from 'hono'
 import type { z } from 'zod'
 import { mediaType } from '../agents/attachments.js'
 import { agentCall, agentHeaders } from '../agents/dispatcher.js'
@@ -26,18 +26,20 @@ import {
   assignOwner,
   changeStage,
   createRequest,
+  getActivity,
   getRequest,
   listActivities,
   listRequests,
   moveToBoard,
   updateDetails,
 } from '../domain/requests.js'
-import type { Board, BoardSettings, Person, Request, Stage } from '../domain/types.js'
+import type { Attachment, Board, BoardSettings, Person, Request, Stage } from '../domain/types.js'
 import { STAGES } from '../domain/types.js'
 import { mineTurns, myTurnCount } from '../rules/turns.js'
 import { MAX_CARD_IMAGES } from '../slack/card.js'
 import { slackDirectory, slackErrorCode } from '../slack/directory.js'
 import { slackFileStore, type UploadedImage } from '../slack/files.js'
+import { react, requestReactions, takesReactions } from '../slack/reactions.js'
 import { initiativeRoutes } from './initiatives-api.js'
 import {
   boardPatchSchema,
@@ -47,6 +49,7 @@ import {
   moveSchema,
   ownerSchema,
   patchRequestSchema,
+  reactionSchema,
   resolvePeopleSchema,
   stageSchema,
   tokenSchema,
@@ -411,21 +414,52 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
     return c.json(requestFor(request, person.id), 201)
   })
 
-  api.get('/requests/:id/attachments/:index', async (c) => {
-    const request = readableRequest(c.req.param('id'), c.get('person'))
-    const attachment = request?.attachments?.[Number(c.req.param('index'))]
+  const serveImage = async (c: Context, request: Request | undefined, attachment: Attachment | undefined) => {
     const store = slackFileStore()
     if (!request || !attachment || !store) return c.json({ error: 'attachment_not_found' }, 404)
     const type = mediaType(attachment)
     if (!IMAGE_TYPES.has(type)) return c.json({ error: 'not_an_image' }, 415)
     const data = await store.download(request.boardId, attachment.url, MAX_SERVED_IMAGE_BYTES)
     if (!data) return c.json({ error: 'attachment_unavailable' }, 502)
-    return c.body(data, 200, {
+    return c.body(new Uint8Array(data), 200, {
       'content-type': type,
       'cache-control': 'private, max-age=3600',
       'x-content-type-options': 'nosniff',
       'content-security-policy': "default-src 'none'",
     })
+  }
+
+  api.get('/requests/:id/attachments/:index', async (c) => {
+    const request = readableRequest(c.req.param('id'), c.get('person'))
+    return serveImage(c, request, request?.attachments?.[Number(c.req.param('index'))])
+  })
+
+  api.get('/requests/:id/messages/:activityId/attachments/:index', async (c) => {
+    const request = readableRequest(c.req.param('id'), c.get('person'))
+    const activity = request && getActivity(request.id, Number(c.req.param('activityId')))
+    const attachments =
+      activity?.kind === 'message' && Array.isArray(activity.data.attachments)
+        ? (activity.data.attachments as Attachment[])
+        : []
+    return serveImage(c, request, attachments[Number(c.req.param('index'))])
+  })
+
+  api.get('/requests/:id/reactions', async (c) => {
+    const request = readableRequest(c.req.param('id'), c.get('person'))
+    if (!request) return c.json({ error: 'request_not_found' }, 404)
+    return c.json(await requestReactions(request, c.get('person').id))
+  })
+
+  api.post('/requests/:id/messages/:activityId/reactions', async (c) => {
+    const person = c.get('person')
+    const request = readableRequest(c.req.param('id'), person)
+    if (!request) return c.json({ error: 'request_not_found' }, 404)
+    const parsed = parse(reactionSchema, await readJson(c))
+    if (!parsed.ok) return c.json({ error: 'invalid_reaction', issues: parsed.issues }, 400)
+    const activity = getActivity(request.id, Number(c.req.param('activityId')))
+    if (!activity || !takesReactions(activity)) return c.json({ error: 'message_not_found' }, 404)
+    await react({ request, activity, personId: person.id, ...parsed.data })
+    return c.json(await requestReactions(request, person.id))
   })
 
   api.post('/requests/:id/messages', async (c) => {

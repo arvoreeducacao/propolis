@@ -227,6 +227,10 @@ export function isAcceptedBotPost(event: SlackMessageEvent, acceptedBots: readon
   return [event.user, event.bot_id].some((id) => id !== undefined && acceptedBots.includes(id))
 }
 
+export function isAppReply(event: SlackMessageEvent): boolean {
+  return isThreadReply(event) && Boolean(event.bot_id && event.user) && event.subtype !== 'bot_message'
+}
+
 export function isEmailFile(file: SlackFile): boolean {
   return file.mode === 'email' || file.filetype === 'email'
 }

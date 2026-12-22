@@ -47,7 +47,7 @@ POST {agent.endpoint}
 -> 202 { "messageId": "...", "status": "queued" }
 ```
 
-`409` with `agent_paused` or `agent_over_cap`, and `429` with `insufficient_quota`, are recorded and not retried.
+`409` with `agent_paused` or `agent_over_cap`, and `429` with `insufficient_quota`, are recorded and not retried right away. When the reason is the daily spending limit (also `failed_limit_reached` in a failed answer), the request gets a team note and nobody gets a direct message. When the last message came from the requester, the thread also gets one line a day that says the answer comes on the next working day. From the next working day on, the board wakes the agent again, one request per minute in work hours, with a `request.reminder_due` event.
 
 With `agent.triage` on, a new message from people (`request.commented`) first goes to the board's classifiers, which answer the board's yes or no questions about it. A held message is recorded as a `skipped` delivery and a team note with the reason, and the agent is not called. Any triage failure wakes the agent. With `agent.triage.intakeQuestions`, the same classifiers screen a new top-level message in the board channel before it becomes a request; a held message opens no request and posts nothing. See `docs/configuration.md`.
 
@@ -55,6 +55,8 @@ Inbound, the agent posts to `POST /webhooks/agents/{boardId}`, signed with the b
 
 - Standard Webhooks, as OpenAI sends them: `webhook-id`, `webhook-timestamp` and `webhook-signature` (`v1,` plus the base64 HMAC-SHA256 of `{id}.{timestamp}.{body}`, keyed with the base64 part of a `whsec_` secret). The body is an event like `{ "type": "response.completed" | "response.failed", "data": { "id": "resp_..." } }`. Propolis reads the response with `GET {agent.endpoint}/responses/{id}` and the agent token, finds the request in `metadata.requestId` and posts the `output_text` of the answer. Other event types are accepted and ignored. A response that cannot be read answers `502`, so the sender retries.
 - The first format: `x-agent-signature` (HMAC-SHA256 of `{timestamp}.{body}`, hex, with or without `sha256=`) and `x-agent-timestamp`, body `{ "event": "answer.done" | "answer.failed", "messageId", "text" | "answer", "metadata": { "requestId" } }`.
+
+One agent can serve more than one board. An agent platform often has a single webhook address per agent, so the answer about a request of another board is also accepted, as long as that board has the same agent on: the same `agent.endpoint`, `agent.model` and `agent.secretEnv`. The answer then follows the reply mode of the board of the request. Any other board is ignored.
 
 Calls older than five minutes are rejected. An empty answer means the agent chose not to answer: it is accepted and nothing is posted. Each answer is posted once, even when it arrives again.
 
@@ -71,7 +73,7 @@ MCP tools: `create_request`, `get_request`, `find_request_by_thread`, `comment_r
 
 ## Approvals
 
-An agent can ask a person to approve an action before it takes it. `request_approval` takes a title, a plain text, an optional https link and an optional flat `subject` that identifies what is approved, and returns an `approval_id`. The approver is the owner of the request, and the owner must be on the board team: a member of the rotation or one of the operators. Without such an owner the call fails, and the agent hands the request off first so the rotation picks one.
+An agent can ask a person to approve an action before it takes it. `request_approval` takes a title, a plain text, an optional https link and an optional flat `subject` that identifies what is approved, and returns an `approval_id`. The approver is the owner of the request, and the owner must be on the board team: a member of the rotation or one of the operators. A request without an owner gets one from the rotation at that moment, and the approval card is the only message that person gets. An owner outside the board team makes the call fail.
 
 The card goes by direct message to the owner, with two buttons, approve and decline. On a board with `rules.approvalsInThread`, it goes to the request thread instead and mentions the owner, so the team sees what was asked; a request without a thread still gets the direct message. Only the owner can decide, and only once; a second click, or a click from anyone else, changes nothing and gets a private reply. The decision is recorded on the request, replaces the buttons in the card, and reaches the board agent as the `request.approval_decided` event. `get_approval` reads the state of one approval: pending, approved or declined, with who asked, who decided and when.
 

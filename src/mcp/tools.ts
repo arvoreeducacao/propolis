@@ -17,6 +17,7 @@ import {
   personIdForSlackUser,
   slackUserIdOf,
 } from '../domain/people.js'
+import { linkedFields } from '../domain/record-fields.js'
 import { findRecords, RecordSourceError } from '../domain/records.js'
 import {
   addInternalNote,
@@ -35,6 +36,7 @@ import {
 import type { Board, Priority, Request, Stage, WriteMethod } from '../domain/types.js'
 import { sendApproval } from '../notify.js'
 import { markAwaitingValidation } from '../rules/marks.js'
+import { takeFromRotation } from '../rules/rotation.js'
 import { slackDirectory } from '../slack/directory.js'
 import { MAX_TITLE_LENGTH } from '../slack/text.js'
 import type { WriteBody } from '../writes/calls.js'
@@ -42,10 +44,14 @@ import { proposeWrites, WriteProposalError } from '../writes/flow.js'
 
 export class ToolError extends Error {}
 
+function withoutDash(reference: string): string {
+  return reference.trim().toLowerCase().replace(/-$/, '')
+}
+
 export function resolveBoard(token: ApiToken, reference: string): Board {
-  const wanted = reference.toLowerCase()
+  const wanted = withoutDash(reference)
   const board = listBoards().find(
-    (candidate) => candidate.id.toLowerCase() === wanted || candidate.prefix.toLowerCase() === wanted,
+    (candidate) => candidate.id.toLowerCase() === wanted || withoutDash(candidate.prefix) === wanted,
   )
   if (!board) throw new ToolError(`unknown board: ${reference}`)
   assertBoardAllowed(token, board.id)
@@ -85,6 +91,8 @@ export function requireRequest(token: ApiToken, id: string): Request {
 function ownerId(slackUserId: string): string {
   return personIdForSlackUser(slackUserId)
 }
+
+const SEARCH_LIMIT = 10_000
 
 function summarize(request: Request): Record<string, unknown> {
   return {
@@ -342,17 +350,45 @@ export function findRequestByThreadTool(
 
 export function listRequestsTool(
   token: ApiToken,
-  input: { board?: string; stage?: Stage; open?: boolean; limit?: number },
+  input: { board?: string; stage?: Stage; open?: boolean; query?: string; limit?: number },
 ): Record<string, unknown> {
   const boardId = input.board ? resolveBoard(token, input.board).id : token.boardId
-  const requests = listRequests({
+  const limit = Math.min(input.limit ?? 25, 100)
+  const words = searchable(input.query ?? '')
+    .split(' ')
+    .filter(Boolean)
+  const found = listRequests({
     boardId,
     stage: input.stage,
     open: input.open,
     visibleTo: token.boardId ? undefined : { hiddenBoardIds: visibilityOf(token.personId).hiddenBoardIds },
-    limit: Math.min(input.limit ?? 25, 100),
+    limit: words.length > 0 ? SEARCH_LIMIT : limit,
   })
-  return { count: requests.length, requests: requests.map(summarize) }
+  if (words.length === 0) return { count: found.length, requests: found.map(summarize) }
+  const recordKeys = new Map(listBoards().map((board) => [board.id, recordKeysOf(board)]))
+  const matches = found.filter((request) => {
+    const records = (recordKeys.get(request.boardId) ?? []).map((key) => request.fields[key])
+    const text = searchable(
+      [request.id, request.title, request.summary, ...records].filter(Boolean).join(' '),
+    )
+    return words.every((word) => text.includes(word))
+  })
+  return { count: matches.length, requests: matches.slice(0, limit).map(summarize) }
+}
+
+function searchable(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+}
+
+function recordKeysOf(board: Board): string[] {
+  return board.settings.fields.flatMap((field) =>
+    field.kind === 'record' ? [field.key, ...linkedFields(field)] : [],
+  )
 }
 
 export function handoffRequestTool(
@@ -559,6 +595,7 @@ export async function requestApprovalTool(
   if (input.subject && JSON.stringify(input.subject).length > MAX_SUBJECT_LENGTH) {
     throw new ToolError(`subject must stay under ${MAX_SUBJECT_LENGTH} characters as JSON`)
   }
+  if (!request.ownerId) takeFromRotation(request.id, new Date(), 'handoff')
   let approval: Approval
   try {
     approval = requestApproval({

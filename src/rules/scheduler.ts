@@ -20,9 +20,10 @@ import {
 import { runGroupMentions } from './group-mention.js'
 import { messages } from './i18n.js'
 import { addMark, awaitsValidation, latestMark } from './marks.js'
-import { announceHandoff, notifyOwnerOfAssignment, notifyRequester } from './notices.js'
+import { announceHandoff, notifyOwnerOfAssignment, notifyRequester, runHandoffDigest } from './notices.js'
 import { runReminders } from './reminders.js'
 import { assignFromRotation } from './rotation.js'
+import { resumeAfterSpendingLimit } from './spending-limit.js'
 import { localParts } from './time.js'
 
 const TICK_MS = 60_000
@@ -134,12 +135,22 @@ async function runStillNeeded(board: Board, now: Date): Promise<void> {
   }
 }
 
-export async function runRulesTick(now: Date = new Date()): Promise<void> {
+export async function runRulesTick(now: Date = new Date(), baseUrl = ''): Promise<void> {
   await sweepWriteProposals(now).catch((error: unknown) => console.error('write sweep failed', error))
   for (const board of listBoards()) {
+    await runHandoffDigest(board, baseUrl, now).catch((error: unknown) =>
+      console.error(`handoff digest failed on board ${board.id}`, error),
+    )
     const window = workWindowOf(board.settings.rules)
     if (!inWorkWindow(now, timeZoneOf(board), window.start, window.end)) continue
-    for (const run of [runNudges, runAutoClose, runStillNeeded, runGroupMentions, runReminders]) {
+    for (const run of [
+      runNudges,
+      runAutoClose,
+      runStillNeeded,
+      runGroupMentions,
+      runReminders,
+      resumeAfterSpendingLimit,
+    ]) {
       try {
         await run(board, now)
       } catch (error) {
@@ -208,7 +219,7 @@ export function startRules(config: Config): () => void {
   const timer = setInterval(() => {
     if (running) return
     running = true
-    runRulesTick()
+    runRulesTick(new Date(), config.baseUrl)
       .catch((error: unknown) => console.error('rules tick failed', error))
       .finally(() => {
         running = false

@@ -568,6 +568,30 @@ export function setActivityAttachments(activityId: number, attachments: Attachme
     .run(JSON.stringify({ ...data, attachments: [...current, ...attachments] }), activityId)
 }
 
+export function getActivity(requestId: string, activityId: number): Activity | undefined {
+  const row = database()
+    .prepare('SELECT * FROM activities WHERE request_id = ? AND id = ?')
+    .get(requestId, activityId) as ActivityRow | undefined
+  return row ? toActivity(row) : undefined
+}
+
+export type BoardReactions = Record<string, string[]>
+
+export function boardReactions(activity: Activity): BoardReactions {
+  return (activity.data.reactions ?? {}) as BoardReactions
+}
+
+export function setBoardReaction(activity: Activity, name: string, personId: string, on: boolean): Activity {
+  const reactions = { ...boardReactions(activity) }
+  const people = (reactions[name] ?? []).filter((id) => id !== personId)
+  if (on) people.push(personId)
+  if (people.length > 0) reactions[name] = people
+  else delete reactions[name]
+  const data = { ...activity.data, reactions }
+  database().prepare('UPDATE activities SET data = ? WHERE id = ?').run(JSON.stringify(data), activity.id)
+  return { ...activity, data }
+}
+
 export function setActivitySlackTs(activityId: number, slackTs: string): boolean {
   try {
     const result = database()

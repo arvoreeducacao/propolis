@@ -36,7 +36,13 @@ interface Messages {
     links: string
   }): string
   handoffToOwner(input: { id: string; title: string; diagnosis: string; links: string }): string
+  handoffDigest(count: number): string
+  handoffDigestLine(input: { id: string; title: string; url: string }): string
+  handoffDigestMore(count: number): string
   agentFailed(input: { id: string; title: string; agent: string; reason: string; links: string }): string
+  agentLimitReached(agent: string): string
+  agentLimitRequester: string
+  agentLimitResumed(agent: string): string
   triageSkipped(agent: string, reason: string): string
   agentWorking: string
   agentStopped(agent: string, stoppedBy: string | undefined, confirmed: boolean): string
@@ -105,6 +111,10 @@ const en: Messages = {
       diagnosis && `Diagnosis: ${diagnosis}`,
       links,
     ),
+  handoffDigest: (count) =>
+    count === 1 ? '1 request is waiting for you:' : `${count} requests are waiting for you:`,
+  handoffDigestLine: ({ id, title, url }) => `• <${url}|${id}> ${title}`,
+  handoffDigestMore: (count) => `And ${count} more on the board.`,
   agentFailed: ({ id, title, agent, reason, links }) =>
     lines(
       `:warning: ${agent || 'The agent'} could not answer ${id}: *${title}*`,
@@ -112,6 +122,12 @@ const en: Messages = {
       'Someone needs to look at it.',
       links,
     ),
+  agentLimitReached: (agent) =>
+    `${agent || 'The agent'} reached the AI spending limit of today. It continues this request on the next working day.`,
+  agentLimitRequester:
+    'I got your message. I cannot answer any more today, and I come back to this request on the next working day. If it is urgent, call someone from the team in this conversation.',
+  agentLimitResumed: (agent) =>
+    `${agent || 'The agent'} is back after the daily spending limit and continues this request.`,
   triageSkipped: (agent, reason) => `${agent || 'The agent'} was not woken for this message: ${reason}`,
   agentWorking: 'reading the request…',
   agentStopped: (agent, stoppedBy, confirmed) =>
@@ -175,6 +191,9 @@ const ptBR: Messages = {
       diagnosis && `Diagnóstico: ${diagnosis}`,
       links,
     ),
+  handoffDigest: (count) => (count === 1 ? '1 pedido espera você:' : `${count} pedidos esperam você:`),
+  handoffDigestLine: ({ id, title, url }) => `• <${url}|${id}> ${title}`,
+  handoffDigestMore: (count) => `E mais ${count} no quadro.`,
   agentFailed: ({ id, title, agent, reason, links }) =>
     lines(
       `:warning: ${agent || 'O agente'} não conseguiu responder o ${id}: *${title}*`,
@@ -182,6 +201,12 @@ const ptBR: Messages = {
       'Alguém do time precisa olhar.',
       links,
     ),
+  agentLimitReached: (agent) =>
+    `${agent || 'O agente'} atingiu o limite de gasto com IA de hoje. Ele continua este pedido no próximo dia útil.`,
+  agentLimitRequester:
+    'Recebi. Hoje não consigo mais responder e volto a este pedido no próximo dia útil. Se for urgente, chame alguém do time aqui na conversa.',
+  agentLimitResumed: (agent) =>
+    `${agent || 'O agente'} voltou depois do limite de gasto do dia e continua este pedido.`,
   triageSkipped: (agent, reason) => `${agent || 'O agente'} não foi acordado por esta mensagem: ${reason}`,
   agentWorking: 'lendo o pedido…',
   agentStopped: (agent, stoppedBy, confirmed) =>
