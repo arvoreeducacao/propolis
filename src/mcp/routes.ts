@@ -287,7 +287,7 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
     'request_approval',
     {
       description:
-        'Ask the owner of a request to approve an action before you take it. The card goes by direct message to the owner, or to the request thread mentioning the owner when the board asks for it. The owner must be on the board team (rotation or operators); without such an owner, hand the request off first. Only the owner can decide. The decision comes back as the request.approval_decided event; read it with get_approval.',
+        'Ask the owner of a request to approve an action before you take it. The card goes by direct message to the owner, or to the request thread mentioning the owner when the board asks for it. A request without an owner gets one from the rotation, so do not hand it off for the same decision: the person would get two messages. An owner outside the board team (rotation or operators) cannot approve. Only the owner can decide. The decision comes back as the request.approval_decided event; read it with get_approval.',
       inputSchema: {
         id: z.string().describe('Request id'),
         title: z.string().min(1).max(150).describe('What needs approval, in one line'),

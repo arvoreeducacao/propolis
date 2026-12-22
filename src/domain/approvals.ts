@@ -86,9 +86,7 @@ export function requestApproval(input: {
   if (!request) throw new ApprovalError(`request not found: ${input.requestId}`)
   if (request.stage === 'done') throw new ApprovalError(`request ${request.id} is closed`)
   if (!request.ownerId || !mayApprove(request.boardId, request.ownerId)) {
-    throw new ApprovalError(
-      `request ${request.id} has no owner on the board team; hand it off first so the rotation picks one`,
-    )
+    throw new ApprovalError(`request ${request.id} has no owner on the board team`)
   }
   const approvalId = randomUUID()
   const activity = insertActivity({
