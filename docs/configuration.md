@@ -39,6 +39,8 @@ Board settings never hold a secret, only the name of the environment variable th
 
 A name without its prefix is refused on save and read as empty.
 
+The value can also live in a file: set `<name>_FILE` in the environment with the path, and leave `<name>` out. Própolis reads the file on every use, so a credential that expires and is renewed on disk, such as a Kubernetes service account token, needs no restart and no stored secret. Board settings only ever carry the name, never the path.
+
 ## Stages of a board
 
 Every board has the same five stages, because the rules, the reminders and the agent depend on them. A board can show them with its own names and in its own order. Set them in the board settings, or with `stages`:

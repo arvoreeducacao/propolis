@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+
 export const SECRET_ENV_PREFIXES = {
   agent: 'PROPOLIS_AGENT_',
   intake: 'PROPOLIS_INTAKE_',
@@ -23,5 +25,16 @@ export function isSecretEnvName(kind: SecretEnvKind, name: string): boolean {
 export function readSecretEnv(kind: SecretEnvKind, name: string | undefined): string | undefined {
   if (!name || !isSecretEnvName(kind, name)) return undefined
   const value = process.env[name]
-  return value && value.length > 0 ? value : undefined
+  if (value) return value
+  const file = process.env[`${name}_FILE`]
+  return file ? readSecretFile(name, file) : undefined
+}
+
+function readSecretFile(name: string, file: string): string | undefined {
+  try {
+    return readFileSync(file, 'utf8').trim() || undefined
+  } catch (error) {
+    console.error(`could not read the file of ${name}`, (error as NodeJS.ErrnoException).code)
+    return undefined
+  }
 }
