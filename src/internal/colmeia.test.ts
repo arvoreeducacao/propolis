@@ -9,7 +9,7 @@ import { colmeiaRoutes } from './colmeia.js'
 const KEY = 'test-colmeia-key'
 
 function call(headers: Record<string, string> = {}) {
-  return colmeiaRoutes().request('/users', { headers })
+  return colmeiaRoutes({ baseUrl: 'https://requests.example.com/' }).request('/users', { headers })
 }
 
 describe('colmeia users route', () => {
@@ -71,7 +71,9 @@ describe('colmeia users route', () => {
 describe('colmeia work route', () => {
   const today = new Date().toISOString().slice(0, 10)
   const work = (query: string, key = KEY) =>
-    colmeiaRoutes().request(`/work?${query}`, { headers: { 'x-api-key': key } })
+    colmeiaRoutes({ baseUrl: 'https://requests.example.com/' }).request(`/work?${query}`, {
+      headers: { 'x-api-key': key },
+    })
 
   beforeEach(() => {
     openTestDatabase()
@@ -153,7 +155,9 @@ describe('colmeia work route', () => {
 
 describe('colmeia own requests route', () => {
   const own = (query: string, key = KEY) =>
-    colmeiaRoutes().request(`/requests?${query}`, { headers: { 'x-api-key': key } })
+    colmeiaRoutes({ baseUrl: 'https://requests.example.com/' }).request(`/requests?${query}`, {
+      headers: { 'x-api-key': key },
+    })
 
   beforeEach(() => {
     openTestDatabase()
@@ -178,6 +182,7 @@ describe('colmeia own requests route', () => {
       id: 'people',
       name: 'People',
       prefix: 'GEN-',
+      description: 'Ask here for benefits and documents.',
       settings: {
         ...defaultSettings(),
         access: { members: [bruno.id] },
@@ -208,10 +213,16 @@ describe('colmeia own requests route', () => {
 
     const response = await own('email=Ana@Example.com&board=people')
     expect(response.status).toBe(200)
-    const body = (await response.json()) as { requests: Record<string, unknown>[] }
+    const body = (await response.json()) as { board: unknown; requests: Record<string, unknown>[] }
+    expect(body.board).toEqual({
+      name: 'People',
+      description: 'Ask here for benefits and documents.',
+      newRequestUrl: 'https://requests.example.com/b/people/new',
+    })
     expect(body.requests).toEqual([
       {
         id: waiting.id,
+        url: `https://requests.example.com/r/${waiting.id}`,
         title: 'Access for my family',
         stage: 'waiting_requester',
         stageLabel: 'Waiting on you',

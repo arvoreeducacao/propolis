@@ -119,6 +119,7 @@ export function colmeiaWorkOf(email: string, from: string, to: string): ColmeiaW
 
 export interface ColmeiaOwnRequest {
   id: string
+  url: string
   title: string
   stage: Stage
   stageLabel: string | null
@@ -129,7 +130,7 @@ export interface ColmeiaOwnRequest {
 
 const OWN_REQUESTS_LIMIT = 50
 
-export function openRequestsAskedBy(email: string, boardId: string): ColmeiaOwnRequest[] {
+export function openRequestsAskedBy(email: string, boardId: string, baseUrl: string): ColmeiaOwnRequest[] {
   const people = database()
     .prepare('SELECT id FROM people WHERE lower(email) = lower(?)')
     .all(email) as unknown as { id: string }[]
@@ -139,6 +140,7 @@ export function openRequestsAskedBy(email: string, boardId: string): ColmeiaOwnR
       listRequests({ boardId, requesterId: personId, open: true, limit: OWN_REQUESTS_LIMIT }).map(
         (request) => ({
           id: request.id,
+          url: `${baseUrl}/r/${encodeURIComponent(request.id)}`,
           title: request.title.slice(0, 200),
           stage: request.stage,
           stageLabel: stages?.find((stage) => stage.key === request.stage)?.label ?? null,
@@ -152,8 +154,9 @@ export function openRequestsAskedBy(email: string, boardId: string): ColmeiaOwnR
     .slice(0, OWN_REQUESTS_LIMIT)
 }
 
-export function colmeiaRoutes(): Hono {
+export function colmeiaRoutes(config: { baseUrl: string }): Hono {
   const app = new Hono()
+  const baseUrl = config.baseUrl.replace(/\/+$/, '')
   app.get('/users', (c) => {
     if (!colmeiaKeyMatches(c.req.header('x-api-key'))) {
       return c.json({ error: 'unauthorized' }, 401)
@@ -177,12 +180,20 @@ export function colmeiaRoutes(): Hono {
       return c.json({ error: 'unauthorized' }, 401)
     }
     const email = c.req.query('email')?.trim() ?? ''
-    const board = c.req.query('board') ?? ''
-    if (!email.includes('@') || email.length > 320 || board.length === 0) {
+    const boardId = c.req.query('board') ?? ''
+    if (!email.includes('@') || email.length > 320 || boardId.length === 0) {
       return c.json({ error: 'invalid_input' }, 400)
     }
-    if (!getBoard(board)) return c.json({ error: 'board_not_found' }, 404)
-    return c.json({ requests: openRequestsAskedBy(email, board) })
+    const board = getBoard(boardId)
+    if (!board) return c.json({ error: 'board_not_found' }, 404)
+    return c.json({
+      board: {
+        name: board.name,
+        description: board.description,
+        newRequestUrl: `${baseUrl}/b/${encodeURIComponent(board.id)}/new`,
+      },
+      requests: openRequestsAskedBy(email, board.id, baseUrl),
+    })
   })
   return app
 }
