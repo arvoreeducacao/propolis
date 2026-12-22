@@ -97,14 +97,25 @@ export function PropertyRecord({
   boardId,
   field,
   value,
+  readOnly,
   onChange,
 }: {
   boardId: string
   field: Field
   value?: string
+  readOnly?: boolean
   onChange: (fields: Fields) => void | Promise<void>
 }) {
   const { t } = useI18n()
+  if (readOnly) {
+    return (
+      <PropertyRow label={field.label}>
+        <div className="prop-static">
+          <span className="option-name">{value ?? t('prop.empty')}</span>
+        </div>
+      </PropertyRow>
+    )
+  }
   return (
     <PropertyRow label={field.label}>
       <RecordButton

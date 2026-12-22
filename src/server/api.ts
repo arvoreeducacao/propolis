@@ -5,7 +5,17 @@ import { agentCall, agentHeaders } from '../agents/dispatcher.js'
 import { agentFetch, endpointRefusal } from '../agents/endpoint-guard.js'
 import { type AuthEnv, requirePerson } from '../auth/session.js'
 import type { Config } from '../config.js'
-import { issueApiToken, listApiTokens, revokeApiToken } from '../domain/api-tokens.js'
+import {
+  activitiesForRequester,
+  boardForRequester,
+  isRestricted,
+  managesBoard,
+  managesRequest,
+  readsRequest,
+  requestFor,
+  visibilityOf,
+} from '../domain/access.js'
+import { type ApiToken, issueApiToken, listApiTokens, revokeApiToken } from '../domain/api-tokens.js'
 import { getBoard, listBoards, updateBoard } from '../domain/boards.js'
 import { DATE_FORMAT_HINT, isDateValue } from '../domain/dates.js'
 import { getPerson, listPeople } from '../domain/people.js'
@@ -22,7 +32,7 @@ import {
   moveToBoard,
   updateDetails,
 } from '../domain/requests.js'
-import type { Board, Person, Request, Stage } from '../domain/types.js'
+import type { Board, BoardSettings, Person, Request, Stage } from '../domain/types.js'
 import { STAGES } from '../domain/types.js'
 import { mineTurns, myTurnCount } from '../rules/turns.js'
 import { MAX_CARD_IMAGES } from '../slack/card.js'
@@ -104,8 +114,55 @@ function matchesQuery(request: Request, query: string): boolean {
   return [request.title, request.summary, request.id].some((value) => value.toLowerCase().includes(needle))
 }
 
+function boardFor(board: Board, person: Person) {
+  const canManage = managesBoard(board, person.id)
+  return { ...(canManage ? board : boardForRequester(board)), restricted: isRestricted(board), canManage }
+}
+
+function readableRequest(id: string, person: Person): Request | undefined {
+  const request = getRequest(id)
+  return request && readsRequest(request, person.id) ? request : undefined
+}
+
+function managesToken(token: ApiToken, person: Person): boolean {
+  const board = token.boardId ? getBoard(token.boardId) : undefined
+  return !board || managesBoard(board, person.id)
+}
+
+function accessIssues(board: Board, next: BoardSettings, person: Person): string[] {
+  if (!isRestricted(board)) {
+    return next.access ? ['access: a board is restricted only when it is created'] : []
+  }
+  if (!next.access) return ['access: a restricted board cannot be opened']
+  const issues = next.access.members
+    .filter((personId) => !getPerson(personId))
+    .map((personId) => `access.members: unknown person ${personId}`)
+  const members = new Set(next.access.members)
+  if (!members.has(person.id)) issues.push('access.members: you cannot remove yourself')
+  for (const personId of board.settings.access?.members ?? []) {
+    if (members.has(personId)) continue
+    if (listRequests({ boardId: board.id, ownerId: personId, open: true, limit: 1 }).length > 0) {
+      issues.push(`access.members: ${getPerson(personId)?.name ?? personId} still owns open requests`)
+    }
+  }
+  return issues
+}
+
+const RESTRICTED_BOARD = { error: 'restricted_board' }
+
+async function channelIssues(board: Board, next: BoardSettings): Promise<string[]> {
+  const channelId = next.inputs.slackChannelId
+  if (!isRestricted(board) || !channelId || channelId === board.settings.inputs.slackChannelId) return []
+  const channels = await slackDirectory()
+    ?.channels()
+    .catch(() => undefined)
+  return channels?.find((channel) => channel.id === channelId)?.isPrivate
+    ? []
+    : ['inputs.slackChannelId: a restricted board takes only a private channel that the app is in']
+}
+
 function boardCounts(person: Person) {
-  const open = listRequests({ open: true, limit: 10_000 })
+  const open = listRequests({ open: true, visibleTo: visibilityOf(person.id), limit: 10_000 })
   const perBoard = new Map<string, number>()
   for (const request of open) perBoard.set(request.boardId, (perBoard.get(request.boardId) ?? 0) + 1)
   return { perBoard, mine: myTurnCount(mineTurns(person.id)) }
@@ -187,9 +244,13 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
   })
 
   api.get('/boards', (c) => {
-    const { perBoard, mine } = boardCounts(c.get('person'))
+    const person = c.get('person')
+    const { perBoard, mine } = boardCounts(person)
     return c.json({
-      boards: listBoards().map((board) => ({ ...board, openCount: perBoard.get(board.id) ?? 0 })),
+      boards: listBoards().map((board) => ({
+        ...boardFor(board, person),
+        openCount: perBoard.get(board.id) ?? 0,
+      })),
       mine,
     })
   })
@@ -197,12 +258,13 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
   api.get('/boards/:id', (c) => {
     const board = getBoard(c.req.param('id'))
     if (!board) return c.json({ error: 'board_not_found' }, 404)
-    return c.json(board)
+    return c.json(boardFor(board, c.get('person')))
   })
 
   api.get('/boards/:id/fields/:key/records', async (c) => {
     const board = getBoard(c.req.param('id'))
     if (!board) return c.json({ error: 'board_not_found' }, 404)
+    if (!managesBoard(board, c.get('person').id)) return c.json(RESTRICTED_BOARD, 403)
     const field = board.settings.fields.find((candidate) => candidate.key === c.req.param('key'))
     if (field?.kind !== 'record') return c.json({ error: 'not_a_record_field' }, 404)
     const query = c.req.query('q')?.trim() ?? ''
@@ -218,8 +280,15 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
   api.put('/boards/:id/settings', async (c) => {
     const board = getBoard(c.req.param('id'))
     if (!board) return c.json({ error: 'board_not_found' }, 404)
+    const person = c.get('person')
+    if (!managesBoard(board, person.id)) return c.json(RESTRICTED_BOARD, 403)
     const parsed = parse(boardSettingsSchema, await readJson(c))
     if (!parsed.ok) return c.json({ error: 'invalid_settings', issues: parsed.issues }, 400)
+    const refused = [
+      ...accessIssues(board, parsed.data, person),
+      ...(await channelIssues(board, parsed.data)),
+    ]
+    if (refused.length) return c.json({ error: 'invalid_settings', issues: refused }, 400)
     const unknownPeople = parsed.data.rotation.filter((member) => !getPerson(member.personId))
     if (unknownPeople.length) {
       return c.json(
@@ -236,6 +305,7 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
   api.patch('/boards/:id', async (c) => {
     const board = getBoard(c.req.param('id'))
     if (!board) return c.json({ error: 'board_not_found' }, 404)
+    if (!managesBoard(board, c.get('person').id)) return c.json(RESTRICTED_BOARD, 403)
     const parsed = parse(boardPatchSchema, await readJson(c))
     if (!parsed.ok) return c.json({ error: 'invalid_board', issues: parsed.issues }, 400)
     return c.json(updateBoard(board.id, parsed.data))
@@ -244,6 +314,7 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
   api.post('/boards/:id/agent/test', async (c) => {
     const board = getBoard(c.req.param('id'))
     if (!board) return c.json({ error: 'board_not_found' }, 404)
+    if (!managesBoard(board, c.get('person').id)) return c.json(RESTRICTED_BOARD, 403)
     const agent = board.settings.agent
     if (!agent?.endpoint) return c.json({ error: 'agent_not_configured' }, 400)
     try {
@@ -285,21 +356,26 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
       requesterId: requester === 'me' ? person.id : requester || undefined,
       open: open === 'true' ? true : open === 'false' ? false : undefined,
       closedSince: closedSince || undefined,
+      visibleTo: visibilityOf(person.id),
       limit: query ? 10_000 : undefined,
     })
     if (query) requests = requests.filter((request) => matchesQuery(request, query))
-    return c.json(requests)
+    return c.json(requests.map((request) => requestFor(request, person.id)))
   })
 
   api.get('/requests/:id', (c) => {
-    const request = getRequest(c.req.param('id'))
+    const person = c.get('person')
+    const request = readableRequest(c.req.param('id'), person)
     if (!request) return c.json({ error: 'request_not_found' }, 404)
     const board = getBoard(request.boardId)
-    const origin = request.movedFrom ? getRequest(request.movedFrom) : undefined
+    const canManage = managesRequest(request, person.id)
+    const activities = listActivities(request.id)
+    const origin = request.movedFrom ? readableRequest(request.movedFrom, person) : undefined
     return c.json({
-      request,
-      activities: listActivities(request.id),
-      board,
+      request: requestFor(request, person.id),
+      activities: canManage ? activities : activitiesForRequester(activities),
+      board: board && boardFor(board, person),
+      canManage,
       movedFrom: origin ? { id: origin.id, boardId: origin.boardId, title: origin.title } : undefined,
     })
   })
@@ -332,11 +408,11 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
       }
     }
     const request = createRequest({ ...parsed.data, attachments, requesterId: person.id, origin: 'board' })
-    return c.json(request, 201)
+    return c.json(requestFor(request, person.id), 201)
   })
 
   api.get('/requests/:id/attachments/:index', async (c) => {
-    const request = getRequest(c.req.param('id'))
+    const request = readableRequest(c.req.param('id'), c.get('person'))
     const attachment = request?.attachments?.[Number(c.req.param('index'))]
     const store = slackFileStore()
     if (!request || !attachment || !store) return c.json({ error: 'attachment_not_found' }, 404)
@@ -354,10 +430,11 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
 
   api.post('/requests/:id/messages', async (c) => {
     const person = c.get('person')
-    const request = getRequest(c.req.param('id'))
+    const request = readableRequest(c.req.param('id'), person)
     if (!request) return c.json({ error: 'request_not_found' }, 404)
     const parsed = parse(messageSchema, await readJson(c))
     if (!parsed.ok) return c.json({ error: 'invalid_message', issues: parsed.issues }, 400)
+    if (parsed.data.internal && !managesRequest(request, person.id)) return c.json(RESTRICTED_BOARD, 403)
     const activity = parsed.data.internal
       ? addInternalNote(request.id, parsed.data.text, person.id)
       : addMessage({
@@ -372,8 +449,9 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
 
   api.post('/requests/:id/stage', async (c) => {
     const person = c.get('person')
-    const request = getRequest(c.req.param('id'))
+    const request = readableRequest(c.req.param('id'), person)
     if (!request) return c.json({ error: 'request_not_found' }, 404)
+    if (!managesRequest(request, person.id)) return c.json(RESTRICTED_BOARD, 403)
     const parsed = parse(stageSchema, await readJson(c))
     if (!parsed.ok) return c.json({ error: 'invalid_stage', issues: parsed.issues }, 400)
     return c.json(
@@ -388,12 +466,15 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
 
   api.post('/requests/:id/owner', async (c) => {
     const person = c.get('person')
-    const request = getRequest(c.req.param('id'))
+    const request = readableRequest(c.req.param('id'), person)
     if (!request) return c.json({ error: 'request_not_found' }, 404)
+    if (!managesRequest(request, person.id)) return c.json(RESTRICTED_BOARD, 403)
     const parsed = parse(ownerSchema, await readJson(c))
     if (!parsed.ok) return c.json({ error: 'invalid_owner', issues: parsed.issues }, 400)
     if (parsed.data.ownerId && !getPerson(parsed.data.ownerId))
       return c.json({ error: 'person_not_found' }, 400)
+    if (parsed.data.ownerId && !managesRequest(request, parsed.data.ownerId))
+      return c.json({ error: 'owner_not_member' }, 400)
     return c.json(
       assignOwner({ requestId: request.id, ownerId: parsed.data.ownerId ?? undefined, actorId: person.id }),
     )
@@ -401,8 +482,9 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
 
   api.patch('/requests/:id', async (c) => {
     const person = c.get('person')
-    const request = getRequest(c.req.param('id'))
+    const request = readableRequest(c.req.param('id'), person)
     if (!request) return c.json({ error: 'request_not_found' }, 404)
+    if (!managesRequest(request, person.id)) return c.json(RESTRICTED_BOARD, 403)
     const parsed = parse(patchRequestSchema, await readJson(c))
     if (!parsed.ok) return c.json({ error: 'invalid_request', issues: parsed.issues }, 400)
     const board = getBoard(request.boardId)
@@ -415,11 +497,14 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
 
   api.post('/requests/:id/move', async (c) => {
     const person = c.get('person')
-    const request = getRequest(c.req.param('id'))
+    const request = readableRequest(c.req.param('id'), person)
     if (!request) return c.json({ error: 'request_not_found' }, 404)
+    if (!managesRequest(request, person.id)) return c.json(RESTRICTED_BOARD, 403)
     const parsed = parse(moveSchema, await readJson(c))
     if (!parsed.ok) return c.json({ error: 'invalid_move', issues: parsed.issues }, 400)
-    if (!getBoard(parsed.data.boardId)) return c.json({ error: 'board_not_found' }, 404)
+    const target = getBoard(parsed.data.boardId)
+    if (!target) return c.json({ error: 'board_not_found' }, 404)
+    if (!managesBoard(target, person.id)) return c.json(RESTRICTED_BOARD, 403)
     if (parsed.data.boardId === request.boardId) return c.json({ error: 'same_board' }, 400)
     return c.json(
       moveToBoard({
@@ -447,7 +532,13 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
     const directory = slackDirectory()
     if (!directory) return c.json({ available: false, reason: 'slack_disabled', channels: [] })
     try {
-      return c.json({ available: true, channels: await directory.channels() })
+      const hidden = new Set(
+        listBoards()
+          .filter((board) => !managesBoard(board, c.get('person').id))
+          .map((board) => board.settings.inputs.slackChannelId),
+      )
+      const channels = (await directory.channels()).filter((channel) => !hidden.has(channel.id))
+      return c.json({ available: true, channels })
     } catch (error) {
       return c.json({ available: false, reason: slackErrorCode(error), channels: [] })
     }
@@ -471,20 +562,22 @@ export function apiRoutes(config: Config): Hono<AuthEnv> {
     }
   })
 
-  api.get('/tokens', (c) => c.json(listApiTokens()))
+  api.get('/tokens', (c) => c.json(listApiTokens().filter((token) => managesToken(token, c.get('person')))))
 
   api.post('/tokens', async (c) => {
     const parsed = parse(tokenSchema, await readJson(c))
     if (!parsed.ok) return c.json({ error: 'invalid_token', issues: parsed.issues }, 400)
-    if (parsed.data.boardId && !getBoard(parsed.data.boardId))
-      return c.json({ error: 'board_not_found' }, 404)
+    const board = parsed.data.boardId ? getBoard(parsed.data.boardId) : undefined
+    if (parsed.data.boardId && !board) return c.json({ error: 'board_not_found' }, 404)
+    if (board && !managesBoard(board, c.get('person').id)) return c.json(RESTRICTED_BOARD, 403)
     return c.json(issueApiToken(parsed.data), 201)
   })
 
   api.delete('/tokens/:id', (c) => {
     const id = c.req.param('id')
-    if (!listApiTokens().some((token) => token.id === id && !token.revokedAt))
-      return c.json({ error: 'token_not_found' }, 404)
+    const person = c.get('person')
+    const known = listApiTokens().find((token) => token.id === id && !token.revokedAt)
+    if (!known || !managesToken(known, person)) return c.json({ error: 'token_not_found' }, 404)
     revokeApiToken(id)
     return c.body(null, 204)
   })

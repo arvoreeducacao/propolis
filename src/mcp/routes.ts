@@ -341,7 +341,7 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
     },
     (input) => runAsync(() => proposeWritesTool(token, input)),
   )
-  if (!token.boardId) registerInitiativeTools(server, actor)
+  if (!token.boardId) registerInitiativeTools(server, token, actor)
   return server
 }
 
@@ -383,7 +383,12 @@ export function authenticate(
   const person = personForAccessToken(raw)
   if (person) {
     return {
-      token: { id: `oauth:${person.id}`, name: person.name, createdAt: person.createdAt },
+      token: {
+        id: `oauth:${person.id}`,
+        name: person.name,
+        personId: person.id,
+        createdAt: person.createdAt,
+      },
       actor: { personId: person.id, name: person.name },
     }
   }

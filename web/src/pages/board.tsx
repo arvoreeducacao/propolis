@@ -103,6 +103,12 @@ export function BoardPage({ boardId }: { boardId: string }) {
           <Icon name="caret-right" size={12} />
           <b>{board.name}</b>
         </div>
+        {board.restricted ? (
+          <span className="tag">
+            <Icon name="lock" size={12} />
+            {t(board.canManage ? 'board.restricted' : 'board.onlyYours')}
+          </span>
+        ) : null}
         {board.settings.agent?.enabled ? (
           <span className="agent-badge" title={t('board.agent')}>
             <AgentAvatar imageUrl={agentPicture(board)} size="sm" />
@@ -136,10 +142,17 @@ export function BoardPage({ boardId }: { boardId: string }) {
           />
           <kbd>/</kbd>
         </label>
-        <Link to={`/b/${encodeURIComponent(board.id)}/settings`} className="button small">
-          <Icon name="gear" size={15} />
-          {t('board.configure')}
-        </Link>
+        {board.canManage ? (
+          <Link to={`/b/${encodeURIComponent(board.id)}/settings`} className="button small">
+            <Icon name="gear" size={15} />
+            {t('board.configure')}
+          </Link>
+        ) : (
+          <Link to={`/b/${encodeURIComponent(board.id)}/new`} className="button small primary">
+            <Icon name="plus" size={15} />
+            {t('nav.new')}
+          </Link>
+        )}
       </div>
       <div className="subbar">
         <button
@@ -163,15 +176,17 @@ export function BoardPage({ boardId }: { boardId: string }) {
             ) : null}
           </button>
         ))}
-        <button
-          type="button"
-          className={`tab ${onlyMine ? 'on' : ''}`}
-          aria-pressed={onlyMine}
-          onClick={() => setOnlyMine(!onlyMine)}
-        >
-          <Icon name="user" size={14} />
-          {t('board.mine')}
-        </button>
+        {board.canManage ? (
+          <button
+            type="button"
+            className={`tab ${onlyMine ? 'on' : ''}`}
+            aria-pressed={onlyMine}
+            onClick={() => setOnlyMine(!onlyMine)}
+          >
+            <Icon name="user" size={14} />
+            {t('board.mine')}
+          </button>
+        ) : null}
         <span className="spacer" />
         {groupFields.length > 0 ? (
           <label className="group-by">
@@ -213,21 +228,25 @@ export function BoardPage({ boardId }: { boardId: string }) {
             <div className="board-empty">
               <EmptyState
                 icon="hexagon"
-                title={t('board.emptyTitle', { board: board.name })}
+                title={t(board.canManage ? 'board.emptyTitle' : 'board.emptyYours', { board: board.name })}
                 actions={
                   <>
                     <Link to={`/new?board=${encodeURIComponent(board.id)}`} className="button small primary">
                       <Icon name="plus" size={15} />
                       {t('nav.new')}
                     </Link>
-                    <Link to={`/b/${encodeURIComponent(board.id)}/settings`} className="button small">
-                      <Icon name="gear" size={15} />
-                      {t('board.emptyConfigure')}
-                    </Link>
+                    {board.canManage ? (
+                      <Link to={`/b/${encodeURIComponent(board.id)}/settings`} className="button small">
+                        <Icon name="gear" size={15} />
+                        {t('board.emptyConfigure')}
+                      </Link>
+                    ) : null}
                   </>
                 }
               >
-                {t('board.emptyText', { sources: intakeSources(board, t, locale) })}
+                {board.canManage
+                  ? t('board.emptyText', { sources: intakeSources(board, t, locale) })
+                  : board.description}
               </EmptyState>
             </div>
           ) : null}

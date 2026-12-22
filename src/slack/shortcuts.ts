@@ -1,3 +1,4 @@
+import { isRestricted } from '../domain/access.js'
 import { getBoard, listBoards } from '../domain/boards.js'
 import { createRequest } from '../domain/requests.js'
 import type { Board, Request } from '../domain/types.js'
@@ -68,8 +69,12 @@ function option(value: string, label: string) {
   return { text: plain(label, 75), value: value.slice(0, 150) }
 }
 
+function takesShortcuts(board: Board): boolean {
+  return board.settings.inputs.form !== false && !isRestricted(board)
+}
+
 export function formBoards(): Board[] {
-  return listBoards().filter((board) => board.settings.inputs.form !== false)
+  return listBoards().filter(takesShortcuts)
 }
 
 function parseContext(raw: string | undefined): ModalContext | undefined {
@@ -267,7 +272,7 @@ export function createShortcuts(deps: ShortcutDeps) {
   }): Promise<void> {
     const board = getBoard(input.boardId)
     const context = parseContext(input.view.private_metadata)
-    if (!board || !context) return
+    if (!board || !takesShortcuts(board) || !context) return
     const values = input.view.state?.values ?? {}
     const view = buildModal({
       boards: formBoards(),
@@ -283,7 +288,7 @@ export function createShortcuts(deps: ShortcutDeps) {
   async function submit(input: { userId: string; view: SubmittedView }): Promise<SubmitResult> {
     const context = parseContext(input.view.private_metadata)
     const board = context ? getBoard(context.boardId) : undefined
-    if (!context || !board || board.settings.inputs.form === false) {
+    if (!context || !board || !takesShortcuts(board)) {
       return { errors: { title: messages.form.boardGone } }
     }
     const values = input.view.state?.values ?? {}

@@ -19,7 +19,7 @@ export function createApp(config: Config): Hono {
   app.route('/', googleRoutes(config))
   app.route('/', mcpOAuthRoutes(config))
   app.route('/auth', authRoutes(config))
-  app.route('/internal/colmeia', colmeiaRoutes())
+  app.route('/internal/colmeia', colmeiaRoutes(config))
   app.route('/api/intake', intakeRoutes(config))
   app.route('/api', apiRoutes(config))
   app.route('/mcp', mcpRoutes(config))

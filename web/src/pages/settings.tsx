@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import { ApiError, type ApiToken, api, type Board } from '../api.js'
+import { ApiError, type ApiToken, api, type Board, type BoardView } from '../api.js'
 import { Icon } from '../components/icons.js'
 import { nextTypeColor, SwatchPicker } from '../components/swatch-picker.js'
 import { Empty, SettingsSkeleton, Toggle } from '../components/ui.js'
@@ -11,7 +11,7 @@ import { Link, useRouter } from '../router.js'
 import { AgentSection } from './settings-agent.js'
 import { FieldsSection } from './settings-fields.js'
 import { RulesSection } from './settings-rules.js'
-import { ChannelPicker, PersonPicker, RotationEditor } from './settings-slack.js'
+import { ChannelPicker, MembersEditor, PersonPicker, RotationEditor } from './settings-slack.js'
 import { StagesSection } from './settings-stages.js'
 import { TokensSheet } from './tokens-sheet.js'
 
@@ -32,7 +32,7 @@ export function SettingsPage({ boardId }: { boardId: string }) {
   const { t, plural } = useI18n()
   const { reloadBoards } = useAppData()
   const { navigate } = useRouter()
-  const loaded = useApi<Board>(`/boards/${encodeURIComponent(boardId)}`)
+  const loaded = useApi<BoardView>(`/boards/${encodeURIComponent(boardId)}`)
   const tokens = useApi<ApiToken[]>('/tokens')
   const [saved, setSaved] = useState<Board | undefined>(undefined)
   const [draft, setDraft] = useState<Draft | undefined>(undefined)
@@ -48,7 +48,7 @@ export function SettingsPage({ boardId }: { boardId: string }) {
     }
   }, [loaded.data, saved])
 
-  if (loaded.error) return <Empty>{t('board.notFound')}</Empty>
+  if (loaded.error || loaded.data?.canManage === false) return <Empty>{t('board.notFound')}</Empty>
   if (!draft || !saved) return <SettingsSkeleton />
 
   const settings = draft.settings
@@ -146,6 +146,15 @@ export function SettingsPage({ boardId }: { boardId: string }) {
           </div>
         ) : null}
 
+        {settings.access ? (
+          <Section title={t('settings.access.title')} hint={t('settings.access.hint')}>
+            <MembersEditor
+              members={settings.access.members}
+              onChange={(members) => patchSettings({ access: { members } })}
+            />
+          </Section>
+        ) : null}
+
         <Section title={t('settings.inputs.title')} hint={t('settings.inputs.hint')}>
           <div className="list">
             <div className="row">
@@ -154,10 +163,13 @@ export function SettingsPage({ boardId }: { boardId: string }) {
               </span>
               <div>
                 <div className="row-title">{t('settings.slack.title')}</div>
-                <div className="row-sub">{t('settings.slack.hint')}</div>
+                <div className="row-sub">
+                  {t(settings.access ? 'settings.slack.privateHint' : 'settings.slack.hint')}
+                </div>
               </div>
               <ChannelPicker
                 value={settings.inputs.slackChannelId}
+                privateOnly={Boolean(settings.access)}
                 onChange={(slackChannelId) =>
                   patchSettings({ inputs: { ...settings.inputs, slackChannelId } })
                 }

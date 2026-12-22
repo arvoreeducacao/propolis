@@ -62,7 +62,12 @@ export interface Me extends PublicPerson {
   slackConnected: boolean
 }
 
-export interface BoardWithCount extends Board {
+export interface BoardView extends Board {
+  restricted: boolean
+  canManage: boolean
+}
+
+export interface BoardWithCount extends BoardView {
   openCount: number
 }
 
@@ -74,7 +79,8 @@ export interface BoardsResponse {
 export interface RequestDetail {
   request: Request
   activities: Activity[]
-  board?: Board
+  board?: BoardView
+  canManage: boolean
   movedFrom?: { id: string; boardId: string; title: string }
 }
 

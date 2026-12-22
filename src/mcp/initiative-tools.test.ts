@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openTestDatabase } from '../db/test-database.js'
 import { issueApiToken } from '../domain/api-tokens.js'
-import { createBoard } from '../domain/boards.js'
+import { createBoard, defaultSettings } from '../domain/boards.js'
 import { clearRequestEventListeners } from '../domain/events.js'
-import { getTask, listTaskEvents } from '../domain/initiatives.js'
+import { getTask, linkRequest, listTaskEvents } from '../domain/initiatives.js'
 import { createRequest } from '../domain/requests.js'
 import { mcpRoutes } from './routes.js'
 
@@ -45,6 +45,33 @@ describe('initiative tools', () => {
 
   afterEach(() => {
     delete process.env.MCP_SERVICE_TOKENS
+  })
+
+  it('leave out the requests of a restricted board', async () => {
+    createBoard({
+      id: 'people',
+      name: 'People',
+      prefix: 'GEN-',
+      settings: { ...defaultSettings(), access: { members: ['slack:U1'] } },
+    })
+    const secret = createRequest({ boardId: 'people', title: 'Private', requesterId: 'slack:U1' })
+    const open = createRequest({ boardId: 'tech', title: 'Open', requesterId: 'slack:U1' })
+    await tool('create_initiative', { name: 'Plan', starts_on: '2030-01-07', ends_on: '2030-02-15' })
+    await tool('create_task', { initiative: 'plan', title: 'Do it' })
+    const task = getTask('plan', 1)
+    if (!task) throw new Error('task missing')
+    linkRequest(task.id, secret.id, { origin: 'board' })
+    linkRequest(task.id, open.id, { origin: 'board' })
+    for (const [name, args] of [
+      ['get_task', { initiative: 'plan', task: 1 }],
+      ['list_tasks', { initiative: 'plan' }],
+      ['get_initiative', { initiative: 'plan' }],
+      ['comment_task', { initiative: 'plan', task: 1, text: 'hi' }],
+    ] as const) {
+      const { text } = await tool(name, args)
+      expect(text, name).toContain(open.id)
+      expect(text, name).not.toContain(secret.id)
+    }
   })
 
   it('are offered to an unscoped token and hidden from a board token', async () => {

@@ -173,7 +173,12 @@ export interface RotationMember {
   awayUntil?: string
 }
 
+export interface BoardAccess {
+  members: string[]
+}
+
 export interface BoardSettings {
+  access?: BoardAccess
   inputs: BoardInputs
   types: RequestType[]
   stages?: StageLabel[]

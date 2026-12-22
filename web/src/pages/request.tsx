@@ -224,7 +224,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
   }
   if (!detail.data || !request) return <RequestSkeleton />
 
-  const { activities, board, movedFrom } = detail.data
+  const { activities, board, canManage, movedFrom } = detail.data
   const done = request.stage === 'done'
   const base = `/requests/${encodeURIComponent(request.id)}`
 
@@ -238,6 +238,8 @@ export function RequestPage({ requestId }: { requestId: string }) {
   }
 
   const requester = personById(request.requesterId)
+  const members = board?.settings.access?.members
+  const assignable = members ? people.filter((person) => members.includes(person.id)) : people
   const agentName = board?.settings.agent?.name || t('agent.tag')
   const picture = agentPicture(board)
   const hasThread = Boolean(request.slack)
@@ -404,11 +406,13 @@ export function RequestPage({ requestId }: { requestId: string }) {
             {t('req.openInSlack')}
           </a>
         ) : null}
-        <button type="button" className="button small" onClick={() => setMoving(true)}>
-          <Icon name="bend-up-right" size={15} />
-          {t('req.move')}
-        </button>
-        {done ? (
+        {canManage ? (
+          <button type="button" className="button small" onClick={() => setMoving(true)}>
+            <Icon name="bend-up-right" size={15} />
+            {t('req.move')}
+          </button>
+        ) : null}
+        {!canManage ? null : done ? (
           <button
             type="button"
             className="button small"
@@ -429,6 +433,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
               className="title-input"
               aria-label={t('req.titleEdit')}
               value={title}
+              readOnly={!canManage}
               onChange={(event) => setTitle(event.target.value)}
               onBlur={() => {
                 const next = title.trim()
@@ -648,26 +653,28 @@ export function RequestPage({ requestId }: { requestId: string }) {
               }}
             />
             <div className="composer-foot">
-              <fieldset className="segmented" aria-label={t('composer.target')}>
-                <button
-                  type="button"
-                  className={target === 'slack' ? 'on' : ''}
-                  aria-pressed={target === 'slack'}
-                  onClick={() => setTarget('slack')}
-                >
-                  <Icon name={hasThread ? 'slack' : 'chat'} size={14} />
-                  {hasThread ? t('composer.slack') : t('composer.reply')}
-                </button>
-                <button
-                  type="button"
-                  className={target === 'internal' ? 'on' : ''}
-                  aria-pressed={target === 'internal'}
-                  onClick={() => setTarget('internal')}
-                >
-                  <Icon name="lock" size={14} />
-                  {t('composer.internal')}
-                </button>
-              </fieldset>
+              {canManage ? (
+                <fieldset className="segmented" aria-label={t('composer.target')}>
+                  <button
+                    type="button"
+                    className={target === 'slack' ? 'on' : ''}
+                    aria-pressed={target === 'slack'}
+                    onClick={() => setTarget('slack')}
+                  >
+                    <Icon name={hasThread ? 'slack' : 'chat'} size={14} />
+                    {hasThread ? t('composer.slack') : t('composer.reply')}
+                  </button>
+                  <button
+                    type="button"
+                    className={target === 'internal' ? 'on' : ''}
+                    aria-pressed={target === 'internal'}
+                    onClick={() => setTarget('internal')}
+                  >
+                    <Icon name="lock" size={14} />
+                    {t('composer.internal')}
+                  </button>
+                </fieldset>
+              ) : null}
               <span className="muted small-text">
                 {target === 'internal'
                   ? t('composer.internalHint')
@@ -698,6 +705,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
                 text: stageText(board, stage, t),
                 glyph: <StageGlyph stage={glyphStage(board, stage)} />,
               }))}
+              readOnly={!canManage}
               onChange={(stage) =>
                 mutate('/stage', 'POST', { stage, resolution: stage === 'done' ? 'resolved' : undefined })
               }
@@ -711,6 +719,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
                   text: resolutionText(board, resolution, t),
                   glyph: <Icon name="check-circle" size={14} />,
                 }))}
+                readOnly={!canManage}
                 onChange={(resolution) => mutate('/stage', 'POST', { stage: 'done', resolution })}
               />
             ) : null}
@@ -722,6 +731,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
                 text: t(`priority.${priority}`),
                 glyph: <PriorityGlyph level={priority} />,
               }))}
+              readOnly={!canManage}
               onChange={(priority) => mutate('', 'PATCH', { priority })}
             />
             <PropertySelect
@@ -729,11 +739,12 @@ export function RequestPage({ requestId }: { requestId: string }) {
               value={request.ownerId ?? undefined}
               placeholder={t('common.unassigned')}
               clearText={t('common.unassigned')}
-              options={people.map((person) => ({
+              options={assignable.map((person) => ({
                 key: person.id,
                 text: person.name,
                 glyph: <Avatar person={person} size="sm" />,
               }))}
+              readOnly={!canManage}
               onChange={(ownerId) => mutate('/owner', 'POST', { ownerId: ownerId || null })}
             />
             <PropertyRow label={t('side.requester')}>
@@ -762,6 +773,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
                       text: option.label,
                       glyph: <TypeDot color={option.color} />,
                     }))}
+                    readOnly={!canManage}
                     onChange={(type) => mutate('', 'PATCH', { type })}
                   />
                 ) : null}
@@ -782,6 +794,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
                               glyph: <Avatar person={person} size="sm" />,
                             }))
                       }
+                      readOnly={!canManage}
                       onChange={(value) => mutate('', 'PATCH', { fields: { [field.key]: value } })}
                     />
                   ) : field.kind === 'record' ? (
@@ -790,6 +803,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
                       boardId={board.id}
                       field={field}
                       value={request.fields[field.key] || undefined}
+                      readOnly={!canManage}
                       onChange={(fields) => mutate('', 'PATCH', { fields })}
                     />
                   ) : (
@@ -799,6 +813,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
                       type={field.kind === 'date' ? 'date' : 'text'}
                       value={request.fields[field.key] ?? ''}
                       placeholder={t('prop.empty')}
+                      readOnly={!canManage}
                       onSave={(value) => mutate('', 'PATCH', { fields: { [field.key]: value } })}
                     />
                   ),

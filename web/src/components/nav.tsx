@@ -16,6 +16,7 @@ export function Nav() {
   const boardMatch = path.match(/^\/b\/([^/]+)/)
   const requestMatch = path.match(/^\/r\/([^/]+)/)
   const requestId = requestMatch ? decodeURIComponent(requestMatch[1] ?? '') : undefined
+  const managed = (boards?.boards ?? []).filter((board) => board.canManage)
   const activeBoard = boardMatch
     ? decodeURIComponent(boardMatch[1] ?? '')
     : boards?.boards.find((board) => requestId?.startsWith(board.prefix))?.id
@@ -48,15 +49,22 @@ export function Nav() {
         {t('nav.initiatives')}
       </Link>
       <div className="nav-heading">{t('nav.boards')}</div>
-      {boards?.boards.map((board) => (
+      {managed.map((board) => (
         <Link
           key={board.id}
           to={`/b/${encodeURIComponent(board.id)}`}
           className={`nav-item board-item ${activeBoard === board.id ? 'active' : ''}`}
           aria-current={activeBoard === board.id ? 'page' : undefined}
         >
-          <span className="board-dot" />
+          {board.restricted ? (
+            <span className="board-lock">
+              <Icon name="lock" size={13} />
+            </span>
+          ) : (
+            <span className="board-dot" />
+          )}
           {board.name}
+          {board.restricted ? <span className="visually-hidden">, {t('board.restricted')}</span> : null}
           <span className="nav-count">{board.openCount}</span>
         </Link>
       ))}

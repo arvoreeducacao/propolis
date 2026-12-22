@@ -1,6 +1,11 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { Hono } from 'hono'
 import { database } from '../db/database.js'
+import { restrictedBoardIds } from '../domain/access.js'
+import { getBoard } from '../domain/boards.js'
+import { listRequests } from '../domain/requests.js'
+import type { Stage } from '../domain/types.js'
+import { turnOf } from '../rules/turns.js'
 
 interface AccountRow {
   id: string
@@ -86,14 +91,16 @@ export function colmeiaWorkOf(email: string, from: string, to: string): ColmeiaW
        ORDER BY t.updated_at DESC LIMIT ${WORK_LIMIT}`,
     )
     .all(email, since, until) as unknown as WorkTaskRow[]
+  const restricted = restrictedBoardIds()
+  const openToAll = restricted.length > 0 ? `AND b.id NOT IN (${restricted.map(() => '?').join(', ')})` : ''
   const requests = database()
     .prepare(
       `SELECT b.name AS board, r.number AS number, r.data AS data, r.closed_at AS closed_at
        FROM requests r JOIN boards b ON b.id = r.board_id
-       WHERE r.stage = 'done' AND r.owner_id IN (${owner}) AND r.closed_at >= ? AND r.closed_at <= ?
+       WHERE r.stage = 'done' AND r.owner_id IN (${owner}) AND r.closed_at >= ? AND r.closed_at <= ? ${openToAll}
        ORDER BY r.closed_at DESC LIMIT ${WORK_LIMIT}`,
     )
-    .all(email, since, until) as unknown as WorkRequestRow[]
+    .all(email, since, until, ...restricted) as unknown as WorkRequestRow[]
   return {
     tasks: tasks.map((row) => ({
       title: row.title,
@@ -110,8 +117,46 @@ export function colmeiaWorkOf(email: string, from: string, to: string): ColmeiaW
   }
 }
 
-export function colmeiaRoutes(): Hono {
+export interface ColmeiaOwnRequest {
+  id: string
+  url: string
+  title: string
+  stage: Stage
+  stageLabel: string | null
+  waitingOnYou: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+const OWN_REQUESTS_LIMIT = 50
+
+export function openRequestsAskedBy(email: string, boardId: string, baseUrl: string): ColmeiaOwnRequest[] {
+  const people = database()
+    .prepare('SELECT id FROM people WHERE lower(email) = lower(?)')
+    .all(email) as unknown as { id: string }[]
+  const stages = getBoard(boardId)?.settings.stages
+  return people
+    .flatMap(({ id: personId }) =>
+      listRequests({ boardId, requesterId: personId, open: true, limit: OWN_REQUESTS_LIMIT }).map(
+        (request) => ({
+          id: request.id,
+          url: `${baseUrl}/r/${encodeURIComponent(request.id)}`,
+          title: request.title.slice(0, 200),
+          stage: request.stage,
+          stageLabel: stages?.find((stage) => stage.key === request.stage)?.label ?? null,
+          waitingOnYou: turnOf(request, personId, { pendingApprovers: [] })?.reason === 'your_reply',
+          createdAt: request.createdAt,
+          updatedAt: request.updatedAt,
+        }),
+      ),
+    )
+    .sort((one, other) => other.updatedAt.localeCompare(one.updatedAt))
+    .slice(0, OWN_REQUESTS_LIMIT)
+}
+
+export function colmeiaRoutes(config: { baseUrl: string }): Hono {
   const app = new Hono()
+  const baseUrl = config.baseUrl.replace(/\/+$/, '')
   app.get('/users', (c) => {
     if (!colmeiaKeyMatches(c.req.header('x-api-key'))) {
       return c.json({ error: 'unauthorized' }, 401)
@@ -129,6 +174,26 @@ export function colmeiaRoutes(): Hono {
       return c.json({ error: 'invalid_input' }, 400)
     }
     return c.json(colmeiaWorkOf(email, from, to))
+  })
+  app.get('/requests', (c) => {
+    if (!colmeiaKeyMatches(c.req.header('x-api-key'))) {
+      return c.json({ error: 'unauthorized' }, 401)
+    }
+    const email = c.req.query('email')?.trim() ?? ''
+    const boardId = c.req.query('board') ?? ''
+    if (!email.includes('@') || email.length > 320 || boardId.length === 0) {
+      return c.json({ error: 'invalid_input' }, 400)
+    }
+    const board = getBoard(boardId)
+    if (!board) return c.json({ error: 'board_not_found' }, 404)
+    return c.json({
+      board: {
+        name: board.name,
+        description: board.description,
+        newRequestUrl: `${baseUrl}/b/${encodeURIComponent(board.id)}/new`,
+      },
+      requests: openRequestsAskedBy(email, board.id, baseUrl),
+    })
   })
   return app
 }
