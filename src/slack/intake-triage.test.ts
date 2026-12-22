@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openTestDatabase } from '../db/test-database.js'
 import { createBoard, defaultSettings } from '../domain/boards.js'
 import { clearRequestEventListeners, onRequestEvent } from '../domain/events.js'
-import { findRequestBySlackThread } from '../domain/requests.js'
+import { findRequestBySlackThread, listActivities } from '../domain/requests.js'
 import type { AgentTriage } from '../domain/types.js'
 import { boardSettingsSchema } from '../server/schemas.js'
 import type { PostInput, SlackApi } from './api.js'
@@ -294,6 +294,24 @@ describe('intake triage before a channel message opens a request', () => {
     })
     expect(findRequestBySlackThread(CHANNEL, '300.1')).toBeUndefined()
     expect(posts).toEqual([])
+  })
+
+  it('opens a request from any reply in an unknown thread when the board takes thread replies', async () => {
+    makeBoard(TRIAGE, { slackThreadReplies: true })
+    const probabilities = { announcement: 0.1, chatter: 0.97 }
+    const { handlers } = setup(classifiers(() => decisionsReply(probabilities)))
+    const reply = { thread_ts: '300.1', channel: CHANNEL, user: 'U0000000001' }
+    await handlers.onMessage({ ...reply, ts: '300.2', text: 'Thank you!' })
+    expect(findRequestBySlackThread(CHANNEL, '300.1')).toBeUndefined()
+    probabilities.chatter = 0.1
+    await Promise.all([
+      handlers.onMessage({ ...reply, ts: '300.3', text: 'It broke again' }),
+      handlers.onMessage({ ...reply, ts: '300.4', text: 'Same error as before' }),
+    ])
+    const request = findRequestBySlackThread(CHANNEL, '300.1')
+    expect(request?.id).toBe('CONT-1')
+    const later = listActivities('CONT-1').filter((activity) => activity.kind === 'message')
+    expect(later.map((activity) => activity.data.text)).toEqual(['Same error as before'])
   })
 
   it('does not open a request from a mention on a board without an agent', async () => {

@@ -197,6 +197,8 @@ Set `rules.approvalsInThread` to `true` to post the approval card of `request_ap
 
 Set `rules.slackNotices` to `false` on a board whose channel should only see the agent: Própolis then posts none of its own messages there. That covers the "request opened" reply, the card for a request opened outside Slack, the auto-close warning and note, the "still needed?" question, the team mention, the close note and the reply to a direct message the board does not take. The rules still run and leave internal notes, and the agent's replies, its live status, the stop button and the change cards still show.
 
+On such a board, set `rules.autoCloseNoteInThread` to `true` to still post the auto-close note, so the requester knows the request closed for lack of an answer. The warning before it stays internal.
+
 ## Channels and people in the settings
 
 The board settings list the Slack channels the bot can see (`conversations.list`, cached for five minutes) and search people from the workspace (`users.list`, cached for ten minutes). Names and photos of people the board only knows by Slack id are fetched with `users.info` and stored, at start and whenever the settings show someone without a name.
@@ -253,6 +255,8 @@ On a board with an agent, a Slack message that mentions the bot serving the boar
 - A new post in the board channel opens a request without the intake triage.
 - A reply in a request thread wakes the agent without the triage, even from a person in `agent.quietPeople`.
 - A reply in a channel thread that is not a request yet opens a request in that thread. The person who mentioned the bot becomes the requester, and the first message of the thread goes into the description. Reading it needs the `channels:history` scope, or `groups:history` in a private channel.
+
+Set `inputs.slackThreadReplies` to `true` to open that request without the mention too. It suits a channel with threads older than the board, whose people come back to them. The reply goes through the intake questions of the triage first, so a thank-you or a chat between people opens nothing. It needs a board with an agent.
 
 ## Mention a group in the thread
 

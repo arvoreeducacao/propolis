@@ -267,6 +267,41 @@ describe('scheduler', () => {
     expect(listActivities(request.id).some((activity) => activity.kind === 'internal_note')).toBe(true)
   })
 
+  it.each([
+    [undefined, 0],
+    [true, 1],
+  ])(
+    'on a silent board, posts only the auto-close note, and only when asked (%s)',
+    async (note, expected) => {
+      createBoard({
+        id: 'silent',
+        name: 'Silent',
+        prefix: 'SIL-',
+        settings: {
+          ...defaultSettings(),
+          rules: {
+            autoCloseAfterBusinessDays: 3,
+            reopenOnReply: true,
+            slackNotices: false,
+            autoCloseNoteInThread: note,
+            timeZone: NY,
+          },
+        },
+      })
+      const request = createRequest({ boardId: 'silent', title: 'Report', requesterId: 'slack:U1' })
+      changeStage({ requestId: request.id, stage: 'waiting_requester' })
+      addMessage({ requestId: request.id, text: 'Which school?', voice: 'agent', origin: 'agent' })
+      vi.setSystemTime(at('2026-03-04T14:00:00Z'))
+      await runRulesTick(new Date())
+      expect(posts).toHaveLength(0)
+      vi.setSystemTime(at('2026-03-05T14:00:00Z'))
+      await runRulesTick(new Date())
+      expect(getRequestOrThrow(request.id).resolution).toBe('unanswered')
+      expect(posts).toHaveLength(expected)
+      if (note) expect(posts[0]?.text).toContain('reply here')
+    },
+  )
+
   it('closes as resolved when the fix was sent for validation and nobody reports a problem', async () => {
     const request = createRequest({
       boardId: 'tech',

@@ -290,6 +290,10 @@ export function createHandlers(deps: HandlerDeps) {
     return mentionsUser(event.text, deps.botUserId)
   }
 
+  function takesThreadReplies(channel: string): boolean {
+    return findBoardBySlackChannel(channel)?.settings.inputs.slackThreadReplies === true
+  }
+
   async function summonIntoThread(event: SlackMessageEvent): Promise<void> {
     const board = findBoardBySlackChannel(event.channel)
     if (!board || !serves(board.id) || !board.settings.agent?.enabled) return
@@ -308,7 +312,8 @@ export function createHandlers(deps: HandlerDeps) {
         directMessageReference(event.channel, event.thread_ts as string),
       )
       if (redirected && serves(redirected.boardId)) await forwardDirectReply(event, redirected)
-      else if (!redirected && summonsAgent(event)) await summonIntoThread(event)
+      else if (!redirected && (summonsAgent(event) || takesThreadReplies(event.channel)))
+        await summonIntoThread(event)
       return
     }
     if (!serves(request.boardId)) return
@@ -449,7 +454,10 @@ export function createHandlers(deps: HandlerDeps) {
     const hasFiles = resolved.files.length > 0 || resolved.unreadable.length > 0
     if (source === 'channel' && (await notARequest(event, boardId, requesterId, text, hasFiles))) return
     const threadTs = thread?.threadTs ?? event.ts
-    if (findRequestBySlackThread(event.channel, threadTs)) return
+    if (findRequestBySlackThread(event.channel, threadTs)) {
+      if (thread) await handleReply(event)
+      return
+    }
     const request = createRequest({
       boardId,
       title: titleFromText(thread?.rootText || text, messages.untitled),

@@ -150,6 +150,7 @@ const rules = z.object({
   autoCloseAfterBusinessDays: z.number().int().min(0).max(365).optional(),
   reopenOnReply: z.boolean().optional(),
   stillNeededAfterDays: z.number().int().min(0).max(365).optional(),
+  autoCloseNoteInThread: z.boolean().optional(),
   closeNoticeInThread: z.boolean().optional(),
   approvalsInThread: z.boolean().optional(),
   slackNotices: z.boolean().optional(),
@@ -182,6 +183,7 @@ export const boardSettingsSchema = z
           appTokenEnv: envName('slack').optional(),
         })
         .optional(),
+      slackThreadReplies: z.boolean().optional(),
       slackBotUserIds: z
         .array(z.string().regex(/^[UWB][A-Z0-9]{2,}$/))
         .max(20)

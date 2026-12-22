@@ -36,6 +36,7 @@ export interface BoardInputs {
   slackApp?: BoardSlackApp
   slackDirectMessages?: boolean
   slackDirectMessagesInChannel?: boolean
+  slackThreadReplies?: boolean
   slackBotUserIds?: string[]
   form?: boolean
 }
@@ -111,6 +112,7 @@ export interface BoardRules {
   autoCloseAfterBusinessDays?: number
   reopenOnReply?: boolean
   stillNeededAfterDays?: number
+  autoCloseNoteInThread?: boolean
   closeNoticeInThread?: boolean
   approvalsInThread?: boolean
   slackNotices?: boolean
