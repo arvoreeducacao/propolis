@@ -11,7 +11,11 @@ import { isRotationReason, takeFromRotation } from './rotation.js'
 
 const SUMMARY_CHARS = 280
 const FAILURE_REPEAT_MS = 60 * 60_000
-const answerNotifiedAt = new Map<string, number>()
+const TOGETHER_MS = 2 * 60_000
+
+type RequesterNews = 'answered' | 'closed'
+
+const requesterNotices = new Map<string, { news: RequesterNews; at: number }>()
 
 function oneLine(text: string, max: number): string {
   const collapsed = text.replace(/\s+/g, ' ').trim()
@@ -65,31 +69,44 @@ export async function notifyOwnerOfAssignment(event: RequestEvent, baseUrl: stri
   return true
 }
 
-export async function notifyRequesterOfAnswer(
+function newsForRequester(event: RequestEvent): RequesterNews | undefined {
+  if (event.name === 'request.closed') return 'closed'
+  const voice = event.name === 'request.commented' ? event.activity?.voice : undefined
+  return voice === 'team' || voice === 'agent' ? 'answered' : undefined
+}
+
+function requesterJustHeard(requestId: string, news: RequesterNews, nowMs: number): boolean {
+  const last = requesterNotices.get(requestId)
+  if (!last) return false
+  return last.news === news ? !shouldNotifyReply(last.at, nowMs) : nowMs - last.at < TOGETHER_MS
+}
+
+export async function notifyRequester(
   event: RequestEvent,
   baseUrl: string,
   nowMs: number = Date.now(),
 ): Promise<boolean> {
-  if (event.name !== 'request.commented') return false
   const { request, activity } = event
-  if (activity?.voice === 'requester') {
-    answerNotifiedAt.delete(request.id)
+  if (event.name === 'request.commented' && activity?.voice === 'requester') {
+    requesterNotices.delete(request.id)
     return false
   }
-  if (activity?.voice !== 'team' && activity?.voice !== 'agent') return false
-  if (activity.actorId === request.requesterId) return false
-  if (getBoard(request.boardId)?.settings.rules.notifyRequesterOnReply !== true) return false
-  if (!shouldNotifyReply(answerNotifiedAt.get(request.id), nowMs)) return false
-  answerNotifiedAt.set(request.id, nowMs)
-  await notifier().sendDirectMessage(
-    request.requesterId,
-    messages().answerNotice(request.id, `${baseUrlOf(baseUrl)}/r/${request.id}`),
-  )
+  const news = newsForRequester(event)
+  if (!news || event.actorId === request.requesterId) return false
+  if (getBoard(request.boardId)?.settings.rules.notifyRequester !== true) return false
+  if (requesterJustHeard(request.id, news, nowMs)) return false
+  requesterNotices.set(request.id, { news, at: nowMs })
+  const url = `${baseUrlOf(baseUrl)}/r/${request.id}`
+  const text =
+    news === 'closed'
+      ? messages().closedNotice(request.id, url, request.resolution === 'resolved')
+      : messages().answerNotice(request.id, url)
+  await notifier().sendDirectMessage(request.requesterId, text)
   return true
 }
 
-export function resetAnswerDebounce(): void {
-  answerNotifiedAt.clear()
+export function resetRequesterNotices(): void {
+  requesterNotices.clear()
 }
 
 export async function announceHandoff(event: RequestEvent, baseUrl: string): Promise<boolean> {

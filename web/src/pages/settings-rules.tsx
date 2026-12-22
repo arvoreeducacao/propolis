@@ -276,8 +276,8 @@ export function RulesSection({ rules, onChange }: { rules: Rules; onChange: (pat
       <RuleRow
         icon="bell"
         title={t('settings.rules.answer')}
-        enabled={rules.notifyRequesterOnReply === true}
-        onToggle={(next) => onChange({ notifyRequesterOnReply: next || undefined })}
+        enabled={rules.notifyRequester === true}
+        onToggle={(next) => onChange({ notifyRequester: next || undefined })}
       >
         {t('settings.rules.answerText')}
       </RuleRow>
