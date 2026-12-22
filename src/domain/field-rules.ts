@@ -40,15 +40,16 @@ export function fieldApplies(
   return when.values.includes(values[control.key] ?? '')
 }
 
-export function appliedValues(
-  definitions: FieldDefinition[],
-  type: string | undefined,
-  values: Record<string, string>,
-): Record<string, string> {
-  const applied = new Set(
-    definitions.filter((field) => fieldApplies(field, definitions, type, values)).map((field) => field.key),
-  )
-  return Object.fromEntries(Object.entries(values).filter(([key, value]) => value !== '' && applied.has(key)))
+export function repairConditions(fields: FieldDefinition[]): FieldDefinition[] {
+  return fields.map((field) => {
+    const { when } = field
+    if (!when) return field
+    const control = fields.find((candidate) => candidate.key === when.field && candidate.key !== field.key)
+    const options = control?.kind === 'select' && !control.when ? (control.options ?? []) : []
+    const values = when.values.filter((value) => options.some((option) => option.value === value))
+    if (values.length === when.values.length) return field
+    return { ...field, when: values.length > 0 ? { ...when, values } : undefined }
+  })
 }
 
 export function listBounds(field: FieldDefinition): { min: number; max: number } {

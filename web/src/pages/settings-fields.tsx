@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useId, useState } from 'react'
+import { repairConditions } from '../../../src/domain/field-rules.js'
 import type { Board } from '../api.js'
 import { Icon, type IconName } from '../components/icons.js'
 import { Toggle } from '../components/ui.js'
@@ -35,13 +36,15 @@ export function FieldsSection({
 
   const update = (index: number, patch: Partial<Field>) =>
     onChange({
-      fields: fields.map((field, position) => (position === index ? { ...field, ...patch } : field)),
+      fields: repairConditions(
+        fields.map((field, position) => (position === index ? { ...field, ...patch } : field)),
+      ),
     })
 
   const remove = (index: number) => {
     const removed = fields[index]
     onChange({
-      fields: fields.filter((_, position) => position !== index),
+      fields: repairConditions(fields.filter((_, position) => position !== index)),
       defaultGroupBy: settings.defaultGroupBy === removed?.key ? undefined : settings.defaultGroupBy,
     })
   }

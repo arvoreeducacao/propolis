@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
-  appliedValues,
   fieldApplies,
   listIssues,
   listLines,
   listRows,
   readList,
+  repairConditions,
   startingList,
   writeList,
 } from './field-rules.js'
@@ -60,9 +60,31 @@ describe('field rules', () => {
     expect(fieldApplies(guests, [guests], 'access', { action: 'add' })).toBe(false)
   })
 
-  it('keeps only the values that apply', () => {
-    const values = { action: 'remove', guests: writeList([ana]), notes: '' }
-    expect(appliedValues(definitions, 'access', values)).toEqual({ action: 'remove' })
+  it('drops a condition that lost its field or its options', () => {
+    const control: FieldDefinition = {
+      key: 'action',
+      label: 'Action',
+      kind: 'select',
+      options: [
+        { value: 'add', label: 'Add' },
+        { value: 'swap', label: 'Swap' },
+      ],
+    }
+    const notes: FieldDefinition = {
+      key: 'notes',
+      label: 'Notes',
+      kind: 'text',
+      when: { field: 'action', values: ['add', 'swap'] },
+    }
+    const conditionOf = (fields: FieldDefinition[]) =>
+      repairConditions(fields).find((field) => field.key === 'notes')?.when
+    expect(conditionOf([control, notes])).toEqual(notes.when)
+    expect(conditionOf([{ ...control, options: control.options?.slice(1) }, notes])).toEqual({
+      field: 'action',
+      values: ['swap'],
+    })
+    expect(conditionOf([{ ...control, kind: 'text' }, notes])).toBeUndefined()
+    expect(conditionOf([notes])).toBeUndefined()
   })
 
   it('writes a list trimmed and reads it back', () => {
