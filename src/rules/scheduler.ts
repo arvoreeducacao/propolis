@@ -1,4 +1,5 @@
 import type { Config } from '../config.js'
+import { isRestricted } from '../domain/access.js'
 import { listBoards, postsSlackNotices } from '../domain/boards.js'
 import { onRequestEvent } from '../domain/events.js'
 import { addInternalNote, changeStage, listRequests } from '../domain/requests.js'
@@ -20,7 +21,14 @@ import {
 import { runGroupMentions } from './group-mention.js'
 import { messages } from './i18n.js'
 import { addMark, awaitsValidation, latestMark } from './marks.js'
-import { announceHandoff, notifyOwnerOfAssignment, notifyRequester, runHandoffDigest } from './notices.js'
+import {
+  announceHandoff,
+  baseUrlOf,
+  notifyOwnerOfAssignment,
+  notifyRequester,
+  personLabel,
+  runHandoffDigest,
+} from './notices.js'
 import { runReminders } from './reminders.js'
 import { assignFromRotation } from './rotation.js'
 import { resumeAfterSpendingLimit } from './spending-limit.js'
@@ -160,7 +168,22 @@ export async function runRulesTick(now: Date = new Date(), baseUrl = ''): Promis
   }
 }
 
-export async function notifyOwnerOfReply(event: RequestEvent, nowMs: number = Date.now()): Promise<boolean> {
+function replyNoticeOf(event: RequestEvent, board: Board, baseUrl: string): string {
+  const { request, activity } = event
+  if (isRestricted(board)) {
+    const person = personLabel(activity?.actorId ?? request.requesterId, false) ?? ''
+    return messages().privateReplyNotice(request.id, person, `${baseUrlOf(baseUrl)}/r/${request.id}`)
+  }
+  const raw = String(activity?.data.text ?? '')
+  const snippet = raw.length > 300 ? `${raw.slice(0, 300)}…` : raw
+  return messages().replyNotice(request.id, escapeSlackText(request.title), slackMrkdwn(snippet))
+}
+
+export async function notifyOwnerOfReply(
+  event: RequestEvent,
+  baseUrl: string,
+  nowMs: number = Date.now(),
+): Promise<boolean> {
   if (event.name !== 'request.commented' || event.activity?.voice !== 'requester') return false
   const board = listBoards().find((candidate) => candidate.id === event.request.boardId)
   if (!board?.settings.rules.notifyOwnerOnReply) return false
@@ -168,12 +191,7 @@ export async function notifyOwnerOfReply(event: RequestEvent, nowMs: number = Da
   if (!ownerId || ownerId === event.request.requesterId) return false
   if (!shouldNotifyReply(replyNotifiedAt.get(event.request.id), nowMs)) return false
   replyNotifiedAt.set(event.request.id, nowMs)
-  const raw = String(event.activity?.data.text ?? '')
-  const snippet = raw.length > 300 ? `${raw.slice(0, 300)}…` : raw
-  await notifier().sendDirectMessage(
-    ownerId,
-    messages().replyNotice(event.request.id, escapeSlackText(event.request.title), slackMrkdwn(snippet)),
-  )
+  await notifier().sendDirectMessage(ownerId, replyNoticeOf(event, board, baseUrl))
   return true
 }
 
@@ -202,7 +220,7 @@ export function startRules(config: Config): () => void {
     assignFromRotation(event)
     const notices = [
       async () => reopenOnReply(event),
-      () => notifyOwnerOfReply(event),
+      () => notifyOwnerOfReply(event, config.baseUrl),
       () => notifyRequester(event, config.baseUrl),
       () => notifyOwnerOfAssignment(event, config.baseUrl),
       () => announceHandoff(event, config.baseUrl),

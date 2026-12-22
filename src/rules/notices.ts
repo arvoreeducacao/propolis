@@ -26,7 +26,7 @@ function oneLine(text: string, max: number): string {
   return collapsed.length > max ? `${collapsed.slice(0, max - 1)}…` : collapsed
 }
 
-function baseUrlOf(baseUrl: string): string {
+export function baseUrlOf(baseUrl: string): string {
   return baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl
 }
 
@@ -37,7 +37,7 @@ async function linksOf(request: Request, baseUrl: string): Promise<string> {
   return messages().links(`${baseUrlOf(baseUrl)}/r/${request.id}`, thread)
 }
 
-function personLabel(personId: string | undefined, mention: boolean): string | undefined {
+export function personLabel(personId: string | undefined, mention: boolean): string | undefined {
   if (!personId) return undefined
   const person = getPerson(personId)
   if (mention && person?.slackUserId) return `<@${person.slackUserId}>`
