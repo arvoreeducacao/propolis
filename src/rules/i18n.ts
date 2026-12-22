@@ -38,6 +38,8 @@ interface Messages {
   handoffDigestLine(input: { id: string; title: string; url: string }): string
   handoffDigestMore(count: number): string
   agentFailed(input: { id: string; title: string; agent: string; reason: string; links: string }): string
+  agentLimitReached(agent: string): string
+  agentLimitResumed(agent: string): string
   triageSkipped(agent: string, reason: string): string
   agentWorking: string
   agentStopped(agent: string, stoppedBy: string | undefined, confirmed: boolean): string
@@ -113,6 +115,10 @@ const en: Messages = {
       'Someone needs to look at it.',
       links,
     ),
+  agentLimitReached: (agent) =>
+    `${agent || 'The agent'} reached the AI spending limit of today and stopped answering. It comes back tomorrow, and on the next working day it picks up the requests that were left without an answer. You do not need to do anything.`,
+  agentLimitResumed: (agent) =>
+    `${agent || 'The agent'} is back after the daily spending limit and continues this request.`,
   triageSkipped: (agent, reason) => `${agent || 'The agent'} was not woken for this message: ${reason}`,
   agentWorking: 'reading the request…',
   agentStopped: (agent, stoppedBy, confirmed) =>
@@ -183,6 +189,10 @@ const ptBR: Messages = {
       'Alguém do time precisa olhar.',
       links,
     ),
+  agentLimitReached: (agent) =>
+    `${agent || 'O agente'} atingiu o limite de gasto com IA de hoje e parou de responder. Ele volta amanhã e, no próximo dia útil, retoma os pedidos que ficaram sem resposta. Você não precisa fazer nada.`,
+  agentLimitResumed: (agent) =>
+    `${agent || 'O agente'} voltou depois do limite de gasto do dia e continua este pedido.`,
   triageSkipped: (agent, reason) => `${agent || 'O agente'} não foi acordado por esta mensagem: ${reason}`,
   agentWorking: 'lendo o pedido…',
   agentStopped: (agent, stoppedBy, confirmed) =>

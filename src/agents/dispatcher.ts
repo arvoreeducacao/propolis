@@ -414,7 +414,8 @@ export function startAgentDispatcher(
   fallbackSlackToken = config.slack.botToken
   return onRequestEvent(async (event) => {
     const delivery = await deliverEvent(event, hooks)
-    if (delivery?.status === 'failed') {
+    const overCap = delivery?.status === 'refused' && delivery.lastError === 'agent_over_cap'
+    if (delivery?.status === 'failed' || overCap) {
       await reportAgentFailure(event.request.id, delivery.lastError ?? 'unknown error', config.baseUrl).catch(
         (error) => console.error('could not report the agent failure', error),
       )
