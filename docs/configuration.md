@@ -24,6 +24,7 @@ Própolis reads its configuration from environment variables.
 | `AGENT_SIGNATURE_HEADER_PREFIX`                           | no                 | Header prefix of the first webhook format, default `x-agent`. Standard Webhooks need no setting. |
 | `AGENT_ALLOWED_HOSTS`                                     | no                 | Comma list of the only hosts a board agent may call. See [Agent endpoint](#agent-endpoint).      |
 | `AGENT_TRIAGE_URL`, `AGENT_TRIAGE_API_KEY`                | for triage         | Base URL and key of the API the triage classifiers call. See [Screening messages before the agent](#screening-messages-before-the-agent). |
+| `PHONE_NOTICES_URL`, `PHONE_NOTICES_TOKEN_FILE` | for phone notices | Address that takes the phone notices, and the file with the token sent to it. Both, or nothing is sent. See [Phone notices](#phone-notices). |
 | `WRITES_ALLOWED_HOSTS`                                    | for writes         | Comma list of the only hosts a board may send confirmed changes to. See [Changes the requester confirms](#changes-the-requester-confirms). |
 
 ## Secrets named in board settings
@@ -282,6 +283,27 @@ A board can answer through a second Slack app, so people keep writing to the bot
 Direct messages to the main app never land on a board with its own app. The board app needs the same bot scopes and message events as the main app, and interactivity on for the nudge buttons it sent before.
 
 To show the board agent at work in the thread and give people a stop button, turn on the agent mode of the Slack app that serves the board (Agents & AI Apps), subscribe it to the `agent_session_stopped` event and reinstall it. Without that, Slack refuses the session calls, so the thread has no stop button; the status line and everything else work as before.
+
+## Phone notices
+
+With `PHONE_NOTICES_URL` and `PHONE_NOTICES_TOKEN_FILE`, Própolis also tells a service that reaches the phone of a person. It sends a `POST` with the token of the file as `Authorization: Bearer`, and reads the file on every notice, so a token renewed on disk needs no restart:
+
+```json
+{
+  "id": "REQ-12-answered-481",
+  "to": ["person@example.com"],
+  "title": "Request REQ-12 has an answer",
+  "body": "Open it to read the answer.",
+  "url": "https://board.example.com/r/REQ-12"
+}
+```
+
+- **What goes out:** a request gets an owner (the owner hears), the team or the agent answers, a request starts to wait for the answer of the requester, and a request closes (the requester hears). Nobody hears about what they did themselves.
+- **Text:** only the request number. The title, the text of the answer and the names stay on the board, because a notice shows on a locked screen.
+- **Grouping:** the same rules as the direct messages to the requester. News less than 2 minutes apart send one notice, and more answers in the next 10 minutes do not send another one.
+- **Hours:** notices go out on working days, from 8 to 19 in the board time zone, or in `rules.workHours`. What happens outside that time is held until the next working hour. If more than one request is held for a person, one notice links to the list of the person. Held news that the person already acted on is dropped.
+- **Board settings:** `rules.notifyOwnerOnAssign: false` silences the notice about a new owner here too. `rules.notifyRequester` only controls the direct message: each person chooses whether to hear on the phone in the service that takes the notices.
+- **Failures:** Própolis never waits for the service. It tries again twice when the service is out, with the same `id`, and then only writes a line in the log.
 
 ## Work hours, nudge buttons and operators
 

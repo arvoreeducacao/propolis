@@ -17,11 +17,18 @@ export interface Config {
   }
   authProviders?: AuthProvider[]
   bootstrapFile?: string
+  phoneNotices?: { url: string; tokenFile: string }
 }
 
 function optional(name: string): string | undefined {
   const value = process.env[name]
   return value && value.length > 0 ? value : undefined
+}
+
+function phoneNotices(): Config['phoneNotices'] {
+  const url = optional('PHONE_NOTICES_URL')
+  const tokenFile = optional('PHONE_NOTICES_TOKEN_FILE')
+  return url && tokenFile ? { url, tokenFile } : undefined
 }
 
 export function loadConfig(): Config {
@@ -43,5 +50,6 @@ export function loadConfig(): Config {
     },
     authProviders: parseAuthProviders(process.env.AUTH_PROVIDERS),
     bootstrapFile: optional('BOOTSTRAP_FILE'),
+    phoneNotices: phoneNotices(),
   }
 }

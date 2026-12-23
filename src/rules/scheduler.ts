@@ -6,6 +6,7 @@ import { addInternalNote, changeStage, listRequests } from '../domain/requests.j
 import { stageLabelOf } from '../domain/stages.js'
 import type { Board, Request, RequestEvent } from '../domain/types.js'
 import { type NudgeItem, notifier, sendNudge } from '../notify.js'
+import { phoneSender } from '../phone.js'
 import { escapeSlackText, slackMrkdwn } from '../slack/text.js'
 import { sweepWriteProposals } from '../writes/flow.js'
 import {
@@ -29,6 +30,7 @@ import {
   personLabel,
   runHandoffDigest,
 } from './notices.js'
+import { phoneNotices } from './phone-notices.js'
 import { runReminders } from './reminders.js'
 import { assignFromRotation } from './rotation.js'
 import { resumeAfterSpendingLimit } from './spending-limit.js'
@@ -216,6 +218,7 @@ export function resetReplyDebounce(): void {
 }
 
 export function startRules(config: Config): () => void {
+  const phone = config.phoneNotices && phoneNotices(config.baseUrl, phoneSender(config.phoneNotices))
   const stopEvents = onRequestEvent(async (event) => {
     assignFromRotation(event)
     const notices = [
@@ -224,6 +227,7 @@ export function startRules(config: Config): () => void {
       () => notifyRequester(event, config.baseUrl),
       () => notifyOwnerOfAssignment(event, config.baseUrl),
       () => announceHandoff(event, config.baseUrl),
+      async () => phone?.onEvent(event),
     ]
     for (const notice of notices) {
       try {
@@ -238,6 +242,7 @@ export function startRules(config: Config): () => void {
     if (running) return
     running = true
     runRulesTick(new Date(), config.baseUrl)
+      .then(() => phone?.releaseHeld())
       .catch((error: unknown) => console.error('rules tick failed', error))
       .finally(() => {
         running = false
