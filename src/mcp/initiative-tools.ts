@@ -13,8 +13,8 @@ import {
   getMilestone,
   getStream,
   getTask,
-  type Initiative,
   INITIATIVE_STATUSES,
+  type Initiative,
   InitiativeError,
   type InitiativeTask,
   linkRequest,
@@ -41,6 +41,7 @@ import {
   upsertEmailPerson,
 } from '../domain/people.js'
 import { getRequest } from '../domain/requests.js'
+import { onlyReads } from './only-reads.js'
 import { type Actor, canAccessBoard, ToolError } from './tools.js'
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean }
@@ -193,6 +194,7 @@ export function registerInitiativeTools(server: McpServer, token: ApiToken, acto
   server.registerTool(
     'list_initiatives',
     {
+      ...onlyReads(token),
       description: 'List initiatives with their dates and how many tasks are open. Active ones by default.',
       inputSchema: {
         status: z
@@ -212,6 +214,7 @@ export function registerInitiativeTools(server: McpServer, token: ApiToken, acto
   server.registerTool(
     'get_initiative',
     {
+      ...onlyReads(token),
       description:
         'Read an initiative: its notes and links, its streams, its milestones and every task with owner, week and status.',
       inputSchema: { initiative: initiativeArg },
@@ -296,6 +299,7 @@ export function registerInitiativeTools(server: McpServer, token: ApiToken, acto
   server.registerTool(
     'list_tasks',
     {
+      ...onlyReads(token),
       description:
         'List initiative tasks. Filter by initiative, owner, status, week or open. Use owner "me" for the person in the actor header.',
       inputSchema: {
@@ -326,6 +330,7 @@ export function registerInitiativeTools(server: McpServer, token: ApiToken, acto
   server.registerTool(
     'get_task',
     {
+      ...onlyReads(token),
       description:
         'Read one initiative task with description, dependencies, cautions, checklist, links, linked requests and history.',
       inputSchema: { initiative: initiativeArg, task: taskArg },
@@ -518,6 +523,7 @@ export function registerInitiativeTools(server: McpServer, token: ApiToken, acto
   server.registerTool(
     'list_milestones',
     {
+      ...onlyReads(token),
       description:
         'List milestones by date. With initiative, returns its own milestones and the ones shared by every initiative.',
       inputSchema: {
