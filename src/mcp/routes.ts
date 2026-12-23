@@ -10,6 +10,7 @@ import { findPersonByEmail, upsertEmailPerson } from '../domain/people.js'
 import { WRITE_METHODS } from '../domain/types.js'
 import { MAX_WRITE_BODY_CHARS, MAX_WRITE_CALLS, MAX_WRITE_LABEL_CHARS } from '../writes/calls.js'
 import { registerInitiativeTools } from './initiative-tools.js'
+import { onlyReads } from './only-reads.js'
 import {
   type Actor,
   assignRequestTool,
@@ -86,6 +87,7 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
   server.registerTool(
     'get_request',
     {
+      ...onlyReads(token),
       description: 'Read one request with its full activity history, including internal notes.',
       inputSchema: { id: z.string().describe('Request id, for example REQ-12') },
     },
@@ -94,6 +96,7 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
   server.registerTool(
     'find_request_by_thread',
     {
+      ...onlyReads(token),
       description:
         'Find the request opened from a Slack thread, by the channel and the ts of the thread root. Use it when you hold the Slack thread and not the request id.',
       inputSchema: {
@@ -106,6 +109,7 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
   server.registerTool(
     'find_records',
     {
+      ...onlyReads(token),
       description:
         'Search the system behind a record field of a board, such as a customer or a school in a CRM. Each record comes with its official name, its id, facts about it and `fields`: the values to pass as they are to create_request or classify_request, so the request keeps the official name and the id. Compare requests by the id, never by the name.',
       inputSchema: {
@@ -119,6 +123,7 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
   server.registerTool(
     'find_people',
     {
+      ...onlyReads(token),
       description:
         'Find people of the workspace by Slack user id or by email. Returns the Slack id, the name and the email of each one, and in `missing` what matched nobody. Use it to go from the requester of a request to an email another system knows, or from an email to someone you can mention.',
       inputSchema: {
@@ -174,6 +179,7 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
   server.registerTool(
     'list_requests',
     {
+      ...onlyReads(token),
       description:
         'List requests, newest activity first. Filter by board, stage and open or closed. Use query to find the past requests about a school, a person or a subject.',
       inputSchema: {
@@ -308,6 +314,7 @@ export function createMcpServer(token: ApiToken, actor?: Actor): McpServer {
   server.registerTool(
     'get_approval',
     {
+      ...onlyReads(token),
       description:
         'Read one approval of a request: pending, approved or declined, who asked, who decided and when.',
       inputSchema: {

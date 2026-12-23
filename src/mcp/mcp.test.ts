@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { database } from '../db/database.js'
 import { openTestDatabase } from '../db/test-database.js'
 import { issueApiToken } from '../domain/api-tokens.js'
 import { createBoard, defaultSettings } from '../domain/boards.js'
@@ -190,6 +192,45 @@ describe('mcp server', () => {
       'start_work',
       'update_request_status',
     ])
+  })
+
+  it('says which tools only read to a person, and keeps the list agents had reviewed as it was', async () => {
+    const person = upsertSlackPerson({ slackUserId: 'U9', name: 'Bia', email: 'bia@example.com' })
+    database()
+      .prepare(
+        'INSERT INTO oauth_tokens (id, token_hash, person_id, client_name, created_at) VALUES (?, ?, ?, ?, ?)',
+      )
+      .run(
+        'oauth-1',
+        createHash('sha256').update('person-token').digest('hex'),
+        person.id,
+        'client',
+        new Date().toISOString(),
+      )
+    const readOnly = async (held: string) => {
+      const body = (await (await call(held, 'tools/list')).json()) as {
+        result: { tools: { name: string; annotations?: { readOnlyHint?: boolean } }[] }
+      }
+      return body.result.tools
+        .filter((item) => item.annotations?.readOnlyHint)
+        .map((item) => item.name)
+        .sort()
+    }
+    expect(await readOnly('person-token')).toEqual([
+      'find_people',
+      'find_records',
+      'find_request_by_thread',
+      'get_approval',
+      'get_initiative',
+      'get_request',
+      'get_task',
+      'list_initiatives',
+      'list_milestones',
+      'list_requests',
+      'list_tasks',
+    ])
+    expect(await readOnly(token)).toEqual([])
+    expect(await readOnly(scoped)).toEqual([])
   })
 
   it('creates, comments, assigns, hands off and closes a request', async () => {
