@@ -79,19 +79,29 @@ function activityRows(
   }[]
 }
 
-function pendingApprovers(requestIds: string[]): Map<string, string[]> {
-  const requested = new Map<string, { requestId: string; approverId: string }>()
-  for (const row of activityRows(['approval_requested', 'approval_decided'], requestIds)) {
+function answeredByTheTeamSince(request: Request | undefined, at: string): boolean {
+  return (
+    request?.stage === 'waiting_requester' &&
+    request.lastVoice === 'team' &&
+    Boolean(request.lastVoiceAt && request.lastVoiceAt > at)
+  )
+}
+
+function pendingApprovers(requests: Request[]): Map<string, string[]> {
+  const byId = new Map(requests.map((request) => [request.id, request]))
+  const requested = new Map<string, { requestId: string; approverId: string; at: string }>()
+  for (const row of activityRows(['approval_requested', 'approval_decided'], [...byId.keys()])) {
     const data = JSON.parse(row.data) as { approvalId?: string; approverId?: string }
     if (!data.approvalId) continue
     if (row.kind === 'approval_requested' && data.approverId) {
-      requested.set(data.approvalId, { requestId: row.request_id, approverId: data.approverId })
+      requested.set(data.approvalId, { requestId: row.request_id, approverId: data.approverId, at: row.at })
     } else {
       requested.delete(data.approvalId)
     }
   }
   const result = new Map<string, string[]>()
-  for (const { requestId, approverId } of requested.values()) {
+  for (const { requestId, approverId, at } of requested.values()) {
+    if (answeredByTheTeamSince(byId.get(requestId), at)) continue
     result.set(requestId, [...(result.get(requestId) ?? []), approverId])
   }
   return result
@@ -161,7 +171,7 @@ export function mineTurns(personId: string, now: Date = new Date()): MineTurns {
   )
   const requests = [...owned, ...asked]
   const ownedIds = owned.map((request) => request.id)
-  const approvals = pendingApprovers(requests.map((request) => request.id))
+  const approvals = pendingApprovers(requests)
   const handoffs = handedOffTo(ownedIds)
   const agentRuns = agentWorkingSince(ownedIds, now)
   const turns: MineTurns = { yours: [], waiting: [], agent: [], asked: [] }
