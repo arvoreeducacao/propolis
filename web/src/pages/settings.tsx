@@ -111,7 +111,7 @@ export function SettingsPage({ boardId }: { boardId: string }) {
         ) : null}
         <button
           type="button"
-          className="button small"
+          className={`button small ${dirty ? '' : 'wide-only'}`}
           onClick={() => navigate(`/b/${encodeURIComponent(boardId)}`)}
         >
           {t('settings.discard')}

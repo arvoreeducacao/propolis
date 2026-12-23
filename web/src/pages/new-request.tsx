@@ -1,6 +1,7 @@
 import { type ClipboardEvent, type FormEvent, useEffect, useRef, useState } from 'react'
 import { fieldApplies, startingList } from '../../../src/domain/field-rules.js'
 import { ApiError, api, type Board, type Request } from '../api.js'
+import { useCompact } from '../compact.js'
 import { Bar } from '../components/bar.js'
 import { Icon } from '../components/icons.js'
 import { FieldError, firstListProblem, ListEditor } from '../components/list-field.js'
@@ -26,6 +27,7 @@ interface PickedImage {
 
 export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {}) {
   const { t } = useI18n()
+  const compact = useCompact()
   const { boards, reloadBoards, config } = useAppData()
   const { navigate, search } = useRouter()
   const requested = fixedBoard ?? search.get('board')
@@ -131,7 +133,7 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
       }
       const created = await api<Request>('/requests', { method: 'POST', body })
       await reloadBoards()
-      navigate(`/r/${encodeURIComponent(created.id)}`)
+      navigate(`/r/${encodeURIComponent(created.id)}`, { replace: compact })
     } catch (error) {
       setIssues(error instanceof ApiError && error.issues.length > 0 ? error.issues : [t('new.error')])
       setBusy(false)
@@ -151,6 +153,71 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
     />
   )
 
+  const boardField = (
+    <div className="field-group">
+      <label className="label" htmlFor="new-board">
+        {t('new.board')}
+      </label>
+      <select
+        id="new-board"
+        className="input"
+        value={board.id}
+        onChange={(event) => {
+          setBoardId(event.target.value)
+          setType('')
+          setFields({})
+        }}
+      >
+        {list.map((candidate) => (
+          <option key={candidate.id} value={candidate.id}>
+            {candidate.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
+
+  const typeField = (
+    <div className="field-group">
+      <label className="label" htmlFor="new-type">
+        {t('new.type')}
+      </label>
+      <select
+        id="new-type"
+        className="input"
+        value={chosenType?.key ?? ''}
+        onChange={(event) => setType(event.target.value)}
+      >
+        <option value="">{t('new.choose')}</option>
+        {board.settings.types.map((option) => (
+          <option key={option.key} value={option.key}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
+
+  const priorityField = (
+    <div className="field-group">
+      <label className="label" htmlFor="new-priority">
+        {t('new.priority')}
+      </label>
+      <select
+        id="new-priority"
+        className="input"
+        value={priority}
+        onChange={(event) => setPriority(event.target.value as (typeof PRIORITIES)[number])}
+      >
+        {PRIORITIES.map((option) => (
+          <option key={option} value={option}>
+            {t(`priority.${option}`)}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
+
   return (
     <>
       <Bar back={`/b/${encodeURIComponent(board.id)}`}>
@@ -160,7 +227,13 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
       </Bar>
       <form className="page form-page new-request" noValidate onSubmit={submit}>
         <div className="new-request-main">
-          <h1 className="page-title">{t('new.title')}</h1>
+          <h1 className="page-title wide-only">{t('new.title')}</h1>
+          {compact ? (
+            <div className="new-request-where">
+              {boardField}
+              {typeField}
+            </div>
+          ) : null}
           {board.restricted ? (
             <div className="restricted-note">
               <Icon name="lock" size={15} />
@@ -243,6 +316,12 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
               </p>
             </div>
           ) : null}
+          {compact ? (
+            <section className="new-request-more" aria-label={t('new.details')}>
+              {priorityField}
+              {sideFields.map(fieldControl)}
+            </section>
+          ) : null}
           {chosenType?.note ? <p className="form-note">{chosenType.note}</p> : null}
           {issues.length > 0 ? (
             <div className="error" role="alert">
@@ -251,72 +330,21 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
               ))}
             </div>
           ) : null}
-          <div>
+          <div className="form-submit">
             <button type="submit" className="button primary" disabled={busy || (asksTitle && !title.trim())}>
               <Icon name="plus" size={15} />
               {t('new.create')}
             </button>
           </div>
         </div>
-        <aside className="new-request-side" aria-label={t('new.details')}>
-          <div className="field-group">
-            <label className="label" htmlFor="new-board">
-              {t('new.board')}
-            </label>
-            <select
-              id="new-board"
-              className="input"
-              value={board.id}
-              onChange={(event) => {
-                setBoardId(event.target.value)
-                setType('')
-                setFields({})
-              }}
-            >
-              {list.map((candidate) => (
-                <option key={candidate.id} value={candidate.id}>
-                  {candidate.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field-group">
-            <label className="label" htmlFor="new-type">
-              {t('new.type')}
-            </label>
-            <select
-              id="new-type"
-              className="input"
-              value={chosenType?.key ?? ''}
-              onChange={(event) => setType(event.target.value)}
-            >
-              <option value="">{t('new.choose')}</option>
-              {board.settings.types.map((option) => (
-                <option key={option.key} value={option.key}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field-group">
-            <label className="label" htmlFor="new-priority">
-              {t('new.priority')}
-            </label>
-            <select
-              id="new-priority"
-              className="input"
-              value={priority}
-              onChange={(event) => setPriority(event.target.value as (typeof PRIORITIES)[number])}
-            >
-              {PRIORITIES.map((option) => (
-                <option key={option} value={option}>
-                  {t(`priority.${option}`)}
-                </option>
-              ))}
-            </select>
-          </div>
-          {sideFields.map(fieldControl)}
-        </aside>
+        {compact ? null : (
+          <aside className="new-request-side" aria-label={t('new.details')}>
+            {boardField}
+            {typeField}
+            {priorityField}
+            {sideFields.map(fieldControl)}
+          </aside>
+        )}
       </form>
     </>
   )
