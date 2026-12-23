@@ -199,7 +199,14 @@ export function WeekPager({
     ]),
   ].sort()
   const columns = tasks.some((task) => !task.week) ? [...weeks, NO_WEEK] : weeks
-  const nearest = weeks.find((week) => week >= current) ?? weeks[weeks.length - 1] ?? NO_WEEK
+  const busy = weeks.filter((week) => tasks.some((task) => task.week === week))
+  const nearest = weeks.includes(current)
+    ? current
+    : (busy.find((week) => week > current) ??
+      busy[busy.length - 1] ??
+      (tasks.length > 0 ? NO_WEEK : weeks.find((week) => week > current)) ??
+      weeks[weeks.length - 1] ??
+      NO_WEEK)
   const active = picked && columns.includes(picked) ? picked : nearest
 
   const pages = columns.map((column) => {
