@@ -50,6 +50,16 @@ export function toPostgresPlaceholders(sql: string): string {
   return result
 }
 
+export function waitForSignal(flag: Int32Array, timeoutMs: number): boolean {
+  const deadline = performance.now() + timeoutMs
+  while (Atomics.load(flag, 0) === 0) {
+    const remaining = deadline - performance.now()
+    if (remaining <= 0) return false
+    Atomics.wait(flag, 0, 0, remaining)
+  }
+  return true
+}
+
 export function openPostgresDatabase(url: string, options: PostgresOptions = {}): Database {
   const db = connectPostgres(url, options)
   try {
@@ -108,7 +118,7 @@ export function connectPostgres(url: string, options: PostgresOptions = {}): Dat
     const id = nextId
     Atomics.store(link.flag, 0, 0)
     link.port.postMessage({ ...message, id })
-    if (Atomics.wait(link.flag, 0, 0, callTimeoutMs) === 'timed-out') {
+    if (!waitForSignal(link.flag, callTimeoutMs)) {
       drop()
       throw new Error(`postgres did not answer within ${callTimeoutMs} ms`)
     }
