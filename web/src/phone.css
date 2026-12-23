@@ -825,7 +825,12 @@
   }
 
   .request-row {
-    grid-template-columns: 14px auto auto minmax(0, 1fr) auto;
+    grid-template-columns: 14px auto minmax(0, auto) minmax(max-content, 1fr) auto;
+  }
+
+  .request-row > .request-row-title {
+    width: 0;
+    min-width: calc(100% - 4px);
   }
 
   .request-row:active,
@@ -883,6 +888,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .request-row > :nth-child(4):empty + .request-row-board {
+    grid-column: 3 / 5;
   }
 
   .request-row > .request-row-owner,
@@ -1132,6 +1141,11 @@
 
   .row > .row-icon {
     align-self: start;
+  }
+
+  .row:has(.share-link) > .toggle {
+    align-self: start;
+    margin-top: 22px;
   }
 
   .row:has(> .channel-picker, > .channel-fallback, > .select-button) {
