@@ -8,8 +8,14 @@ export interface ApiState<T> {
   reload: () => Promise<void>
 }
 
-export function useApi<T>(path: string | null, intervalMs = 0): ApiState<T> {
-  const [data, setData] = useState<T | undefined>(undefined)
+const kept = new Map<string, unknown>()
+
+function keptFor<T>(path: string | null, keep: boolean): T | undefined {
+  return keep && path !== null ? (kept.get(path) as T | undefined) : undefined
+}
+
+export function useApi<T>(path: string | null, intervalMs = 0, keep = false): ApiState<T> {
+  const [data, setData] = useState<T | undefined>(() => keptFor<T>(path, keep))
   const [error, setError] = useState<Error | undefined>(undefined)
   const [loading, setLoading] = useState(path !== null)
   const active = useRef(path)
@@ -19,6 +25,7 @@ export function useApi<T>(path: string | null, intervalMs = 0): ApiState<T> {
     if (path === null) return
     try {
       const result = await api<T>(path)
+      if (keep) kept.set(path, result)
       if (active.current === path) {
         setData(result)
         setError(undefined)
@@ -28,10 +35,10 @@ export function useApi<T>(path: string | null, intervalMs = 0): ApiState<T> {
     } finally {
       if (active.current === path) setLoading(false)
     }
-  }, [path])
+  }, [path, keep])
 
   useEffect(() => {
-    setData(undefined)
+    setData(keptFor<T>(path, keep))
     setError(undefined)
     setLoading(path !== null)
     void load()
@@ -40,7 +47,7 @@ export function useApi<T>(path: string | null, intervalMs = 0): ApiState<T> {
       if (!document.hidden) void load()
     }, intervalMs)
     return () => clearInterval(timer)
-  }, [load, intervalMs, path])
+  }, [load, intervalMs, path, keep])
 
   return { data, error, loading, reload: load }
 }

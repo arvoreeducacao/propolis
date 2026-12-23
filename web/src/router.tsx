@@ -12,6 +12,7 @@ import {
 interface RouterValue {
   path: string
   search: URLSearchParams
+  returned: boolean
   navigate: (to: string, options?: { replace?: boolean }) => void
   goBack: (fallback: string) => void
 }
@@ -19,6 +20,7 @@ interface RouterValue {
 const RouterContext = createContext<RouterValue>({
   path: '/',
   search: new URLSearchParams(),
+  returned: false,
   navigate: () => {},
   goBack: () => {},
 })
@@ -28,11 +30,15 @@ function depth(): number {
   return state?.depth ?? 0
 }
 
+function here(): { path: string; search: string } {
+  return { path: window.location.pathname, search: window.location.search }
+}
+
 export function Router({ children }: { children: ReactNode }) {
-  const [location, setLocation] = useState({ path: window.location.pathname, search: window.location.search })
+  const [location, setLocation] = useState({ ...here(), returned: false })
 
   useEffect(() => {
-    const onPop = () => setLocation({ path: window.location.pathname, search: window.location.search })
+    const onPop = () => setLocation({ ...here(), returned: true })
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
@@ -40,7 +46,7 @@ export function Router({ children }: { children: ReactNode }) {
   const navigate = useCallback((to: string, options?: { replace?: boolean }) => {
     if (options?.replace) window.history.replaceState({ depth: depth() }, '', to)
     else window.history.pushState({ depth: depth() + 1 }, '', to)
-    setLocation({ path: window.location.pathname, search: window.location.search })
+    setLocation({ ...here(), returned: false })
     window.scrollTo(0, 0)
   }, [])
 
@@ -53,7 +59,13 @@ export function Router({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo(
-    () => ({ path: location.path, search: new URLSearchParams(location.search), navigate, goBack }),
+    () => ({
+      path: location.path,
+      search: new URLSearchParams(location.search),
+      returned: location.returned,
+      navigate,
+      goBack,
+    }),
     [location, navigate, goBack],
   )
   return <RouterContext.Provider value={value}>{children}</RouterContext.Provider>
