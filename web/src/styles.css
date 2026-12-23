@@ -15,6 +15,10 @@
   --action-text: var(--cera-action-text);
   --action-soft: var(--cera-action-soft);
   --seal: var(--cera-action);
+  --logo-tile: #1f1d18;
+  --logo-line: #fefefc;
+  --logo-dot: #b96c44;
+  --logo-edge: transparent;
   --danger: var(--cera-error);
   --warning: var(--cera-warning);
   --live: var(--cera-ok);
@@ -37,6 +41,7 @@
 :root[data-theme="dark"] {
   --knob: var(--cera-ink-3);
   --seal: var(--cera-action-text);
+  --logo-edge: rgb(255 255 255 / 0.16);
   --veil: rgb(0 0 0 / 0.55);
   color-scheme: dark;
 }
@@ -184,8 +189,10 @@ kbd {
   color: var(--ink);
 }
 
-.brand svg {
-  color: var(--seal);
+.logo {
+  flex: none;
+  border-radius: 30%;
+  box-shadow: 0 0 0 1px var(--logo-edge);
 }
 .nav-new {
   display: flex;

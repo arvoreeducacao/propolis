@@ -152,27 +152,19 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
 
 export function Logo({ size = 22 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
-      <clipPath id="hexclip">
-        <path d="M50 10 84.6 30v40L50 90 15.4 70V30Z" />
-      </clipPath>
-      <g clipPath="url(#hexclip)">
-        <path d="M0 56Q16 48 32 56T64 56T100 56V100H0Z" fill="currentColor" />
+    <svg className="logo" width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
+      <rect width="100" height="100" rx="30" fill="var(--logo-tile)" />
+      <g transform="translate(13.35 13.35) scale(.733)">
+        <path
+          d="M33 48L45 61L65 38C84 17 68 13 50 13C29 13 13 29 13 50C13 71 29 87 50 87C67 87 81 77 85.5 62"
+          fill="none"
+          stroke="var(--logo-line)"
+          strokeWidth="9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle cx="83.5" cy="41" r="10.5" fill="var(--logo-dot)" />
       </g>
-      <path
-        d="M50 10 84.6 30v40L50 90 15.4 70V30Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="9"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M27 56Q38.5 49.5 50 56T73 56"
-        fill="none"
-        stroke="var(--action-soft)"
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
     </svg>
   )
 }
