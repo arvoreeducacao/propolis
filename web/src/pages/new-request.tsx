@@ -1,6 +1,7 @@
 import { type ClipboardEvent, type FormEvent, useEffect, useRef, useState } from 'react'
 import { fieldApplies, startingList } from '../../../src/domain/field-rules.js'
 import { ApiError, api, type Board, type Request } from '../api.js'
+import { Bar } from '../components/bar.js'
 import { Icon } from '../components/icons.js'
 import { FieldError, firstListProblem, ListEditor } from '../components/list-field.js'
 import { RecordInput } from '../components/record-picker.js'
@@ -152,11 +153,11 @@ export function NewRequestPage({ boardId: fixedBoard }: { boardId?: string } = {
 
   return (
     <>
-      <div className="bar">
+      <Bar back={`/b/${encodeURIComponent(board.id)}`}>
         <div className="crumb">
           <b>{t('new.title')}</b>
         </div>
-      </div>
+      </Bar>
       <form className="page form-page new-request" noValidate onSubmit={submit}>
         <div className="new-request-main">
           <h1 className="page-title">{t('new.title')}</h1>

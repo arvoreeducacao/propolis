@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { PublicPerson } from '../api.js'
 import { initials, type StageName } from '../format.js'
 import { useI18n } from '../i18n.js'
+import { Bar } from './bar.js'
 import { Icon, type IconName } from './icons.js'
 
 const STAGE_LEVEL: Record<StageName, string> = {
@@ -139,7 +140,14 @@ export function Sheet({
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="empty">{children}</p>
+  return (
+    <>
+      <div className="phone-only">
+        <Bar>{null}</Bar>
+      </div>
+      <p className="empty">{children}</p>
+    </>
+  )
 }
 
 export function EmptyState({
@@ -190,14 +198,14 @@ export function Loading({ children, className }: { children: ReactNode; classNam
   )
 }
 
-export function BarSkeleton() {
+export function BarSkeleton({ back }: { back?: string }) {
   return (
-    <div className="bar" aria-hidden="true">
+    <Bar back={back}>
       <Skeleton width={150} height={14} />
       <span className="spacer" />
       <Skeleton width={180} height={30} />
       <Skeleton width={96} height={28} />
-    </div>
+    </Bar>
   )
 }
 
@@ -241,7 +249,7 @@ export function PageState({ loading, error }: { loading: boolean; error?: Error 
 export function RequestSkeleton() {
   return (
     <Loading className="fill">
-      <BarSkeleton />
+      <BarSkeleton back="/" />
       <div className="request-body" aria-hidden="true">
         <div className="doc">
           <div className="skeleton-stack">
@@ -276,7 +284,7 @@ export function RequestSkeleton() {
 export function SettingsSkeleton() {
   return (
     <Loading className="fill">
-      <BarSkeleton />
+      <BarSkeleton back="/" />
       <div className="page" aria-hidden="true">
         <div className="skeleton-stack hero-skeleton">
           <Skeleton width={180} height={26} />
@@ -310,7 +318,7 @@ export function SettingsSkeleton() {
 export function FormSkeleton() {
   return (
     <Loading className="fill">
-      <BarSkeleton />
+      <BarSkeleton back="/" />
       <div className="page form-page" aria-hidden="true">
         <Skeleton width={200} height={26} />
         {['f1', 'f2', 'f3', 'f4'].map((key, index) => (

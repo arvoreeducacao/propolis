@@ -13,13 +13,20 @@ interface RouterValue {
   path: string
   search: URLSearchParams
   navigate: (to: string, options?: { replace?: boolean }) => void
+  goBack: (fallback: string) => void
 }
 
 const RouterContext = createContext<RouterValue>({
   path: '/',
   search: new URLSearchParams(),
   navigate: () => {},
+  goBack: () => {},
 })
+
+function depth(): number {
+  const state = window.history.state as { depth?: number } | null
+  return state?.depth ?? 0
+}
 
 export function Router({ children }: { children: ReactNode }) {
   const [location, setLocation] = useState({ path: window.location.pathname, search: window.location.search })
@@ -31,15 +38,23 @@ export function Router({ children }: { children: ReactNode }) {
   }, [])
 
   const navigate = useCallback((to: string, options?: { replace?: boolean }) => {
-    if (options?.replace) window.history.replaceState(null, '', to)
-    else window.history.pushState(null, '', to)
+    if (options?.replace) window.history.replaceState({ depth: depth() }, '', to)
+    else window.history.pushState({ depth: depth() + 1 }, '', to)
     setLocation({ path: window.location.pathname, search: window.location.search })
     window.scrollTo(0, 0)
   }, [])
 
+  const goBack = useCallback(
+    (fallback: string) => {
+      if (depth() > 0) window.history.back()
+      else navigate(fallback, { replace: true })
+    },
+    [navigate],
+  )
+
   const value = useMemo(
-    () => ({ path: location.path, search: new URLSearchParams(location.search), navigate }),
-    [location, navigate],
+    () => ({ path: location.path, search: new URLSearchParams(location.search), navigate, goBack }),
+    [location, navigate, goBack],
   )
   return <RouterContext.Provider value={value}>{children}</RouterContext.Provider>
 }

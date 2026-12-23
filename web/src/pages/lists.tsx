@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { agentPicture } from '../agent.js'
 import type { BoardWithCount, Request } from '../api.js'
+import { Bar, BarSearch } from '../components/bar.js'
 import { Icon, type IconName } from '../components/icons.js'
 import { AgentAvatar, Avatar, EmptyState, PageState, StageGlyph, TypeTag } from '../components/ui.js'
 import { useAppData } from '../data.js'
@@ -193,22 +194,13 @@ export function MinePage() {
     )
   return (
     <>
-      <div className="bar">
+      <Bar create="/new">
         <div className="crumb">
           <b>{t('nav.mine')}</b>
         </div>
         <span className="spacer" />
-        <label className="search">
-          <Icon name="search" size={15} />
-          <input
-            type="search"
-            placeholder={t('board.search')}
-            aria-label={t('board.search')}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
-      </div>
+        <BarSearch label={t('board.search')} value={query} onChange={setQuery} />
+      </Bar>
       <div className="subbar">
         <button
           type="button"
@@ -337,23 +329,14 @@ export function ArchivePage() {
   )
   return (
     <>
-      <div className="bar">
+      <Bar>
         <div className="crumb">
           <b>{t('nav.archive')}</b>
           <span className="muted">{t('list.archiveHint')}</span>
         </div>
         <span className="spacer" />
-        <label className="search">
-          <Icon name="search" size={15} />
-          <input
-            type="search"
-            aria-label={t('list.search')}
-            placeholder={t('list.search')}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
-      </div>
+        <BarSearch label={t('list.search')} value={query} onChange={setQuery} />
+      </Bar>
       <div className="page">
         {closed.data ? (
           <RequestRows requests={closed.data} empty={empty} />

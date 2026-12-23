@@ -10,6 +10,7 @@ import {
   type Stream,
   type TaskStatus,
 } from '../api.js'
+import { Bar } from '../components/bar.js'
 import { Icon } from '../components/icons.js'
 import { TypeDot } from '../components/property.js'
 import { Avatar, BarSkeleton, Empty, EmptyState, Sheet, TypeTag } from '../components/ui.js'
@@ -65,7 +66,7 @@ function readView(): View {
 function InitiativesBar({ onNew }: { onNew: () => void }) {
   const { t } = useI18n()
   return (
-    <div className="bar">
+    <Bar>
       <div className="crumb">
         <b>{t('nav.initiatives')}</b>
       </div>
@@ -74,7 +75,7 @@ function InitiativesBar({ onNew }: { onNew: () => void }) {
         <Icon name="plus" size={15} />
         {t('init.new')}
       </button>
-    </div>
+    </Bar>
   )
 }
 
@@ -220,7 +221,7 @@ export function InitiativePage({ initiativeId }: { initiativeId: string }) {
 
   return (
     <>
-      <div className="bar">
+      <Bar>
         <div className="crumb">
           <b>{t('nav.initiatives')}</b>
         </div>
@@ -248,7 +249,7 @@ export function InitiativePage({ initiativeId }: { initiativeId: string }) {
           <Icon name="plus" size={15} />
           {t('init.newTask')}
         </button>
-      </div>
+      </Bar>
       <div className="subbar">
         {tabs.map((tab) => (
           <Link

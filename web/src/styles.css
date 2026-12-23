@@ -416,6 +416,10 @@ kbd {
   flex: none;
 }
 
+.bar-search {
+  display: contents;
+}
+
 .bar .search {
   min-width: 120px;
   flex: 0 1 auto;
@@ -2618,58 +2622,6 @@ textarea.title-input {
   }
 }
 
-@media (max-width: 860px) {
-  .shell {
-    flex-direction: column;
-  }
-
-  .nav {
-    width: 100%;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
-    overflow: visible;
-  }
-
-  .nav .brand,
-  .nav .nav-new {
-    margin: 0;
-    padding-bottom: 0;
-  }
-
-  .nav-heading {
-    display: none;
-  }
-
-  .account {
-    margin: 0 0 0 auto;
-    padding: 0;
-    border-top: 0;
-  }
-
-  .account .who {
-    display: none;
-  }
-
-  .main {
-    height: auto;
-    min-height: 0;
-    flex: 1;
-    margin: 0 var(--cera-frame-gap) var(--cera-frame-gap);
-  }
-
-  .bar {
-    flex-wrap: wrap;
-    height: auto;
-    min-height: 52px;
-    padding: 8px 16px;
-  }
-
-  .page {
-    padding: 16px;
-  }
-}
 
 .avatar img {
   width: 100%;

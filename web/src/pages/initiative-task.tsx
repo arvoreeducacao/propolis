@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, type TaskDetail, type TaskEvent } from '../api.js'
+import { Bar } from '../components/bar.js'
 import { Icon } from '../components/icons.js'
 import { PropertyRow, PropertySelect, PropertyText, TypeDot } from '../components/property.js'
 import { Avatar, Empty, RequestSkeleton, StageGlyph } from '../components/ui.js'
@@ -154,7 +155,7 @@ export function InitiativeTaskPage({ initiativeId, number }: { initiativeId: str
 
   return (
     <>
-      <div className="bar">
+      <Bar back={`/initiatives/${encodeURIComponent(initiative.id)}`}>
         <div className="crumb">
           <Link to="/initiatives">{t('nav.initiatives')}</Link>
           <Icon name="caret-right" size={12} />
@@ -181,7 +182,7 @@ export function InitiativeTaskPage({ initiativeId, number }: { initiativeId: str
             {t('task.markDone')}
           </button>
         )}
-      </div>
+      </Bar>
       <div className="request-body">
         <div className="doc">
           <div>
