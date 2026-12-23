@@ -202,7 +202,7 @@ describe('mcp server', () => {
       )
       .run(
         'oauth-1',
-        createHash('sha256').update('person-token').digest('hex'),
+        createHash('sha256').update('pmo_test').digest('hex'),
         person.id,
         'client',
         new Date().toISOString(),
@@ -216,7 +216,7 @@ describe('mcp server', () => {
         .map((item) => item.name)
         .sort()
     }
-    expect(await readOnly('person-token')).toEqual([
+    expect(await readOnly('pmo_test')).toEqual([
       'find_people',
       'find_records',
       'find_request_by_thread',
