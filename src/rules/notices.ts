@@ -17,9 +17,33 @@ const TOGETHER_MS = 2 * 60_000
 const MAX_DIGEST_LINES = 15
 const DIGEST_MARK = 'handoff_digest'
 
-type RequesterNews = 'answered' | 'closed'
+export type RequesterNews = 'answered' | 'closed'
 
-const requesterNotices = new Map<string, { news: RequesterNews; at: number }>()
+export interface NewsTracker<News extends string> {
+  forget(requestId: string): void
+  clear(): void
+  takeIfNew(requestId: string, news: News, nowMs: number): boolean
+}
+
+export function newsTracker<News extends string>(): NewsTracker<News> {
+  const told = new Map<string, { news: News; at: number }>()
+  return {
+    forget: (requestId) => {
+      told.delete(requestId)
+    },
+    clear: () => told.clear(),
+    takeIfNew: (requestId, news, nowMs) => {
+      const last = told.get(requestId)
+      const justHeard =
+        last && (last.news === news ? !shouldNotifyReply(last.at, nowMs) : nowMs - last.at < TOGETHER_MS)
+      if (justHeard) return false
+      told.set(requestId, { news, at: nowMs })
+      return true
+    },
+  }
+}
+
+const requesterNotices = newsTracker<RequesterNews>()
 
 function oneLine(text: string, max: number): string {
   const collapsed = text.replace(/\s+/g, ' ').trim()
@@ -55,13 +79,19 @@ function newOwnerOf(event: RequestEvent): string | undefined {
   return undefined
 }
 
-export async function notifyOwnerOfAssignment(event: RequestEvent, baseUrl: string): Promise<boolean> {
+export function assignmentOf(event: RequestEvent): { ownerId: string; request: Request } | undefined {
   const ownerId = newOwnerOf(event)
   const request = getRequest(event.request.id) ?? event.request
-  if (!ownerId || ownerId !== request.ownerId || ownerId === event.actorId) return false
-  if (isRotationReason(event.activity?.data.reason)) return false
-  if (request.stage === 'done') return false
-  if (getBoard(request.boardId)?.settings.rules.notifyOwnerOnAssign === false) return false
+  if (!ownerId || ownerId !== request.ownerId || ownerId === event.actorId) return undefined
+  if (request.stage === 'done') return undefined
+  if (getBoard(request.boardId)?.settings.rules.notifyOwnerOnAssign === false) return undefined
+  return { ownerId, request }
+}
+
+export async function notifyOwnerOfAssignment(event: RequestEvent, baseUrl: string): Promise<boolean> {
+  const assignment = assignmentOf(event)
+  if (!assignment || isRotationReason(event.activity?.data.reason)) return false
+  const { ownerId, request } = assignment
   const text = messages().assignedToYou({
     id: request.id,
     title: escapeSlackText(request.title),
@@ -73,16 +103,11 @@ export async function notifyOwnerOfAssignment(event: RequestEvent, baseUrl: stri
   return true
 }
 
-function newsForRequester(event: RequestEvent): RequesterNews | undefined {
+export function newsForRequester(event: RequestEvent): RequesterNews | undefined {
+  if (event.actorId === event.request.requesterId) return undefined
   if (event.name === 'request.closed') return 'closed'
   const voice = event.name === 'request.commented' ? event.activity?.voice : undefined
   return voice === 'team' || voice === 'agent' ? 'answered' : undefined
-}
-
-function requesterJustHeard(requestId: string, news: RequesterNews, nowMs: number): boolean {
-  const last = requesterNotices.get(requestId)
-  if (!last) return false
-  return last.news === news ? !shouldNotifyReply(last.at, nowMs) : nowMs - last.at < TOGETHER_MS
 }
 
 export async function notifyRequester(
@@ -92,14 +117,13 @@ export async function notifyRequester(
 ): Promise<boolean> {
   const { request, activity } = event
   if (event.name === 'request.commented' && activity?.voice === 'requester') {
-    requesterNotices.delete(request.id)
+    requesterNotices.forget(request.id)
     return false
   }
   const news = newsForRequester(event)
-  if (!news || event.actorId === request.requesterId) return false
+  if (!news) return false
   if (getBoard(request.boardId)?.settings.rules.notifyRequester !== true) return false
-  if (requesterJustHeard(request.id, news, nowMs)) return false
-  requesterNotices.set(request.id, { news, at: nowMs })
+  if (!requesterNotices.takeIfNew(request.id, news, nowMs)) return false
   const url = `${baseUrlOf(baseUrl)}/r/${request.id}`
   const text =
     news === 'closed'

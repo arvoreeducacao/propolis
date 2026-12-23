@@ -1,5 +1,12 @@
 export type Locale = 'en' | 'pt-BR'
 
+export type PhoneNews = 'assigned' | 'answered' | 'waiting' | 'closed'
+
+export interface PhoneText {
+  title: string
+  body: string
+}
+
 interface Messages {
   nudge(count: number, days: number): string
   escalation(count: number, days: number): string
@@ -14,6 +21,8 @@ interface Messages {
   privateReplyNotice(requestId: string, person: string, url: string): string
   answerNotice(requestId: string, url: string): string
   closedNotice(requestId: string, url: string, resolved: boolean): string
+  phoneNotice(news: PhoneNews, requestId: string): PhoneText
+  phoneSummary(count: number): PhoneText
   autoCloseWarning(): string
   autoCloseNote(days: number): string
   autoCloseReason(days: number): string
@@ -76,6 +85,17 @@ const en: Messages = {
     `There is an answer to your request ${requestId}. <${url}|Open the request>`,
   closedNotice: (requestId, url, resolved) =>
     `Your request ${requestId} was ${resolved ? 'completed' : 'closed'}. <${url}|Open the request>`,
+  phoneNotice: (news, requestId) =>
+    ({
+      assigned: { title: `Request ${requestId} is yours`, body: 'It was assigned to you.' },
+      answered: { title: `Request ${requestId} has an answer`, body: 'Open it to read the answer.' },
+      waiting: { title: `Request ${requestId} waits for you`, body: 'The team needs your answer to go on.' },
+      closed: { title: `Request ${requestId} was closed`, body: 'Open it to see how it ended.' },
+    })[news],
+  phoneSummary: (count) => ({
+    title: `${count} requests have news for you`,
+    body: 'Open the list to see them.',
+  }),
   replyNotice: (requestId, title, text) => `The requester replied on ${requestId} "${title}":\n${text}`,
   privateReplyNotice: (requestId, person, url) =>
     `${person} replied on ${requestId}. <${url}|Open the request>`,
@@ -158,6 +178,20 @@ const ptBR: Messages = {
   answerNotice: (requestId, url) => `Seu pedido ${requestId} tem resposta. <${url}|Abrir o pedido>`,
   closedNotice: (requestId, url, resolved) =>
     `Seu pedido ${requestId} foi ${resolved ? 'concluído' : 'encerrado'}. <${url}|Abrir o pedido>`,
+  phoneNotice: (news, requestId) =>
+    ({
+      assigned: { title: `O pedido ${requestId} está com você`, body: 'Ele foi atribuído a você.' },
+      answered: { title: `O pedido ${requestId} tem resposta`, body: 'Abra para ler a resposta.' },
+      waiting: {
+        title: `O pedido ${requestId} espera você`,
+        body: 'A equipe precisa da sua resposta para continuar.',
+      },
+      closed: { title: `O pedido ${requestId} foi encerrado`, body: 'Abra para ver como terminou.' },
+    })[news],
+  phoneSummary: (count) => ({
+    title: `${count} pedidos têm novidades para você`,
+    body: 'Abra a lista para ver quais são.',
+  }),
   replyNotice: (requestId, title, text) => `Quem pediu respondeu em ${requestId} "${title}":\n${text}`,
   privateReplyNotice: (requestId, person, url) =>
     `${person} respondeu em ${requestId}. <${url}|Abrir o pedido>`,

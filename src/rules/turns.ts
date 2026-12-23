@@ -38,6 +38,12 @@ function requesterReplied(request: Request): boolean {
   )
 }
 
+export function waitsOnRequester(request: Request): boolean {
+  return (
+    request.stage === 'waiting_requester' && (request.lastVoice === 'team' || request.lastVoice === 'agent')
+  )
+}
+
 export function turnOf(request: Request, personId: string, signals: TurnSignals): Turn | undefined {
   if (request.stage === 'done') return undefined
   if (request.ownerId === personId) {
@@ -48,9 +54,7 @@ export function turnOf(request: Request, personId: string, signals: TurnSignals)
     return signals.handedOffTo === personId ? { group: 'yours', reason: 'handoff' } : { group: 'yours' }
   }
   if (request.requesterId !== personId) return undefined
-  const waitsOnRequester =
-    request.stage === 'waiting_requester' && (request.lastVoice === 'team' || request.lastVoice === 'agent')
-  return waitsOnRequester ? { group: 'asked', reason: 'your_reply' } : { group: 'asked' }
+  return waitsOnRequester(request) ? { group: 'asked', reason: 'your_reply' } : { group: 'asked' }
 }
 
 function placeholders(count: number): string {
