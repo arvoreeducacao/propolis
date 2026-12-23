@@ -1,10 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useRef, useState } from 'react'
 import { api, type TaskDetail, type TaskEvent } from '../api.js'
+import { useCompact } from '../compact.js'
 import { Bar } from '../components/bar.js'
+import { Composer } from '../components/composer.js'
+import { FactRow, SideDetails } from '../components/details.js'
 import { Icon } from '../components/icons.js'
 import { PropertyRow, PropertySelect, PropertyText, TypeDot } from '../components/property.js'
+import { TitleField } from '../components/title-field.js'
 import { Avatar, Empty, RequestSkeleton, StageGlyph } from '../components/ui.js'
 import { useAppData } from '../data.js'
+import { useDraft, useGrow } from '../draft.js'
 import { ago, dateTime, isHttpUrl } from '../format.js'
 import { useApi } from '../hooks.js'
 import { type MessageKey, useI18n } from '../i18n.js'
@@ -36,8 +41,6 @@ export function InitiativeTaskPage({ initiativeId, number }: { initiativeId: str
   const { people, personById } = useAppData()
   const path = `/initiatives/${encodeURIComponent(initiativeId)}/tasks/${encodeURIComponent(number)}`
   const detail = useApi<TaskDetail>(path, 15000)
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
   const [comment, setComment] = useState('')
   const [newItem, setNewItem] = useState('')
   const [newLink, setNewLink] = useState('')
@@ -46,12 +49,10 @@ export function InitiativeTaskPage({ initiativeId, number }: { initiativeId: str
   const [sending, setSending] = useState(false)
 
   const task = detail.data?.task
-  useEffect(() => {
-    if (task) {
-      setTitle(task.title)
-      setDescription(task.description)
-    }
-  }, [task?.title, task?.description, task])
+  const [description, setDescription] = useDraft(task?.description ?? '')
+  const compact = useCompact()
+  const descriptionField = useRef<HTMLTextAreaElement>(null)
+  useGrow(descriptionField, description, compact)
 
   if (detail.error && !detail.data) {
     const missing = (detail.error as { status?: number }).status === 404
@@ -153,6 +154,115 @@ export function InitiativeTaskPage({ initiativeId, number }: { initiativeId: str
     }
   }
 
+  const statusField = (chip = false) => (
+    <PropertySelect
+      chip={chip}
+      label={t('task.status')}
+      value={task.status}
+      options={TASK_STATUS_LIST.map((status) => ({
+        key: status,
+        text: t(`task.status.${status}` as MessageKey),
+        glyph: <TaskGlyph status={status} />,
+      }))}
+      onChange={(status) => mutate('', 'PATCH', { status })}
+    />
+  )
+
+  const ownerField = (chip = false) => (
+    <PropertySelect
+      chip={chip}
+      label={t('task.owner')}
+      value={task.ownerId}
+      placeholder={t('init.noOwner')}
+      clearText={t('init.noOwner')}
+      options={people.map((person) => ({
+        key: person.id,
+        text: person.name,
+        glyph: <Avatar person={person} size="sm" />,
+      }))}
+      onChange={(ownerId) => mutate('', 'PATCH', { ownerId: ownerId || null })}
+    />
+  )
+
+  const weekField = (chip = false) => (
+    <PropertySelect
+      chip={chip}
+      label={t('task.week')}
+      value={task.week}
+      placeholder={t('init.noWeek')}
+      clearText={t('init.noWeek')}
+      options={weeks.map((week) => ({
+        key: week,
+        text: longDate(week, locale),
+        glyph: <Icon name="calendar" size={14} />,
+      }))}
+      onChange={(week) => mutate('', 'PATCH', { week: week ? mondayOf(week) : null })}
+    />
+  )
+
+  const details = (
+    <>
+      <div className="side-group props">
+        {statusField()}
+        {ownerField()}
+        {weekField()}
+        <PropertySelect
+          label={t('task.stream')}
+          value={task.streamId}
+          placeholder={t('init.noStream')}
+          clearText={t('init.noStream')}
+          options={streams.map((stream) => ({
+            key: stream.id,
+            text: stream.name,
+            glyph: <TypeDot color={stream.color} />,
+          }))}
+          onChange={(streamId) => mutate('', 'PATCH', { streamId: streamId || null })}
+        />
+        <PropertyText
+          label={t('task.size')}
+          value={task.size ?? ''}
+          placeholder={t('prop.empty')}
+          onSave={(size) => mutate('', 'PATCH', { size: size || null })}
+        />
+        {task.status === 'blocked' || task.blockedReason ? (
+          <PropertyText
+            label={t('task.blockedReason')}
+            value={task.blockedReason ?? ''}
+            placeholder={t('prop.empty')}
+            onSave={(blockedReason) => mutate('', 'PATCH', { blockedReason: blockedReason || null })}
+          />
+        ) : null}
+        <PropertyText
+          label={t('task.pullRequest')}
+          value={task.pullRequestUrl ?? ''}
+          placeholder={t('prop.empty')}
+          onSave={(pullRequestUrl) => mutate('', 'PATCH', { pullRequestUrl: pullRequestUrl || null })}
+        />
+        {task.pullRequestUrl && isHttpUrl(task.pullRequestUrl) ? (
+          <PropertyRow label="">
+            <a className="prop-static link-title" href={task.pullRequestUrl} target="_blank" rel="noreferrer">
+              <Icon name="pr" size={14} />
+              <span className="option-name">{t('task.openPullRequest')}</span>
+            </a>
+          </PropertyRow>
+        ) : null}
+      </div>
+      <hr />
+      <div className="side-group props">
+        <PropertyRow label={t('task.created')}>
+          <div className="prop-static">
+            <span className="option-name">{dateTime(task.createdAt, locale)}</span>
+          </div>
+        </PropertyRow>
+        <PropertyRow label={t('task.updated')}>
+          <div className="prop-static">
+            <span className="option-name">{dateTime(task.updatedAt, locale)}</span>
+          </div>
+        </PropertyRow>
+      </div>
+    </>
+  )
+
   return (
     <>
       <Bar back={`/initiatives/${encodeURIComponent(initiative.id)}`}>
@@ -186,19 +296,11 @@ export function InitiativeTaskPage({ initiativeId, number }: { initiativeId: str
       <div className="request-body">
         <div className="doc">
           <div>
-            <input
-              className="title-input"
-              aria-label={t('task.title')}
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              onBlur={() => {
-                const next = title.trim()
-                if (next && next !== task.title) void mutate('', 'PATCH', { title: next })
-                else setTitle(task.title)
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') event.currentTarget.blur()
-              }}
+            <TitleField
+              oneLine
+              label={t('task.title')}
+              value={task.title}
+              onSave={(title) => void mutate('', 'PATCH', { title })}
             />
             <nav className="trail" aria-label={t('task.trail')}>
               <Icon name="calendar" size={13} />
@@ -210,6 +312,16 @@ export function InitiativeTaskPage({ initiativeId, number }: { initiativeId: str
                 </>
               ) : null}
             </nav>
+            <FactRow
+              facts={
+                <>
+                  {statusField(true)}
+                  {ownerField(true)}
+                  {weekField(true)}
+                </>
+              }
+              details={details}
+            />
           </div>
 
           <section className="task-section">
@@ -217,6 +329,7 @@ export function InitiativeTaskPage({ initiativeId, number }: { initiativeId: str
               {t('task.description')}
             </label>
             <textarea
+              ref={descriptionField}
               id="task-description"
               className="textarea task-description"
               rows={Math.min(14, Math.max(4, description.split('\n').length + 1))}
@@ -401,137 +514,25 @@ export function InitiativeTaskPage({ initiativeId, number }: { initiativeId: str
               const line = eventLine(event)
               if (!line) return null
               return (
-                <div className="event" key={event.id}>
+                <div className="event history-event" key={event.id}>
                   {line}
                   <span className="muted"> · {ago(event.at)}</span>
                 </div>
               )
             })}
           </div>
-          <div className="composer">
-            <textarea
-              aria-label={t('task.comment')}
-              placeholder={t('task.comment')}
-              rows={3}
-              value={comment}
-              onChange={(event) => setComment(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-                  event.preventDefault()
-                  void sendComment()
-                }
-              }}
-            />
-            <div className="composer-foot">
-              <span className="spacer" />
-              <button
-                type="button"
-                className="button small primary"
-                disabled={!comment.trim() || sending}
-                onClick={sendComment}
-              >
-                {t('task.send')}
-              </button>
-            </div>
-          </div>
+          <Composer
+            label={t('task.comment')}
+            placeholder={t('task.comment')}
+            sendText={t('task.send')}
+            value={comment}
+            sending={sending}
+            onChange={setComment}
+            onSend={sendComment}
+          />
         </div>
 
-        <aside className="side" aria-label={t('side.details')}>
-          <div className="side-group props">
-            <PropertySelect
-              label={t('task.status')}
-              value={task.status}
-              options={TASK_STATUS_LIST.map((status) => ({
-                key: status,
-                text: t(`task.status.${status}` as MessageKey),
-                glyph: <TaskGlyph status={status} />,
-              }))}
-              onChange={(status) => mutate('', 'PATCH', { status })}
-            />
-            <PropertySelect
-              label={t('task.owner')}
-              value={task.ownerId}
-              placeholder={t('init.noOwner')}
-              clearText={t('init.noOwner')}
-              options={people.map((person) => ({
-                key: person.id,
-                text: person.name,
-                glyph: <Avatar person={person} size="sm" />,
-              }))}
-              onChange={(ownerId) => mutate('', 'PATCH', { ownerId: ownerId || null })}
-            />
-            <PropertySelect
-              label={t('task.week')}
-              value={task.week}
-              placeholder={t('init.noWeek')}
-              clearText={t('init.noWeek')}
-              options={weeks.map((week) => ({
-                key: week,
-                text: longDate(week, locale),
-                glyph: <Icon name="calendar" size={14} />,
-              }))}
-              onChange={(week) => mutate('', 'PATCH', { week: week ? mondayOf(week) : null })}
-            />
-            <PropertySelect
-              label={t('task.stream')}
-              value={task.streamId}
-              placeholder={t('init.noStream')}
-              clearText={t('init.noStream')}
-              options={streams.map((stream) => ({
-                key: stream.id,
-                text: stream.name,
-                glyph: <TypeDot color={stream.color} />,
-              }))}
-              onChange={(streamId) => mutate('', 'PATCH', { streamId: streamId || null })}
-            />
-            <PropertyText
-              label={t('task.size')}
-              value={task.size ?? ''}
-              placeholder={t('prop.empty')}
-              onSave={(size) => mutate('', 'PATCH', { size: size || null })}
-            />
-            {task.status === 'blocked' || task.blockedReason ? (
-              <PropertyText
-                label={t('task.blockedReason')}
-                value={task.blockedReason ?? ''}
-                placeholder={t('prop.empty')}
-                onSave={(blockedReason) => mutate('', 'PATCH', { blockedReason: blockedReason || null })}
-              />
-            ) : null}
-            <PropertyText
-              label={t('task.pullRequest')}
-              value={task.pullRequestUrl ?? ''}
-              placeholder={t('prop.empty')}
-              onSave={(pullRequestUrl) => mutate('', 'PATCH', { pullRequestUrl: pullRequestUrl || null })}
-            />
-            {task.pullRequestUrl && isHttpUrl(task.pullRequestUrl) ? (
-              <PropertyRow label="">
-                <a
-                  className="prop-static link-title"
-                  href={task.pullRequestUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <Icon name="pr" size={14} />
-                  <span className="option-name">{t('task.openPullRequest')}</span>
-                </a>
-              </PropertyRow>
-            ) : null}
-          </div>
-          <hr />
-          <div className="side-group props">
-            <PropertyRow label={t('task.created')}>
-              <div className="prop-static">
-                <span className="option-name">{dateTime(task.createdAt, locale)}</span>
-              </div>
-            </PropertyRow>
-            <PropertyRow label={t('task.updated')}>
-              <div className="prop-static">
-                <span className="option-name">{dateTime(task.updatedAt, locale)}</span>
-              </div>
-            </PropertyRow>
-          </div>
-        </aside>
+        <SideDetails>{details}</SideDetails>
       </div>
     </>
   )

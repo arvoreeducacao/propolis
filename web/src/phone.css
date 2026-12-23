@@ -461,13 +461,335 @@
     padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
   }
 
-  .sheet .button {
+  .sheet-foot .button {
+    flex: 1;
+  }
+
+  .sheet .button,
+  .bar .button,
+  .request-body .button {
     justify-content: center;
+    height: auto;
+    min-height: 44px;
+    font-size: var(--cera-text-14);
+  }
+
+  .popover-veil {
+    z-index: 39;
+    animation: veil-in var(--cera-dur-base) var(--cera-ease-out);
+  }
+
+  .popover.from-below {
+    inset: auto 0 0;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 48px);
+    padding: 0 8px calc(12px + env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: var(--cera-radius-sheet) var(--cera-radius-sheet) 0 0;
+    outline: 0;
+    animation: sheet-up var(--cera-dur-slow) var(--cera-ease-out);
+  }
+
+  .popover.from-below:has(.search-list-input input:focus) {
+    height: calc(100dvh - 48px);
+  }
+
+  .popover-title {
+    padding: 20px 12px 8px;
+    font-size: var(--cera-text-16);
+    font-weight: 600;
+  }
+
+  .popover.menu {
+    width: auto;
+    padding-top: 12px;
+  }
+
+  .popover.menu > .popover-title {
+    display: none;
+  }
+
+  .menu-head,
+  .menu-group {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .menu-item {
+    gap: 12px;
+    min-height: 48px;
+    padding: 0 12px;
+    font-size: 16px;
+  }
+
+  .segmented button {
+    height: 44px;
+    padding: 0 12px;
+    font-size: var(--cera-text-14);
+  }
+
+  .popover .search-list {
+    flex: 1;
+    width: auto;
+  }
+
+  .search-list-input {
+    height: 44px;
+    margin: 0 4px 8px;
+    border: 0;
+    border-radius: var(--cera-radius-pill);
+    background: var(--line2);
+  }
+
+  .search-list-options {
+    max-height: none;
+    padding: 0;
+    overscroll-behavior: contain;
+  }
+
+  .search-option {
+    gap: 12px;
+    min-height: 48px;
+    padding: 0 12px;
+    font-size: 16px;
+  }
+
+  .search-option > .icon:last-child {
+    margin-left: auto;
+    color: var(--ink);
+  }
+
+  .popover.reaction-picker {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(44px, 1fr));
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .reaction-picker .popover-title {
+    grid-column: 1 / -1;
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .reaction-picker button {
+    min-height: 52px;
+    font-size: 24px;
+  }
+
+  .request-body {
+    display: block;
+    overscroll-behavior: contain;
+  }
+
+  .doc {
+    min-height: 100%;
+    gap: 24px;
+    padding: 16px 16px 0;
+  }
+
+  .trail {
+    font-size: var(--cera-text-13);
+  }
+
+  .trail a {
+    position: relative;
+  }
+
+  .trail a::before {
+    content: "";
+    position: absolute;
+    inset: -14px -8px;
+  }
+
+  .fact-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .fact-row .choice-chip {
+    max-width: 216px;
+    padding: 0 14px;
+  }
+
+  .choice-chip.empty {
+    color: var(--ink2);
+  }
+
+  .choice-chip.still {
+    border-color: transparent;
+    background: var(--line2);
+  }
+
+  .handoff {
+    padding: 4px 16px 16px;
+  }
+
+  .handoff-title {
+    font-size: 16px;
+  }
+
+  .activity-head {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    font-size: 16px;
+  }
+
+  .activity-head .muted {
+    font-size: var(--cera-text-13);
+  }
+
+  .legend span {
+    white-space: nowrap;
+  }
+
+  .msg-text {
+    font-size: 15px;
+  }
+
+  .react.floating {
+    position: absolute;
+    top: -12px;
+    right: -8px;
+    border-color: transparent;
+    background: transparent;
+    color: var(--ink3);
+  }
+
+  .msg:has(> .react.floating) .who {
+    padding-right: 40px;
+  }
+
+  .msg.continued:has(> .react.floating) .msg-body {
+    padding-right: 40px;
+  }
+
+  .event.history-event {
+    display: block;
+  }
+
+  .composer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin: auto -16px 0;
+    padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+  }
+
+  .composer textarea {
+    min-height: 44px;
+    max-height: 40dvh;
+    padding: 10px 16px;
+    border-radius: 22px;
+    background: var(--line2);
+    line-height: 24px;
+    resize: none;
+    field-sizing: content;
+  }
+
+  .composer textarea:focus {
+    outline: 1px solid var(--line-strong);
+    outline-offset: -1px;
+  }
+
+  .composer-foot {
+    padding: 8px 0 0;
+    border: 0;
+  }
+
+  .composer-foot > .small-text {
+    order: -1;
+    flex-basis: 100%;
+    font-size: var(--cera-text-13);
+  }
+
+  .board-option {
+    min-height: 48px;
+    font-size: 15px;
+  }
+
+  .sheet .side {
+    padding: 0;
+    border: 0;
+    overflow: visible;
+  }
+
+  .prop-row,
+  .side .kv {
+    grid-template-columns: 112px minmax(0, 1fr);
     min-height: 44px;
   }
 
-  .sheet-foot .button {
-    flex: 1;
+  .prop-label,
+  .side .kv {
+    font-size: var(--cera-text-14);
+  }
+
+  .prop-value,
+  .prop-input,
+  .prop-static {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .side .kv b,
+  .side .kv a {
+    font-size: 16px;
+  }
+
+  .side .kv a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .task-description {
+    min-height: 96px;
+    field-sizing: content;
+    resize: none;
+  }
+
+  .check-row {
+    align-self: stretch;
+    gap: 12px;
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .check-row input {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+
+  .row.plain.stream-row,
+  .row.plain.check-item {
+    min-height: 52px;
+    padding-top: 4px;
+    padding-right: 4px;
+    padding-bottom: 4px;
+  }
+
+  .stream-row .link-title {
+    font-size: 16px;
+    line-height: 44px;
+  }
+
+  .icon-button.tiny {
+    width: 44px;
+    height: 44px;
+  }
+
+  @keyframes veil-in {
+    from {
+      opacity: 0;
+    }
   }
 
   @keyframes sheet-up {
@@ -475,5 +797,15 @@
       transform: translateY(40%);
       opacity: 0;
     }
+  }
+}
+
+@media (max-width: 860px) and (pointer: coarse) {
+  .search-list.few .search-list-input {
+    display: none;
+  }
+
+  .search-option.active:not([data-chosen]) {
+    background: transparent;
   }
 }

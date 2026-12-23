@@ -60,6 +60,7 @@ export function PropertySelect({
   placeholder,
   clearText,
   readOnly,
+  chip,
   onChange,
 }: {
   label: string
@@ -68,6 +69,7 @@ export function PropertySelect({
   placeholder?: string
   clearText?: string
   readOnly?: boolean
+  chip?: boolean
   onChange: (next: string) => void | Promise<void>
 }) {
   const { t } = useI18n()
@@ -94,6 +96,15 @@ export function PropertySelect({
     })
   }
 
+  if (readOnly && chip) {
+    return (
+      <span className="choice-chip still">
+        {selected?.glyph ?? null}
+        <span className="option-name">{selected?.text ?? placeholder ?? t('common.none')}</span>
+      </span>
+    )
+  }
+
   if (readOnly) {
     return (
       <PropertyRow label={label}>
@@ -102,12 +113,12 @@ export function PropertySelect({
     )
   }
 
-  return (
-    <PropertyRow label={label}>
+  const picker = (
+    <>
       <button
         ref={anchor}
         type="button"
-        className={`prop-value ${selected ? '' : 'empty'}`}
+        className={`${chip ? 'choice-chip' : 'prop-value'} ${selected ? '' : 'empty'}`}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`${label}: ${selected?.text ?? placeholder ?? t('common.none')}`}
@@ -138,8 +149,10 @@ export function PropertySelect({
           />
         </Popover>
       ) : null}
-    </PropertyRow>
+    </>
   )
+
+  return chip ? picker : <PropertyRow label={label}>{picker}</PropertyRow>
 }
 
 export function PropertyText({
