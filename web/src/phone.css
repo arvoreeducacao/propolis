@@ -922,6 +922,99 @@
     margin-top: 16px;
   }
 
+  .bar > .bar-picker {
+    display: inline-flex;
+    order: -2;
+    align-items: center;
+    gap: 8px;
+    flex: 0 1 auto;
+    min-width: 0;
+    height: 44px;
+    margin-left: -8px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--cera-radius-control);
+    background: transparent;
+    font-size: 16px;
+    color: var(--ink);
+  }
+
+  .bar-picker b {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .bar-picker .icon {
+    flex: none;
+    color: var(--ink3);
+  }
+
+  button.bar-create {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .menu-item .option-name {
+    flex: 1;
+  }
+
+  .menu-item[aria-current] {
+    background: var(--line2);
+  }
+
+  .menu-item[aria-current] .icon {
+    color: var(--ink);
+  }
+
+  .week-name {
+    display: inline-block;
+  }
+
+  .week-name::first-letter {
+    text-transform: uppercase;
+  }
+
+  .lane-head .count {
+    flex: none;
+  }
+
+  .week-milestones {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line2);
+  }
+
+  .milestone-chip {
+    gap: 4px;
+    min-height: 56px;
+    justify-content: center;
+    padding: 8px 16px;
+    border-radius: var(--cera-radius);
+  }
+
+  .milestone-title {
+    gap: 8px;
+    font-size: 15px;
+  }
+
+  .milestone-chip small {
+    padding-left: 16px;
+    font-size: var(--cera-text-13);
+  }
+
+  .week-free {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 8px 16px 16px;
+    color: var(--ink2);
+  }
+
   @keyframes veil-in {
     from {
       opacity: 0;

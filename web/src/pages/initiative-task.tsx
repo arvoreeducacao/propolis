@@ -6,6 +6,7 @@ import { Composer } from '../components/composer.js'
 import { FactRow, SideDetails } from '../components/details.js'
 import { Icon } from '../components/icons.js'
 import { PropertyRow, PropertySelect, PropertyText, TypeDot } from '../components/property.js'
+import { TaskGlyph } from '../components/task-card.js'
 import { TitleField } from '../components/title-field.js'
 import { Avatar, Empty, RequestSkeleton, StageGlyph } from '../components/ui.js'
 import { useAppData } from '../data.js'
@@ -15,7 +16,7 @@ import { useApi } from '../hooks.js'
 import { type MessageKey, useI18n } from '../i18n.js'
 import { Link } from '../router.js'
 import { longDate, mondayOf, weeksBetween } from '../weeks.js'
-import { TASK_STATUS_LIST, TaskGlyph } from './initiatives.js'
+import { TASK_STATUS_LIST } from './initiatives.js'
 
 const FIELD_LABEL: Record<string, MessageKey> = {
   title: 'task.title',

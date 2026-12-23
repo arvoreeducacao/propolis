@@ -10,19 +10,31 @@ import {
   type Stream,
   type TaskStatus,
 } from '../api.js'
+import { useCompact } from '../compact.js'
 import { Bar } from '../components/bar.js'
 import { Icon } from '../components/icons.js'
 import { TypeDot } from '../components/property.js'
-import { Avatar, BarSkeleton, Empty, EmptyState, Sheet, TypeTag } from '../components/ui.js'
+import { MilestoneDot, TaskCard, type TaskView } from '../components/task-card.js'
+import { Avatar, BarSkeleton, Empty, EmptyState, Sheet } from '../components/ui.js'
 import { useAppData } from '../data.js'
 import { useApi } from '../hooks.js'
 import { type MessageKey, useI18n } from '../i18n.js'
+import { useKept } from '../kept.js'
 import { Link, useRouter } from '../router.js'
-import { addWeeks, defaultWindowStart, longDate, mondayOf, shortDate, today, weeksBetween } from '../weeks.js'
+import {
+  addWeeks,
+  defaultWindowStart,
+  longDate,
+  mondayOf,
+  NO_WEEK,
+  shortDate,
+  today,
+  weeksBetween,
+} from '../weeks.js'
+import { InitiativeBar, WeekPager } from './initiative-phone.js'
 
 const WINDOW = 5
 const VIEW_KEY = 'propolis.initiatives.view'
-const NO_WEEK = 'none'
 const NOBODY = ''
 
 export const TASK_STATUS_LIST: TaskStatus[] = ['todo', 'doing', 'blocked', 'done']
@@ -34,28 +46,7 @@ export const MILESTONE_STATUS_LIST: MilestoneStatus[] = [
   'done',
 ]
 
-type View = 'person' | 'stream'
-
-export function taskPath(initiativeId: string, number: number): string {
-  return `/initiatives/${encodeURIComponent(initiativeId)}/t/${number}`
-}
-
-export function TaskGlyph({ status }: { status: TaskStatus }) {
-  if (status === 'blocked')
-    return (
-      <span className="task-glyph blocked" aria-hidden="true">
-        <Icon name="warning" size={12} />
-      </span>
-    )
-  const level = status === 'done' ? 's5' : status === 'doing' ? 's3' : 's1'
-  return <span className={`glyph ${level}`} aria-hidden="true" />
-}
-
-export function MilestoneDot({ status }: { status: MilestoneStatus }) {
-  return <span className={`milestone-dot ${status}`} aria-hidden="true" />
-}
-
-function readView(): View {
+function readView(): TaskView {
   try {
     return localStorage.getItem(VIEW_KEY) === 'stream' ? 'stream' : 'person'
   } catch {
@@ -114,7 +105,7 @@ export function InitiativesIndex() {
   )
 }
 
-interface Row {
+export interface TaskRow {
   key: string
   label: string
   sub?: string
@@ -126,8 +117,10 @@ export function InitiativePage({ initiativeId }: { initiativeId: string }) {
   const { t, plural, locale } = useI18n()
   const { personById } = useAppData()
   const list = useApi<InitiativeWithCounts[]>('/initiatives', 30000)
-  const detail = useApi<InitiativeDetail>(`/initiatives/${encodeURIComponent(initiativeId)}`, 15000)
-  const [view, setView] = useState<View>(readView)
+  const compact = useCompact()
+  const detail = useApi<InitiativeDetail>(`/initiatives/${encodeURIComponent(initiativeId)}`, 15000, compact)
+  const [view, setView] = useState<TaskView>(readView)
+  const [week, setWeek] = useKept<string | undefined>(`initiative.week.${initiativeId}`, undefined)
   const [windowStart, setWindowStart] = useState<string | undefined>(undefined)
   const [sheet, setSheet] = useState<
     | { kind: 'about' }
@@ -137,7 +130,7 @@ export function InitiativePage({ initiativeId }: { initiativeId: string }) {
     | undefined
   >(undefined)
 
-  const changeView = (next: View) => {
+  const changeView = (next: TaskView) => {
     setView(next)
     try {
       localStorage.setItem(VIEW_KEY, next)
@@ -169,7 +162,7 @@ export function InitiativePage({ initiativeId }: { initiativeId: string }) {
   const later = tasks.filter((task) => task.week && task.week > (weeks[weeks.length - 1] as string)).length
   const windowMilestones = milestones.filter((milestone) => weeks.includes(mondayOf(milestone.dueOn)))
 
-  const rows: Row[] =
+  const rows: TaskRow[] =
     view === 'person'
       ? [
           ...[...new Set(tasks.map((task) => task.ownerId).filter((id): id is string => Boolean(id)))]
@@ -221,181 +214,212 @@ export function InitiativePage({ initiativeId }: { initiativeId: string }) {
 
   return (
     <>
-      <Bar>
-        <div className="crumb">
-          <b>{t('nav.initiatives')}</b>
-        </div>
-        {initiative.status === 'archived' ? <span className="tag">{t('init.status.archived')}</span> : null}
-        <span className="spacer" />
-        <fieldset className="segmented" aria-label={t('init.view')}>
-          {(['person', 'stream'] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              className={view === option ? 'on' : ''}
-              aria-pressed={view === option}
-              onClick={() => changeView(option)}
-            >
-              <Icon name={option === 'person' ? 'user' : 'rows'} size={14} />
-              {t(option === 'person' ? 'init.byPerson' : 'init.byStream')}
+      {compact ? (
+        <>
+          <InitiativeBar
+            initiative={initiative}
+            initiatives={tabs}
+            view={view}
+            onView={changeView}
+            onAbout={() => setSheet({ kind: 'about' })}
+            onNewInitiative={() => setSheet({ kind: 'new' })}
+            onNewTask={() => setSheet({ kind: 'task' })}
+          />
+          <WeekPager
+            detail={data}
+            rows={rows}
+            rowOf={rowOf}
+            view={view}
+            week={week}
+            onWeek={setWeek}
+            onMilestone={(milestone) => setSheet({ kind: 'milestone', milestone })}
+          />
+        </>
+      ) : (
+        <>
+          <Bar>
+            <div className="crumb">
+              <b>{t('nav.initiatives')}</b>
+            </div>
+            {initiative.status === 'archived' ? (
+              <span className="tag">{t('init.status.archived')}</span>
+            ) : null}
+            <span className="spacer" />
+            <fieldset className="segmented" aria-label={t('init.view')}>
+              {(['person', 'stream'] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  className={view === option ? 'on' : ''}
+                  aria-pressed={view === option}
+                  onClick={() => changeView(option)}
+                >
+                  <Icon name={option === 'person' ? 'user' : 'rows'} size={14} />
+                  {t(option === 'person' ? 'init.byPerson' : 'init.byStream')}
+                </button>
+              ))}
+            </fieldset>
+            <button type="button" className="button small" onClick={() => setSheet({ kind: 'about' })}>
+              <Icon name="text" size={15} />
+              {t('init.about')}
             </button>
-          ))}
-        </fieldset>
-        <button type="button" className="button small" onClick={() => setSheet({ kind: 'about' })}>
-          <Icon name="text" size={15} />
-          {t('init.about')}
-        </button>
-        <button type="button" className="button small primary" onClick={() => setSheet({ kind: 'task' })}>
-          <Icon name="plus" size={15} />
-          {t('init.newTask')}
-        </button>
-      </Bar>
-      <div className="subbar">
-        {tabs.map((tab) => (
-          <Link
-            key={tab.id}
-            to={`/initiatives/${encodeURIComponent(tab.id)}`}
-            className={`tab ${tab.id === initiative.id ? 'on' : ''}`}
-            aria-current={tab.id === initiative.id ? 'page' : undefined}
-          >
-            {tab.name}
-            <span className="count">{tab.openCount}</span>
-          </Link>
-        ))}
-        <button type="button" className="tab add-tab" onClick={() => setSheet({ kind: 'new' })}>
-          <Icon name="plus" size={14} />
-          {t('init.new')}
-        </button>
-      </div>
-      <div className="board-scroll">
-        <div
-          className="roadmap"
-          style={{ gridTemplateColumns: template, minWidth: `${176 + columns.length * 152}px` }}
-        >
-          <div className="roadmap-corner">
-            <span>{t(view === 'person' ? 'init.person' : 'init.stream')}</span>
-            <div className="week-nav">
-              <button
-                type="button"
-                className="icon-button tiny"
-                aria-label={t('init.previous')}
-                title={earlier ? plural('init.outside', earlier) : undefined}
-                onClick={() => setWindowStart(addWeeks(start, -1))}
+            <button type="button" className="button small primary" onClick={() => setSheet({ kind: 'task' })}>
+              <Icon name="plus" size={15} />
+              {t('init.newTask')}
+            </button>
+          </Bar>
+          <div className="subbar">
+            {tabs.map((tab) => (
+              <Link
+                key={tab.id}
+                to={`/initiatives/${encodeURIComponent(tab.id)}`}
+                className={`tab ${tab.id === initiative.id ? 'on' : ''}`}
+                aria-current={tab.id === initiative.id ? 'page' : undefined}
               >
-                <Icon name="caret-left" size={14} />
-              </button>
-              {earlier ? <span className="week-count">{earlier}</span> : null}
-              <button
-                type="button"
-                className="button tiny"
-                onClick={() => setWindowStart(addWeeks(current, -1))}
-              >
-                {t('init.today')}
-              </button>
-              {later ? <span className="week-count">{later}</span> : null}
-              <button
-                type="button"
-                className="icon-button tiny"
-                aria-label={t('init.next')}
-                title={later ? plural('init.outside', later) : undefined}
-                onClick={() => setWindowStart(addWeeks(start, 1))}
-              >
-                <Icon name="caret-right" size={14} />
-              </button>
-            </div>
+                {tab.name}
+                <span className="count">{tab.openCount}</span>
+              </Link>
+            ))}
+            <button type="button" className="tab add-tab" onClick={() => setSheet({ kind: 'new' })}>
+              <Icon name="plus" size={14} />
+              {t('init.new')}
+            </button>
           </div>
-          {columns.map((column) => (
+          <div className="board-scroll">
             <div
-              key={column}
-              className={`roadmap-head ${column === current ? 'now' : ''} ${
-                column !== NO_WEEK &&
-                (column < mondayOf(initiative.startsOn) || column > mondayOf(initiative.endsOn))
-                  ? 'outside'
-                  : ''
-              }`}
+              className="roadmap"
+              style={{ gridTemplateColumns: template, minWidth: `${176 + columns.length * 152}px` }}
             >
-              {column === NO_WEEK ? t('init.noWeek') : shortDate(column, locale)}
-              <small>{column === NO_WEEK ? '' : weekHint(column) || ' '}</small>
-            </div>
-          ))}
-
-          {windowMilestones.length > 0 ? (
-            <>
-              <div className="roadmap-row-head milestone-head">
-                <Icon name="flag" size={14} />
-                {t('init.milestones')}
+              <div className="roadmap-corner">
+                <span>{t(view === 'person' ? 'init.person' : 'init.stream')}</span>
+                <div className="week-nav">
+                  <button
+                    type="button"
+                    className="icon-button tiny"
+                    aria-label={t('init.previous')}
+                    title={earlier ? plural('init.outside', earlier) : undefined}
+                    onClick={() => setWindowStart(addWeeks(start, -1))}
+                  >
+                    <Icon name="caret-left" size={14} />
+                  </button>
+                  {earlier ? <span className="week-count">{earlier}</span> : null}
+                  <button
+                    type="button"
+                    className="button tiny"
+                    onClick={() => setWindowStart(addWeeks(current, -1))}
+                  >
+                    {t('init.today')}
+                  </button>
+                  {later ? <span className="week-count">{later}</span> : null}
+                  <button
+                    type="button"
+                    className="icon-button tiny"
+                    aria-label={t('init.next')}
+                    title={later ? plural('init.outside', later) : undefined}
+                    onClick={() => setWindowStart(addWeeks(start, 1))}
+                  >
+                    <Icon name="caret-right" size={14} />
+                  </button>
+                </div>
               </div>
               {columns.map((column) => (
                 <div
-                  key={`m-${column}`}
-                  className={`roadmap-cell milestone-cell ${column === current ? 'now' : ''}`}
+                  key={column}
+                  className={`roadmap-head ${column === current ? 'now' : ''} ${
+                    column !== NO_WEEK &&
+                    (column < mondayOf(initiative.startsOn) || column > mondayOf(initiative.endsOn))
+                      ? 'outside'
+                      : ''
+                  }`}
                 >
-                  {windowMilestones
-                    .filter((milestone) => column !== NO_WEEK && mondayOf(milestone.dueOn) === column)
-                    .map((milestone) => (
-                      <button
-                        key={milestone.id}
-                        type="button"
-                        className="milestone-chip"
-                        onClick={() => setSheet({ kind: 'milestone', milestone })}
-                      >
-                        <span className="milestone-title">
-                          <MilestoneDot status={milestone.status} />
-                          {milestone.title}
-                        </span>
-                        <small>
-                          {shortDate(milestone.dueOn, locale)} ·{' '}
-                          {t(`ms.status.${milestone.status}` as MessageKey)}
-                        </small>
-                      </button>
-                    ))}
+                  {column === NO_WEEK ? t('init.noWeek') : shortDate(column, locale)}
+                  <small>{column === NO_WEEK ? '' : weekHint(column) || ' '}</small>
                 </div>
               ))}
-            </>
-          ) : null}
 
-          {rows.length === 0 ? <div className="roadmap-empty">{t('init.emptyGrid')}</div> : null}
-          {rows.map((row) => (
-            <Fragment key={row.key || 'nobody'}>
-              <div className="roadmap-row-head">
-                {row.person ? <Avatar person={row.person} /> : null}
-                {row.color ? <TypeDot color={row.color} /> : null}
-                <div className="roadmap-row-name">
-                  {row.label}
-                  {row.sub ? <small>{row.sub}</small> : null}
-                </div>
-              </div>
-              {columns.map((column) => {
-                const items = cellTasks(row.key, column)
-                return (
-                  <div
-                    key={`${row.key}-${column}`}
-                    className={`roadmap-cell ${column === current ? 'now' : ''}`}
-                  >
-                    {items.map((task) => (
-                      <TaskCard
-                        key={task.id}
-                        task={task}
-                        stream={task.streamId ? streamById.get(task.streamId) : undefined}
-                        owner={personById(task.ownerId)}
-                        view={view}
-                      />
-                    ))}
-                    {items.length === 0 && view === 'person' && row.key !== NOBODY && column !== NO_WEEK ? (
-                      <div className="free-cell">{t('init.free')}</div>
-                    ) : null}
+              {windowMilestones.length > 0 ? (
+                <>
+                  <div className="roadmap-row-head milestone-head">
+                    <Icon name="flag" size={14} />
+                    {t('init.milestones')}
                   </div>
-                )
-              })}
-            </Fragment>
-          ))}
-        </div>
-      </div>
+                  {columns.map((column) => (
+                    <div
+                      key={`m-${column}`}
+                      className={`roadmap-cell milestone-cell ${column === current ? 'now' : ''}`}
+                    >
+                      {windowMilestones
+                        .filter((milestone) => column !== NO_WEEK && mondayOf(milestone.dueOn) === column)
+                        .map((milestone) => (
+                          <button
+                            key={milestone.id}
+                            type="button"
+                            className="milestone-chip"
+                            onClick={() => setSheet({ kind: 'milestone', milestone })}
+                          >
+                            <span className="milestone-title">
+                              <MilestoneDot status={milestone.status} />
+                              {milestone.title}
+                            </span>
+                            <small>
+                              {shortDate(milestone.dueOn, locale)} ·{' '}
+                              {t(`ms.status.${milestone.status}` as MessageKey)}
+                            </small>
+                          </button>
+                        ))}
+                    </div>
+                  ))}
+                </>
+              ) : null}
+
+              {rows.length === 0 ? <div className="roadmap-empty">{t('init.emptyGrid')}</div> : null}
+              {rows.map((row) => (
+                <Fragment key={row.key || 'nobody'}>
+                  <div className="roadmap-row-head">
+                    {row.person ? <Avatar person={row.person} /> : null}
+                    {row.color ? <TypeDot color={row.color} /> : null}
+                    <div className="roadmap-row-name">
+                      {row.label}
+                      {row.sub ? <small>{row.sub}</small> : null}
+                    </div>
+                  </div>
+                  {columns.map((column) => {
+                    const items = cellTasks(row.key, column)
+                    return (
+                      <div
+                        key={`${row.key}-${column}`}
+                        className={`roadmap-cell ${column === current ? 'now' : ''}`}
+                      >
+                        {items.map((task) => (
+                          <TaskCard
+                            key={task.id}
+                            task={task}
+                            stream={task.streamId ? streamById.get(task.streamId) : undefined}
+                            owner={personById(task.ownerId)}
+                            view={view}
+                          />
+                        ))}
+                        {items.length === 0 &&
+                        view === 'person' &&
+                        row.key !== NOBODY &&
+                        column !== NO_WEEK ? (
+                          <div className="free-cell">{t('init.free')}</div>
+                        ) : null}
+                      </div>
+                    )
+                  })}
+                </Fragment>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
       {sheet?.kind === 'new' ? <NewInitiativeSheet onClose={() => setSheet(undefined)} /> : null}
       {sheet?.kind === 'task' ? (
         <NewTaskSheet
           initiative={initiative}
           streams={streams}
+          shownWeek={compact ? week : undefined}
           onClose={() => setSheet(undefined)}
           onCreated={reload}
         />
@@ -417,46 +441,6 @@ export function InitiativePage({ initiativeId }: { initiativeId: string }) {
         />
       ) : null}
     </>
-  )
-}
-
-function TaskCard({
-  task,
-  stream,
-  owner,
-  view,
-}: {
-  task: InitiativeTask
-  stream?: Stream
-  owner?: PublicPerson
-  view: View
-}) {
-  const { t, plural } = useI18n()
-  return (
-    <Link to={taskPath(task.initiativeId, task.number)} className={`card roadmap-card ${task.status}`}>
-      <div className="card-title">{task.title}</div>
-      <div className="card-foot">
-        {view === 'person' && stream ? <TypeTag color={stream.color} label={stream.name} /> : null}
-        {view === 'stream' ? (
-          owner ? (
-            <span className="card-person">
-              <Avatar person={owner} size="sm" />
-              <span className="tag-label">{owner.name}</span>
-            </span>
-          ) : (
-            <span className="muted">{t('init.noOwner')}</span>
-          )
-        ) : null}
-        <span className="spacer" />
-        {task.requestIds.length > 0 ? <span>{plural('init.requests', task.requestIds.length)}</span> : null}
-        <span className={`task-state ${task.status}`} title={t(`task.status.${task.status}` as MessageKey)}>
-          <TaskGlyph status={task.status} />
-          {task.status === 'blocked' || task.status === 'done'
-            ? t(`task.status.${task.status}` as MessageKey)
-            : null}
-        </span>
-      </div>
-    </Link>
   )
 }
 
@@ -542,11 +526,13 @@ function NewInitiativeSheet({ onClose }: { onClose: () => void }) {
 function NewTaskSheet({
   initiative,
   streams,
+  shownWeek,
   onClose,
   onCreated,
 }: {
   initiative: InitiativeWithCounts
   streams: Stream[]
+  shownWeek?: string
   onClose: () => void
   onCreated: () => Promise<void>
 }) {
@@ -557,7 +543,11 @@ function NewTaskSheet({
   const [title, setTitle] = useState('')
   const [streamId, setStreamId] = useState(streams[0]?.id ?? '')
   const [ownerId, setOwnerId] = useState(me.id)
-  const [week, setWeek] = useState(weeks.includes(current) ? current : (weeks[0] ?? ''))
+  const [week, setWeek] = useState(() => {
+    if (shownWeek === NO_WEEK) return ''
+    if (shownWeek && weeks.includes(shownWeek)) return shownWeek
+    return weeks.includes(current) ? current : (weeks[0] ?? '')
+  })
   const [error, setError] = useState(false)
 
   const create = async () => {
