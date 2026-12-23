@@ -206,6 +206,30 @@ describe('mineTurns', () => {
     expect(myTurnCount(turns)).toBe(3)
   })
 
+  it('leaves an approval behind once the team answered and waits on the requester', () => {
+    const settled = createRequest({
+      boardId: 'tech',
+      title: 'Applied outside the card',
+      requesterId: 'slack:R',
+      ownerId: 'slack:A',
+    })
+    requestApproval({ requestId: settled.id, title: 'Delete rows', text: 'ok?', requestedBy: 'agent' })
+    vi.setSystemTime(new Date('2026-03-02T15:01:00Z'))
+    addMessage({ requestId: settled.id, text: 'I asked for the approval', voice: 'agent', origin: 'agent' })
+    changeStage({ requestId: settled.id, stage: 'waiting_requester' })
+    expect(mineTurns('slack:A').yours.map((item) => item.reason)).toEqual(['approval'])
+
+    vi.setSystemTime(new Date('2026-03-02T15:30:00Z'))
+    addMessage({ requestId: settled.id, text: 'It is done', voice: 'team', origin: 'board' })
+    const turns = mineTurns('slack:A')
+    expect(turns.yours).toEqual([])
+    expect(turns.waiting.map((item) => item.request.id)).toEqual([settled.id])
+
+    vi.setSystemTime(new Date('2026-03-02T16:00:00Z'))
+    requestApproval({ requestId: settled.id, title: 'One more row', text: 'ok?', requestedBy: 'agent' })
+    expect(mineTurns('slack:A').yours.map((item) => item.reason)).toEqual(['approval'])
+  })
+
   it('ends the agent run when the agent answers', () => {
     const working = createRequest({
       boardId: 'tech',
