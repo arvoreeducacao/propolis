@@ -1,6 +1,7 @@
 import type { Locale } from './i18n.js'
 
 const DAY = 86_400_000
+export const NO_WEEK = 'none'
 
 function parse(value: string): Date {
   return new Date(`${value}T00:00:00Z`)
