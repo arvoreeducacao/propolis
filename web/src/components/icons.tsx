@@ -150,29 +150,39 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   return <Glyph className="icon" size={size} weight="bold" aria-hidden="true" />
 }
 
+const LOGO = {
+  regular: {
+    transform: 'translate(13.35 13.35) scale(.733)',
+    line: 'M33 48L45 61L65 38C84 17 68 13 50 13C29 13 13 29 13 50C13 71 29 87 50 87C67 87 81 77 85.5 62',
+    width: 9,
+    dot: { cx: 83.5, cy: 41, r: 10.5 },
+  },
+  small: {
+    transform: 'translate(9.5 9.5) scale(.81)',
+    line: 'M32 48L45 62L64 39C84 15 68 11 50 11C28 11 11 28 11 50C11 72 28 89 50 89C66 89 79 80 85.5 68',
+    width: 11.5,
+    dot: { cx: 84, cy: 43, r: 13 },
+  },
+}
+
+const SMALL_LOGO_BELOW = 32
+
 export function Logo({ size = 22 }: { size?: number }) {
+  const drawing = size < SMALL_LOGO_BELOW ? LOGO.small : LOGO.regular
   return (
-    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
-      <clipPath id="hexclip">
-        <path d="M50 10 84.6 30v40L50 90 15.4 70V30Z" />
-      </clipPath>
-      <g clipPath="url(#hexclip)">
-        <path d="M0 56Q16 48 32 56T64 56T100 56V100H0Z" fill="currentColor" />
+    <svg className="logo" width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
+      <rect width="100" height="100" rx="30" fill="var(--logo-tile)" />
+      <g transform={drawing.transform}>
+        <path
+          d={drawing.line}
+          fill="none"
+          stroke="var(--logo-line)"
+          strokeWidth={drawing.width}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle {...drawing.dot} fill="var(--logo-dot)" />
       </g>
-      <path
-        d="M50 10 84.6 30v40L50 90 15.4 70V30Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="9"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M27 56Q38.5 49.5 50 56T73 56"
-        fill="none"
-        stroke="var(--action-soft)"
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
     </svg>
   )
 }
