@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { agentPicture } from '../agent.js'
 import type { BoardWithCount, Request } from '../api.js'
+import { useCompact } from '../compact.js'
 import { Bar, BarSearch } from '../components/bar.js'
 import { Icon, type IconName } from '../components/icons.js'
 import { AgentAvatar, Avatar, EmptyState, PageState, StageGlyph, TypeTag } from '../components/ui.js'
@@ -8,6 +9,7 @@ import { useAppData } from '../data.js'
 import { ago } from '../format.js'
 import { useApi } from '../hooks.js'
 import { type MessageKey, useI18n } from '../i18n.js'
+import { useKept, useKeptScroll } from '../kept.js'
 import { Link } from '../router.js'
 import { glyphStage, stageText } from '../stages.js'
 
@@ -26,9 +28,9 @@ function RequestRows({ requests, empty }: { requests: Request[]; empty: ReactNod
             <span className="code">{request.id}</span>
             <span className="request-row-title">{request.title}</span>
             {type ? <TypeTag color={type.color} label={type.label} /> : <span />}
-            <span className="muted">{board?.name}</span>
+            <span className="muted request-row-board">{board?.name}</span>
             <span className="request-row-owner">{owner ? <Avatar person={owner} size="sm" /> : null}</span>
-            <span className="muted">{ago(request.updatedAt)}</span>
+            <span className="muted when">{ago(request.updatedAt)}</span>
           </Link>
         )
       })}
@@ -164,10 +166,11 @@ function typeLabel(item: TurnItem, boards: BoardWithCount[] | undefined): string
 export function MinePage() {
   const { t } = useI18n()
   const { boards } = useAppData()
-  const turns = useApi<MineTurns>('/mine', 15000)
-  const [typeFilter, setTypeFilter] = useState('all')
-  const [query, setQuery] = useState('')
-  const [collapsed, setCollapsed] = useState<TurnGroup[]>(['agent'])
+  const turns = useApi<MineTurns>('/mine', 15000, useCompact())
+  const [typeFilter, setTypeFilter] = useKept('mine.type', 'all')
+  const [query, setQuery] = useKept('mine.query', '')
+  const [collapsed, setCollapsed] = useKept<TurnGroup[]>('mine.collapsed', ['agent'])
+  const scroll = useKeptScroll('mine.scroll')
   const needle = query.trim().toLowerCase()
   const data = turns.data
   const all = data ? [...data.yours, ...data.waiting, ...data.agent, ...data.asked] : []
@@ -224,7 +227,7 @@ export function MinePage() {
           </button>
         ))}
       </div>
-      <div className="page">
+      <div className="page" {...scroll}>
         {data ? (
           <div className="mine">
             {nothingMatches ? (
@@ -304,11 +307,13 @@ function useDebounced(value: string, delay: number): string {
 
 export function ArchivePage() {
   const { t } = useI18n()
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useKept('archive.query', '')
+  const scroll = useKeptScroll('archive.scroll')
   const needle = useDebounced(query.trim(), 250)
   const closed = useApi<Request[]>(
     `/requests?open=false${needle ? `&q=${encodeURIComponent(needle)}` : ''}`,
     needle ? 0 : 30000,
+    useCompact(),
   )
   const empty = needle ? (
     <EmptyState
@@ -337,7 +342,7 @@ export function ArchivePage() {
         <span className="spacer" />
         <BarSearch label={t('list.search')} value={query} onChange={setQuery} />
       </Bar>
-      <div className="page">
+      <div className="page" {...scroll}>
         {closed.data ? (
           <RequestRows requests={closed.data} empty={empty} />
         ) : (
