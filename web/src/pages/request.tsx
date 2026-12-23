@@ -3,6 +3,7 @@ import { fieldApplies, readList } from '../../../src/domain/field-rules.js'
 import { isBotPerson } from '../agent.js'
 import { type Activity, api, type Request, type RequestDetail } from '../api.js'
 import { Attachments } from '../components/attachments.js'
+import { Bar } from '../components/bar.js'
 import { Icon } from '../components/icons.js'
 import { RequestList } from '../components/list-field.js'
 import { PriorityGlyph, PropertyRow, PropertySelect, PropertyText, TypeDot } from '../components/property.js'
@@ -205,7 +206,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
 
   return (
     <RichTextProvider>
-      <div className="bar">
+      <Bar back={`/b/${encodeURIComponent(request.boardId)}`}>
         <div className="crumb">
           <Link to={`/b/${encodeURIComponent(request.boardId)}`}>{board?.name ?? request.boardId}</Link>
           <Icon name="caret-right" size={12} />
@@ -246,7 +247,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
             {t('req.discard')}
           </button>
         )}
-      </div>
+      </Bar>
       <div className="request-body">
         <div className="doc">
           <div>

@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, type AppConfig, api, type Me } from './api.js'
+import { useCompact } from './compact.js'
+import { MenuContext } from './components/bar.js'
 import { Nav } from './components/nav.js'
 import { Empty, EmptyState } from './components/ui.js'
 import { AppDataProvider, useAppData } from './data.js'
@@ -76,7 +78,34 @@ function Gate({ config }: { config: AppConfig }) {
 }
 
 function Shell() {
-  const { navigate } = useRouter()
+  const { navigate, search } = useRouter()
+  const { t } = useI18n()
+  const compact = useCompact()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const wasOpen = useRef(false)
+  wasOpen.current = menuOpen
+  const drawerOpen = compact && menuOpen
+
+  const setOpen = useCallback((next: boolean) => {
+    setMenuOpen(next)
+    if (!next) requestAnimationFrame(() => menuButton.current?.focus({ preventScroll: true }))
+  }, [])
+  const menu = useMemo(() => ({ open: menuOpen, setOpen, button: menuButton }), [menuOpen, setOpen])
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: every navigation brings a new search object
+  useEffect(() => {
+    if (wasOpen.current) setOpen(false)
+  }, [search, setOpen])
+
+  useEffect(() => {
+    if (!drawerOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [drawerOpen, setOpen])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -100,12 +129,22 @@ function Shell() {
   }, [navigate])
 
   return (
-    <div className="shell">
-      <Nav />
-      <main className="main">
-        <Routes />
-      </main>
-    </div>
+    <MenuContext.Provider value={menu}>
+      <div className="shell">
+        <Nav hidden={compact && !menuOpen} open={drawerOpen} />
+        <button
+          type="button"
+          className={`phone-only nav-veil ${drawerOpen ? 'open' : ''}`}
+          aria-label={t('nav.close')}
+          tabIndex={-1}
+          inert={!drawerOpen}
+          onClick={() => setOpen(false)}
+        />
+        <main className="main" inert={drawerOpen}>
+          <Routes />
+        </main>
+      </div>
+    </MenuContext.Provider>
   )
 }
 

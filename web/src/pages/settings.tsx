@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { ApiError, type ApiToken, api, type Board, type BoardView } from '../api.js'
+import { Bar } from '../components/bar.js'
 import { Icon } from '../components/icons.js'
 import { Empty, SettingsSkeleton, Toggle } from '../components/ui.js'
 import { useAppData } from '../data.js'
@@ -96,7 +97,7 @@ export function SettingsPage({ boardId }: { boardId: string }) {
 
   return (
     <>
-      <div className="bar">
+      <Bar back={`/b/${encodeURIComponent(boardId)}`}>
         <div className="crumb">
           <Link to={`/b/${encodeURIComponent(boardId)}`}>{saved.name}</Link>
           <Icon name="caret-right" size={12} />
@@ -118,7 +119,7 @@ export function SettingsPage({ boardId }: { boardId: string }) {
         <button type="button" className="button small primary" disabled={!dirty || saving} onClick={save}>
           {saving ? t('settings.saving') : t('settings.save')}
         </button>
-      </div>
+      </Bar>
       <div className="page settings">
         <div className="hero">
           <input

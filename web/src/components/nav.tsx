@@ -1,16 +1,19 @@
-import { useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { useAppData } from '../data.js'
 import { type MessageKey, useI18n } from '../i18n.js'
 import { Link, useRouter } from '../router.js'
 import { THEME_PREFERENCES, type ThemePreference, useTheme } from '../theme.js'
+import { MENU_ID, MenuContext } from './bar.js'
 import { Icon, type IconName, Logo } from './icons.js'
 import { Popover } from './popover.js'
 import { Avatar } from './ui.js'
 
 const THEME_ICON: Record<ThemePreference, IconName> = { system: 'monitor', light: 'sun', dark: 'moon' }
 
-export function Nav() {
+export function Nav({ hidden, open }: { hidden: boolean; open: boolean }) {
   const { t } = useI18n()
+  const { setOpen } = useContext(MenuContext)
+  const closeButton = useRef<HTMLButtonElement>(null)
   const { path } = useRouter()
   const { boards } = useAppData()
   const boardMatch = path.match(/^\/b\/([^/]+)/)
@@ -21,12 +24,25 @@ export function Nav() {
     ? decodeURIComponent(boardMatch[1] ?? '')
     : boards?.boards.find((board) => requestId?.startsWith(board.prefix))?.id
 
+  useEffect(() => {
+    if (open) closeButton.current?.focus({ preventScroll: true })
+  }, [open])
+
   return (
-    <nav className="nav" aria-label={t('nav.main')}>
+    <nav id={MENU_ID} className={`nav ${open ? 'open' : ''}`} aria-label={t('nav.main')} inert={hidden}>
       <Link to="/" className="brand">
         <Logo size={28} />
         <span>{t('app.name')}</span>
       </Link>
+      <button
+        ref={closeButton}
+        type="button"
+        className="icon-button phone-only nav-close"
+        aria-label={t('nav.close')}
+        onClick={() => setOpen(false)}
+      >
+        <Icon name="x" size={18} />
+      </button>
       <Link to="/new" className={`nav-new ${path === '/new' ? 'active' : ''}`}>
         <Icon name="plus" size={15} />
         {t('nav.new')}

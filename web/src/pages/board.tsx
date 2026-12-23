@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { agentPicture } from '../agent.js'
 import type { Board, Request } from '../api.js'
+import { Bar, BarSearch } from '../components/bar.js'
 import { Icon } from '../components/icons.js'
 import {
   AgentAvatar,
@@ -97,9 +98,9 @@ export function BoardPage({ boardId }: { boardId: string }) {
 
   return (
     <>
-      <div className="bar">
+      <Bar create={board.canManage ? `/new?board=${encodeURIComponent(board.id)}` : undefined}>
         <div className="crumb">
-          {t('board.crumb')}
+          <span>{t('board.crumb')}</span>
           <Icon name="caret-right" size={12} />
           <b>{board.name}</b>
         </div>
@@ -130,18 +131,13 @@ export function BoardPage({ boardId }: { boardId: string }) {
             </span>
           </span>
         ) : null}
-        <label className="search">
-          <Icon name="search" size={15} />
-          <input
-            id="board-search"
-            type="search"
-            placeholder={t('board.search')}
-            aria-label={t('board.search')}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          <kbd>/</kbd>
-        </label>
+        <BarSearch
+          id="board-search"
+          label={t('board.search')}
+          shortcut="/"
+          value={query}
+          onChange={setQuery}
+        />
         {board.canManage ? (
           <Link to={`/b/${encodeURIComponent(board.id)}/settings`} className="button small">
             <Icon name="gear" size={15} />
@@ -153,7 +149,7 @@ export function BoardPage({ boardId }: { boardId: string }) {
             {t('nav.new')}
           </Link>
         )}
-      </div>
+      </Bar>
       <div className="subbar">
         <button
           type="button"
