@@ -1,14 +1,19 @@
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { fieldApplies, readList } from '../../../src/domain/field-rules.js'
 import { isBotPerson } from '../agent.js'
 import { type Activity, api, type Request, type RequestDetail } from '../api.js'
+import { useCompact } from '../compact.js'
 import { Attachments } from '../components/attachments.js'
 import { Bar } from '../components/bar.js'
+import { Composer } from '../components/composer.js'
+import { FactRow, SideDetails } from '../components/details.js'
 import { Icon } from '../components/icons.js'
 import { RequestList } from '../components/list-field.js'
+import { type MoreAction, MoreMenu } from '../components/more-menu.js'
 import { PriorityGlyph, PropertyRow, PropertySelect, PropertyText, TypeDot } from '../components/property.js'
 import { PropertyRecord } from '../components/record-picker.js'
 import { Clamp, RichText, RichTextProvider } from '../components/rich-text.js'
+import { TitleField } from '../components/title-field.js'
 import { AgentAvatar, AgentTag, Avatar, Empty, RequestSkeleton, StageGlyph } from '../components/ui.js'
 import { useAppData } from '../data.js'
 import { ago, dateTime, slackLink } from '../format.js'
@@ -104,19 +109,16 @@ function Handoff({
 
 export function RequestPage({ requestId }: { requestId: string }) {
   const { t, plural, locale } = useI18n()
+  const compact = useCompact()
   const { boards, people, personById, reloadBoards } = useAppData()
   const detail = useApi<RequestDetail>(`/requests/${encodeURIComponent(requestId)}`, 15000)
   const [moving, setMoving] = useState(false)
   const [target, setTarget] = useState<'slack' | 'internal'>('slack')
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
-  const [title, setTitle] = useState('')
   const [handoffChoice, setHandoffChoice] = useState<boolean | undefined>(undefined)
 
   const request = detail.data?.request
-  useEffect(() => {
-    if (request) setTitle(request.title)
-  }, [request?.title, request])
 
   if (detail.error && !detail.data) {
     const missing = (detail.error as { status?: number }).status === 404
@@ -181,6 +183,17 @@ export function RequestPage({ requestId }: { requestId: string }) {
       await mutate('/stage', 'POST', { stage: 'done', resolution: 'canceled' })
   }
 
+  const reopen = () => mutate('/stage', 'POST', { stage: 'new' })
+
+  const actions: MoreAction[] = canManage
+    ? [
+        { icon: 'bend-up-right', text: t('req.move'), onPick: () => setMoving(true) },
+        done
+          ? { icon: 'undo', text: t('req.reopen'), onPick: reopen }
+          : { icon: 'x', text: t('req.discard'), onPick: discard },
+      ]
+    : []
+
   const trailSource: MessageKey = request.movedFrom
     ? 'trail.board'
     : request.slack?.source === 'dm'
@@ -204,6 +217,199 @@ export function RequestPage({ requestId }: { requestId: string }) {
             ? 'origin.import'
             : 'origin.board'
 
+  const stageField = (chip = false) => (
+    <PropertySelect
+      chip={chip}
+      label={t('side.stage')}
+      value={request.stage}
+      options={stagesOf(board).map((stage) => ({
+        key: stage,
+        text: stageText(board, stage, t),
+        glyph: <StageGlyph stage={glyphStage(board, stage)} />,
+      }))}
+      readOnly={!canManage}
+      onChange={(stage) =>
+        mutate('/stage', 'POST', { stage, resolution: stage === 'done' ? 'resolved' : undefined })
+      }
+    />
+  )
+
+  const priorityField = (chip = false) => (
+    <PropertySelect
+      chip={chip}
+      label={t('side.priority')}
+      value={request.priority}
+      options={PRIORITIES.map((priority) => ({
+        key: priority,
+        text: t(`priority.${priority}`),
+        glyph: <PriorityGlyph level={priority} />,
+      }))}
+      readOnly={!canManage}
+      onChange={(priority) => mutate('', 'PATCH', { priority })}
+    />
+  )
+
+  const ownerField = (chip = false) => (
+    <PropertySelect
+      chip={chip}
+      label={t('side.owner')}
+      value={request.ownerId ?? undefined}
+      placeholder={t('common.unassigned')}
+      clearText={t('common.unassigned')}
+      options={assignable.map((person) => ({
+        key: person.id,
+        text: person.name,
+        glyph: <Avatar person={person} size="sm" />,
+      }))}
+      readOnly={!canManage}
+      onChange={(ownerId) => mutate('/owner', 'POST', { ownerId: ownerId || null })}
+    />
+  )
+
+  const details = (
+    <>
+      <div className="side-group props">
+        {stageField()}
+        {done ? (
+          <PropertySelect
+            label={t('side.resolution')}
+            value={request.resolution ?? 'resolved'}
+            options={RESOLUTIONS.map((resolution) => ({
+              key: resolution,
+              text: resolutionText(board, resolution, t),
+              glyph: <Icon name="check-circle" size={14} />,
+            }))}
+            readOnly={!canManage}
+            onChange={(resolution) => mutate('/stage', 'POST', { stage: 'done', resolution })}
+          />
+        ) : null}
+        {priorityField()}
+        {ownerField()}
+        <PropertyRow label={t('side.requester')}>
+          <div className="prop-static">
+            {isBotPerson(board, requester) ? (
+              <AgentAvatar imageUrl={requester?.avatarUrl} size="sm" />
+            ) : (
+              <Avatar person={requester ?? { name: '?' }} size="sm" />
+            )}
+            <span className="option-name">{requester?.name ?? request.requesterId}</span>
+            {isBotPerson(board, requester) ? <AgentTag /> : null}
+          </div>
+        </PropertyRow>
+      </div>
+      {board && (board.settings.types.length > 0 || sideFields.length > 0) ? (
+        <>
+          <hr />
+          <div className="side-group props">
+            <div className="label">{t('side.classification')}</div>
+            {board.settings.types.length > 0 ? (
+              <PropertySelect
+                label={t('side.type')}
+                value={request.type ?? undefined}
+                options={board.settings.types.map((option) => ({
+                  key: option.key,
+                  text: option.label,
+                  glyph: <TypeDot color={option.color} />,
+                }))}
+                readOnly={!canManage}
+                onChange={(type) => mutate('', 'PATCH', { type })}
+              />
+            ) : null}
+            {sideFields.map((field) =>
+              field.kind === 'select' || field.kind === 'person' ? (
+                <PropertySelect
+                  key={field.key}
+                  label={field.label}
+                  value={request.fields[field.key] || undefined}
+                  placeholder={t('prop.empty')}
+                  clearText={t('common.none')}
+                  options={
+                    field.kind === 'select'
+                      ? (field.options ?? []).map((option) => ({ key: option.value, text: option.label }))
+                      : people.map((person) => ({
+                          key: person.id,
+                          text: person.name,
+                          glyph: <Avatar person={person} size="sm" />,
+                        }))
+                  }
+                  readOnly={!canManage}
+                  onChange={(value) => mutate('', 'PATCH', { fields: { [field.key]: value } })}
+                />
+              ) : field.kind === 'record' ? (
+                <PropertyRecord
+                  key={field.key}
+                  boardId={board.id}
+                  field={field}
+                  value={request.fields[field.key] || undefined}
+                  readOnly={!canManage}
+                  onChange={(fields) => mutate('', 'PATCH', { fields })}
+                />
+              ) : (
+                <PropertyText
+                  key={field.key}
+                  label={field.label}
+                  type={field.kind === 'date' ? 'date' : 'text'}
+                  value={request.fields[field.key] ?? ''}
+                  placeholder={t('prop.empty')}
+                  readOnly={!canManage || field.kind === 'list'}
+                  onSave={(value) => mutate('', 'PATCH', { fields: { [field.key]: value } })}
+                />
+              ),
+            )}
+          </div>
+        </>
+      ) : null}
+      <hr />
+      <div className="side-group props">
+        <div className="label">{t('side.details')}</div>
+        <div className="kv">
+          {t('side.origin')}
+          <b>{t(originLabel)}</b>
+        </div>
+        <div className="kv">
+          {t('side.opened')}
+          <b>{dateTime(request.createdAt, locale)}</b>
+        </div>
+        <div className="kv">
+          {done ? t('side.closed') : t('side.openFor')}
+          <b>{done && request.closedAt ? dateTime(request.closedAt, locale) : ago(request.createdAt)}</b>
+        </div>
+      </div>
+      {movedFrom || movedTo.length > 0 || pullRequest ? (
+        <>
+          <hr />
+          <div className="side-group props">
+            <div className="label">{t('side.linked')}</div>
+            {movedFrom ? (
+              <div className="kv">
+                {t('side.movedFrom')}
+                <Link to={`/r/${encodeURIComponent(movedFrom.id)}`} className="code">
+                  {movedFrom.id}
+                </Link>
+              </div>
+            ) : null}
+            {movedTo.map((id) => (
+              <div className="kv" key={id}>
+                {t('side.movedTo')}
+                <Link to={`/r/${encodeURIComponent(id)}`} className="code">
+                  {id}
+                </Link>
+              </div>
+            ))}
+            {pullRequest ? (
+              <div className="kv">
+                {t('side.pr')}
+                <a href={text(pullRequest, 'url')} target="_blank" rel="noreferrer" className="code">
+                  {text(pullRequest, 'label') ?? 'PR'}
+                </a>
+              </div>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+    </>
+  )
+
   return (
     <RichTextProvider>
       <Bar back={`/b/${encodeURIComponent(request.boardId)}`}>
@@ -219,7 +425,7 @@ export function RequestPage({ requestId }: { requestId: string }) {
         <span className="spacer" />
         {request.slack ? (
           <a
-            className="button small"
+            className="button small wide-only"
             href={slackLink(request.slack.channel, request.slack.threadTs)}
             target="_blank"
             rel="noreferrer"
@@ -228,46 +434,42 @@ export function RequestPage({ requestId }: { requestId: string }) {
             {t('req.openInSlack')}
           </a>
         ) : null}
+        {request.slack ? (
+          <a
+            className="icon-button phone-only"
+            href={slackLink(request.slack.channel, request.slack.threadTs)}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={t('req.openInSlack')}
+          >
+            <Icon name="slack" size={20} />
+          </a>
+        ) : null}
         {canManage ? (
-          <button type="button" className="button small" onClick={() => setMoving(true)}>
+          <button type="button" className="button small wide-only" onClick={() => setMoving(true)}>
             <Icon name="bend-up-right" size={15} />
             {t('req.move')}
           </button>
         ) : null}
         {!canManage ? null : done ? (
-          <button
-            type="button"
-            className="button small"
-            onClick={() => mutate('/stage', 'POST', { stage: 'new' })}
-          >
+          <button type="button" className="button small wide-only" onClick={reopen}>
             {t('req.reopen')}
           </button>
         ) : (
-          <button type="button" className="button small" onClick={discard}>
+          <button type="button" className="button small wide-only" onClick={discard}>
             {t('req.discard')}
           </button>
         )}
+        <MoreMenu actions={actions} />
       </Bar>
       <div className="request-body">
         <div className="doc">
           <div>
-            <textarea
-              className="title-input"
-              rows={1}
-              aria-label={t('req.titleEdit')}
-              value={title}
+            <TitleField
+              label={t('req.titleEdit')}
+              value={request.title}
               readOnly={!canManage}
-              onChange={(event) => setTitle(event.target.value)}
-              onBlur={() => {
-                const next = title.trim()
-                if (next && next !== request.title) void mutate('', 'PATCH', { title: next })
-                else setTitle(request.title)
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== 'Enter') return
-                event.preventDefault()
-                event.currentTarget.blur()
-              }}
+              onSave={(title) => void mutate('', 'PATCH', { title })}
             />
             <nav className="trail" aria-label={t('req.trail')}>
               <Icon name={request.slack ? 'slack' : 'file'} size={13} />
@@ -284,6 +486,16 @@ export function RequestPage({ requestId }: { requestId: string }) {
               <Icon name="arrow-right" size={12} />
               <b>{request.id}</b> {board?.name}
             </nav>
+            <FactRow
+              facts={
+                <>
+                  {stageField(true)}
+                  {ownerField(true)}
+                  {priorityField(true)}
+                </>
+              }
+              details={details}
+            />
           </div>
 
           {handoff ? (
@@ -335,238 +547,48 @@ export function RequestPage({ requestId }: { requestId: string }) {
 
           <RequestFeed request={request} board={board} activities={activities} />
 
-          <div className="composer">
-            <textarea
-              aria-label={t('composer.label')}
-              placeholder={t('composer.placeholder')}
-              rows={3}
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-                  event.preventDefault()
-                  void send()
-                }
-              }}
-            />
-            <div className="composer-foot">
-              {canManage ? (
-                <fieldset className="segmented" aria-label={t('composer.target')}>
-                  <button
-                    type="button"
-                    className={target === 'slack' ? 'on' : ''}
-                    aria-pressed={target === 'slack'}
-                    onClick={() => setTarget('slack')}
-                  >
-                    <Icon name={hasThread ? 'slack' : 'chat'} size={14} />
-                    {hasThread ? t('composer.slack') : t('composer.reply')}
-                  </button>
-                  <button
-                    type="button"
-                    className={target === 'internal' ? 'on' : ''}
-                    aria-pressed={target === 'internal'}
-                    onClick={() => setTarget('internal')}
-                  >
-                    <Icon name="lock" size={14} />
-                    {t('composer.internal')}
-                  </button>
-                </fieldset>
-              ) : null}
-              <span className="muted small-text">
-                {target === 'internal'
-                  ? t('composer.internalHint')
-                  : hasThread
-                    ? t('composer.asYou')
-                    : t('composer.hereOnly')}
-              </span>
-              <span className="spacer" />
-              <button
-                type="button"
-                className="button small primary"
-                disabled={!draft.trim() || sending}
-                onClick={send}
-              >
-                {t('composer.send')}
-              </button>
-            </div>
-          </div>
+          <Composer
+            label={t('composer.label')}
+            placeholder={compact ? t('composer.short') : t('composer.placeholder')}
+            sendText={t('composer.send')}
+            value={draft}
+            sending={sending}
+            onChange={setDraft}
+            onSend={send}
+          >
+            {canManage ? (
+              <fieldset className="segmented" aria-label={t('composer.target')}>
+                <button
+                  type="button"
+                  className={target === 'slack' ? 'on' : ''}
+                  aria-pressed={target === 'slack'}
+                  onClick={() => setTarget('slack')}
+                >
+                  <Icon name={hasThread ? 'slack' : 'chat'} size={14} />
+                  {hasThread ? t('composer.slack') : t('composer.reply')}
+                </button>
+                <button
+                  type="button"
+                  className={target === 'internal' ? 'on' : ''}
+                  aria-pressed={target === 'internal'}
+                  onClick={() => setTarget('internal')}
+                >
+                  <Icon name="lock" size={14} />
+                  {t('composer.internal')}
+                </button>
+              </fieldset>
+            ) : null}
+            <span className="muted small-text">
+              {target === 'internal'
+                ? t('composer.internalHint')
+                : hasThread
+                  ? t('composer.asYou')
+                  : t('composer.hereOnly')}
+            </span>
+          </Composer>
         </div>
 
-        <aside className="side" aria-label={t('side.details')}>
-          <div className="side-group props">
-            <PropertySelect
-              label={t('side.stage')}
-              value={request.stage}
-              options={stagesOf(board).map((stage) => ({
-                key: stage,
-                text: stageText(board, stage, t),
-                glyph: <StageGlyph stage={glyphStage(board, stage)} />,
-              }))}
-              readOnly={!canManage}
-              onChange={(stage) =>
-                mutate('/stage', 'POST', { stage, resolution: stage === 'done' ? 'resolved' : undefined })
-              }
-            />
-            {done ? (
-              <PropertySelect
-                label={t('side.resolution')}
-                value={request.resolution ?? 'resolved'}
-                options={RESOLUTIONS.map((resolution) => ({
-                  key: resolution,
-                  text: resolutionText(board, resolution, t),
-                  glyph: <Icon name="check-circle" size={14} />,
-                }))}
-                readOnly={!canManage}
-                onChange={(resolution) => mutate('/stage', 'POST', { stage: 'done', resolution })}
-              />
-            ) : null}
-            <PropertySelect
-              label={t('side.priority')}
-              value={request.priority}
-              options={PRIORITIES.map((priority) => ({
-                key: priority,
-                text: t(`priority.${priority}`),
-                glyph: <PriorityGlyph level={priority} />,
-              }))}
-              readOnly={!canManage}
-              onChange={(priority) => mutate('', 'PATCH', { priority })}
-            />
-            <PropertySelect
-              label={t('side.owner')}
-              value={request.ownerId ?? undefined}
-              placeholder={t('common.unassigned')}
-              clearText={t('common.unassigned')}
-              options={assignable.map((person) => ({
-                key: person.id,
-                text: person.name,
-                glyph: <Avatar person={person} size="sm" />,
-              }))}
-              readOnly={!canManage}
-              onChange={(ownerId) => mutate('/owner', 'POST', { ownerId: ownerId || null })}
-            />
-            <PropertyRow label={t('side.requester')}>
-              <div className="prop-static">
-                {isBotPerson(board, requester) ? (
-                  <AgentAvatar imageUrl={requester?.avatarUrl} size="sm" />
-                ) : (
-                  <Avatar person={requester ?? { name: '?' }} size="sm" />
-                )}
-                <span className="option-name">{requester?.name ?? request.requesterId}</span>
-                {isBotPerson(board, requester) ? <AgentTag /> : null}
-              </div>
-            </PropertyRow>
-          </div>
-          {board && (board.settings.types.length > 0 || sideFields.length > 0) ? (
-            <>
-              <hr />
-              <div className="side-group props">
-                <div className="label">{t('side.classification')}</div>
-                {board.settings.types.length > 0 ? (
-                  <PropertySelect
-                    label={t('side.type')}
-                    value={request.type ?? undefined}
-                    options={board.settings.types.map((option) => ({
-                      key: option.key,
-                      text: option.label,
-                      glyph: <TypeDot color={option.color} />,
-                    }))}
-                    readOnly={!canManage}
-                    onChange={(type) => mutate('', 'PATCH', { type })}
-                  />
-                ) : null}
-                {sideFields.map((field) =>
-                  field.kind === 'select' || field.kind === 'person' ? (
-                    <PropertySelect
-                      key={field.key}
-                      label={field.label}
-                      value={request.fields[field.key] || undefined}
-                      placeholder={t('prop.empty')}
-                      clearText={t('common.none')}
-                      options={
-                        field.kind === 'select'
-                          ? (field.options ?? []).map((option) => ({ key: option.value, text: option.label }))
-                          : people.map((person) => ({
-                              key: person.id,
-                              text: person.name,
-                              glyph: <Avatar person={person} size="sm" />,
-                            }))
-                      }
-                      readOnly={!canManage}
-                      onChange={(value) => mutate('', 'PATCH', { fields: { [field.key]: value } })}
-                    />
-                  ) : field.kind === 'record' ? (
-                    <PropertyRecord
-                      key={field.key}
-                      boardId={board.id}
-                      field={field}
-                      value={request.fields[field.key] || undefined}
-                      readOnly={!canManage}
-                      onChange={(fields) => mutate('', 'PATCH', { fields })}
-                    />
-                  ) : (
-                    <PropertyText
-                      key={field.key}
-                      label={field.label}
-                      type={field.kind === 'date' ? 'date' : 'text'}
-                      value={request.fields[field.key] ?? ''}
-                      placeholder={t('prop.empty')}
-                      readOnly={!canManage || field.kind === 'list'}
-                      onSave={(value) => mutate('', 'PATCH', { fields: { [field.key]: value } })}
-                    />
-                  ),
-                )}
-              </div>
-            </>
-          ) : null}
-          <hr />
-          <div className="side-group props">
-            <div className="label">{t('side.details')}</div>
-            <div className="kv">
-              {t('side.origin')}
-              <b>{t(originLabel)}</b>
-            </div>
-            <div className="kv">
-              {t('side.opened')}
-              <b>{dateTime(request.createdAt, locale)}</b>
-            </div>
-            <div className="kv">
-              {done ? t('side.closed') : t('side.openFor')}
-              <b>{done && request.closedAt ? dateTime(request.closedAt, locale) : ago(request.createdAt)}</b>
-            </div>
-          </div>
-          {movedFrom || movedTo.length > 0 || pullRequest ? (
-            <>
-              <hr />
-              <div className="side-group props">
-                <div className="label">{t('side.linked')}</div>
-                {movedFrom ? (
-                  <div className="kv">
-                    {t('side.movedFrom')}
-                    <Link to={`/r/${encodeURIComponent(movedFrom.id)}`} className="code">
-                      {movedFrom.id}
-                    </Link>
-                  </div>
-                ) : null}
-                {movedTo.map((id) => (
-                  <div className="kv" key={id}>
-                    {t('side.movedTo')}
-                    <Link to={`/r/${encodeURIComponent(id)}`} className="code">
-                      {id}
-                    </Link>
-                  </div>
-                ))}
-                {pullRequest ? (
-                  <div className="kv">
-                    {t('side.pr')}
-                    <a href={text(pullRequest, 'url')} target="_blank" rel="noreferrer" className="code">
-                      {text(pullRequest, 'label') ?? 'PR'}
-                    </a>
-                  </div>
-                ) : null}
-              </div>
-            </>
-          ) : null}
-        </aside>
+        <SideDetails>{details}</SideDetails>
       </div>
       {moving ? <MoveSheet request={request} onClose={() => setMoving(false)} /> : null}
     </RichTextProvider>

@@ -13,6 +13,7 @@ function normalize(value: string): string {
 }
 
 const LIMIT = 80
+const FEW = 7
 
 export function SearchList({
   items,
@@ -73,7 +74,7 @@ export function SearchList({
   }
 
   return (
-    <div className="search-list">
+    <div className={`search-list ${filters && items.length <= FEW ? 'few' : ''}`}>
       <div className="search-list-input">
         <Icon name="search" size={14} />
         <input
@@ -113,6 +114,7 @@ export function SearchList({
               role="option"
               tabIndex={-1}
               aria-selected={index === current}
+              data-chosen={item.key === selectedKey || undefined}
               className={`search-option ${index === current ? 'active' : ''}`}
               onMouseEnter={() => setActive(index)}
               onMouseDown={(event) => event.preventDefault()}

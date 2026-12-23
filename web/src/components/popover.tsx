@@ -1,5 +1,7 @@
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useCompact } from '../compact.js'
+import { useI18n } from '../i18n.js'
 
 interface Position {
   top: number
@@ -40,6 +42,8 @@ export function Popover({
   align?: 'start' | 'end'
   className?: string
 }) {
+  const { t } = useI18n()
+  const compact = useCompact()
   const panel = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState<Position | undefined>(undefined)
   const close = useRef(onClose)
@@ -47,14 +51,15 @@ export function Popover({
 
   useLayoutEffect(() => {
     const update = () => {
-      if (anchor.current && panel.current) setPosition(place(anchor.current, panel.current, align))
+      if (!compact && anchor.current && panel.current)
+        setPosition(place(anchor.current, panel.current, align))
     }
     update()
     const observer = new ResizeObserver(update)
     if (panel.current) observer.observe(panel.current)
     const onPointer = (event: PointerEvent) => {
       const target = event.target as Node
-      if (panel.current?.contains(target) || anchor.current?.contains(target)) return
+      if (compact || panel.current?.contains(target) || anchor.current?.contains(target)) return
       close.current()
     }
     const onKey = (event: KeyboardEvent) => {
@@ -74,14 +79,46 @@ export function Popover({
       document.removeEventListener('pointerdown', onPointer, true)
       document.removeEventListener('keydown', onKey, true)
     }
-  }, [anchor, align])
+  }, [anchor, align, compact])
 
-  const placed = position !== undefined
+  const placed = compact || position !== undefined
   useEffect(() => {
     if (!placed) return
+    if (compact && window.matchMedia('(pointer: coarse)').matches) {
+      panel.current?.focus({ preventScroll: true })
+      return
+    }
     const focusable = panel.current?.querySelector<HTMLElement>('[data-autofocus], input, button, [tabindex]')
     focusable?.focus({ preventScroll: true })
-  }, [placed])
+  }, [placed, compact])
+
+  if (compact) {
+    return createPortal(
+      <>
+        <button
+          type="button"
+          className="veil popover-veil"
+          aria-label={t('common.close')}
+          tabIndex={-1}
+          onClick={onClose}
+        />
+        <div
+          ref={panel}
+          role="dialog"
+          aria-modal="true"
+          aria-label={label}
+          tabIndex={-1}
+          className={`popover from-below ${className ?? ''}`}
+        >
+          <div className="popover-title" aria-hidden="true">
+            {label}
+          </div>
+          {children}
+        </div>
+      </>,
+      document.body,
+    )
+  }
 
   return createPortal(
     <div
